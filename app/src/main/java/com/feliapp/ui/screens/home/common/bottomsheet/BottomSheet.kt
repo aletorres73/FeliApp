@@ -1,6 +1,5 @@
 package com.feliapp.ui.screens.home.common.bottomsheet
 
-import android.widget.AutoCompleteTextView.OnDismissListener
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,23 +28,6 @@ fun BottomSheet(
     scope: CoroutineScope,
     onSubmit: (info: Map<String, String>, onEmptyField: Boolean) -> Unit
 ) {
-    /* AnimatedVisibility(
-         visible = sheetState.isVisible,
-         enter = slideInVertically(
-             initialOffsetY = { it }
-         ) + expandVertically(
-             expandFrom = Alignment.Bottom
-         ) + fadeIn(
-             initialAlpha = 0.3f
-         ),
-         exit = slideOutVertically(
-             targetOffsetY = { it }
-         ) + shrinkVertically(
-             shrinkTowards = Alignment.Top
-         ) + fadeOut(
-             targetAlpha = 0.3f
-         )
-     ) {*/
     val sheetState = rememberModalBottomSheetState()
     ModalBottomSheet(
         modifier = Modifier

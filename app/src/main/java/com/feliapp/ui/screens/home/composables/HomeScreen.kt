@@ -23,12 +23,14 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.feliapp.data.model.Parameters
 import com.feliapp.ui.screens.home.common.Fab
 import com.feliapp.ui.screens.home.common.LoadingIndicator
 import com.feliapp.ui.screens.home.viewmodel.HomeViewModel
 import com.feliapp.ui.theme.Screen
 import com.feliapp.ui.screens.home.common.bottomsheet.BottomSheet
 import kotlinx.coroutines.launch
+import java.lang.reflect.Parameter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -83,7 +85,12 @@ fun HomeScreen(vm: HomeViewModel = hiltViewModel()) {
                     items(state.productList, key = { it.id }) {
                         ProductItem(
                             product = it,
-                            onStockClick = {}
+                            onStockClick = {iconClickable->
+                                when(iconClickable){
+                                    Parameters.EDIT ->{Log.i("HomeScreen","Clicked Edit")}
+                                    Parameters.DELETE->{Log.i("HomeScreen","Clicked Delete")}
+                                }
+                            }
                         )
                     }
                 }
