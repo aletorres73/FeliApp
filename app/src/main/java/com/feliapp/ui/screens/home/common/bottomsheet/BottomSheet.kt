@@ -28,7 +28,7 @@ fun BottomSheet(
     scope: CoroutineScope,
     onSubmit: (info: Map<String, String>, onEmptyField: Boolean) -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         modifier = Modifier
             .fillMaxSize()
@@ -49,9 +49,6 @@ fun BottomSheet(
             fontFamily = FontFamily.SansSerif,
             fontSize = 16.sp
         )
-//            var launchCamera by remember { mutableStateOf(false) }
-//            var imageUri by remember { mutableStateOf<Uri?>(null) }
-//            var imageName by remember { mutableStateOf<String?>(null) }
         LazyColumn(
             modifier = Modifier
                 .padding(8.dp),
@@ -63,31 +60,11 @@ fun BottomSheet(
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.padding(12.dp)
                 )
-                /*                    SetImageClient(
-                                        image = imageUri,
-                                        modifier = Modifier
-                                            .size(200.dp)
-                                            .clip(MaterialTheme.shapes.extraLarge)
-                                            .aspectRatio(1f / 1f)
-                                            .clickable { launchCamera = true }
-                                            .border(width = 2.dp, color = MaterialTheme.colorScheme.primary)
-                                    )*/
-                /*
-                                    if (launchCamera) Camera(onUri = { uri, fileName ->
-                                        imageUri = uri
-                                        imageName = fileName
-                                        launchCamera = false
-                                    })
-                */
                 TextInputBottomSheet(
                     modifierTextField = modifierTextField,
                     textStyle = textStyle,
                     onSubmit = { info ->
                         val emptyFields = info.filterValues { it.isEmpty() }
-                        /*                            val name = if (imageName != null) imageName!! else ""
-                                                    val uri = if (imageUri != null) imageUri else ""*/
-                        /*                            infoClient["imageName"] = name
-                                                    infoClient["imageUri"] = uri.toString()*/
                         if (emptyFields.isEmpty()) {
                             scope.launch {
                                 sheetState.hide()

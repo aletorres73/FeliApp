@@ -40,30 +40,25 @@ fun ProductItem(product: Product, onStockClick: (String) -> Unit) {
     ) {
         Row(
             modifier = Modifier
-//                .clickable(onClick = onStockClick)
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.SpaceBetween
-        ) {/*
-            SetImageClient(
-                image = client.imageUri.toUri(),
-                modifier = Modifier
-                    .size(100.dp)
-                    .aspectRatio(1f / 1f)
-                    .clip(CircleShape)
-            )*/
+        ) {
             SetInfoProduct(
+                modifier = Modifier.weight(2f),
                 id = product.id.toString(),
                 branch = product.branch,
-                article = product.branch,
+                article = product.article,
                 price = product.price.toString()
             )
             Column(
                 modifier = Modifier
                     .size(40.dp, 145.dp)
-                    .padding(2.dp),
-                verticalArrangement = Arrangement.SpaceBetween
+                    .padding(2.dp)
+                    .weight(0.5f),
+                verticalArrangement = Arrangement.SpaceBetween,
+                horizontalAlignment = Alignment.End
             ) {
                 val modifier = Modifier
                     .size(32.dp)

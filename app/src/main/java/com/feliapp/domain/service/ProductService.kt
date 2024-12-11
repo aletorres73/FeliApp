@@ -47,4 +47,18 @@ class ProductService @Inject constructor(firebaseService: FirebaseService) {
             false
         }
     }
+
+    suspend fun deleteProduct(productId: String): Boolean {
+        return try {
+            db.collection(COLLECTION_PRODUCTS)
+                .document(productId)
+                .delete()
+                .await()
+            Log.i("Firestore", "deleteProduct successes")
+            true
+        } catch (e: Exception) {
+            Log.e("Firestore", "delete product: $e")
+            false
+        }
+    }
 }

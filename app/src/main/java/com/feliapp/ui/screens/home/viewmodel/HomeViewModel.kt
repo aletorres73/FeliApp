@@ -1,5 +1,6 @@
 package com.feliapp.ui.screens.home.viewmodel
 
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -8,6 +9,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.feliapp.data.model.Product
 import com.feliapp.domain.usescases.AddProductUseCase
+import com.feliapp.domain.usescases.DeleteProductUseCase
 import com.feliapp.domain.usescases.GetLastProductAddedUseCase
 import com.feliapp.domain.usescases.GetProductsUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -17,6 +19,7 @@ import javax.inject.Inject
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val addProductUseCase: AddProductUseCase,
+    private val removeProductUseCase: DeleteProductUseCase,
     private val getProductsUseCase: GetProductsUseCase,
     private val getLastProductAddedUseCase: GetLastProductAddedUseCase
 ) : ViewModel() {
@@ -60,34 +63,54 @@ class HomeViewModel @Inject constructor(
     private suspend fun HomeViewModel.fetchFromRepository() {
         data = Data(dataList = getProductsUseCase())
         state = if (data.dataList.isNotEmpty()) {
-            UiState(
+            state.copy(
                 loading = false,
                 productList = data.dataList
             )
         } else {
-            UiState(loading = true)
+            state.copy(loading = true)
         }
     }
 
     fun setLoadingState(value: Boolean) {
-        state = UiState(loading = value)
+        state = state.copy(loading = value)
     }
 
     fun addProduct(dataMap: Map<String, String>) {
         viewModelScope.launch {
-            state = UiState(loading = true)
+            state = state.copy(loading = true)
             if (addProductUseCase(dataMap)) {
                 val lastProductAdded = getLastProductAddedUseCase()
-                val newList = data
-                    .dataList
-                    .toMutableList()
-                    .apply { add(lastProductAdded) }
-                    .toList()
-                state = UiState(
+                data = data
+                    .copy(
+                        dataList = data.dataList
+                            .toMutableList()
+                            .apply { add(lastProductAdded) }
+                            .toList())
+                state = state.copy(
                     loading = false,
-                    productList = newList
+                    productList = data.dataList
                 )
             }
+        }
+    }
+
+    fun removeProduct(productId: Int) {
+        viewModelScope.launch {
+            state = state.copy(loading = true)
+            if (removeProductUseCase(productId)) {
+                data = data.copy(
+                    dataList = data.dataList.filter {
+                        it.id != productId
+                    }
+                )
+                state = state.copy(
+                    loading = false,
+                    productList = data.dataList
+                )
+            }
+            else
+                Log.e("HomeViewModel", "No se pudo eliminar el producto")
         }
     }
 

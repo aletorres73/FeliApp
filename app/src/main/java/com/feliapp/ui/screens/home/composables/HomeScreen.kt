@@ -1,7 +1,15 @@
 package com.feliapp.ui.screens.home.composables
 
 import android.util.Log
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -18,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -41,7 +50,7 @@ fun HomeScreen(vm: HomeViewModel = hiltViewModel()) {
         val focusRequester = remember { FocusRequester() }
         val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
         val scope = rememberCoroutineScope()
-        var isSheetOpen by rememberSaveable { mutableStateOf (false)}
+        var isSheetOpen by rememberSaveable { mutableStateOf(false) }
 
         Scaffold(
             topBar = {
@@ -53,7 +62,7 @@ fun HomeScreen(vm: HomeViewModel = hiltViewModel()) {
                     scrollBehavior = scrollBehavior
                 )
             },
-            floatingActionButton = { Fab(onClick = { isSheetOpen = true}) },
+            floatingActionButton = { Fab(onClick = { isSheetOpen = true }) },
             floatingActionButtonPosition = FabPosition.End,
             modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         ) { padding ->
@@ -72,28 +81,50 @@ fun HomeScreen(vm: HomeViewModel = hiltViewModel()) {
                     }
                 )
             }
-            LoadingIndicator(enabled = state.loading)
-            if (state.productList.isEmpty()) {
-                Log.i("HomeScreen", "Lista de producto vacía")
-                vm.setLoadingState(false)
-            }
-            else {
-                LazyColumn(
-                    contentPadding = PaddingValues(4.dp),
-                    modifier = Modifier.padding(padding)
-                ) {
-                    items(state.productList, key = { it.id }) {
-                        ProductItem(
-                            product = it,
-                            onStockClick = {iconClickable->
-                                when(iconClickable){
-                                    Parameters.EDIT ->{Log.i("HomeScreen","Clicked Edit")}
-                                    Parameters.DELETE->{Log.i("HomeScreen","Clicked Delete")}
-                                }
+
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (state.productList.isEmpty()) {
+                    Log.i("HomeScreen", "Lista de producto vacía")
+                    vm.setLoadingState(false)
+                } else {
+                    LazyColumn(
+                        contentPadding = PaddingValues(4.dp),
+                        modifier = Modifier.padding(padding)
+                    ) {
+                        items(state.productList, key = { it.id }) { product ->
+                            AnimatedVisibility(
+                                visible = !state.loading,
+                                enter = expandVertically(animationSpec = tween(300)) + fadeIn(
+                                    animationSpec = tween(300)
+                                ),
+                                exit = shrinkVertically(animationSpec = tween(300)) + fadeOut(
+                                    animationSpec = tween(300)
+                                )
+                            ) {
+                                ProductItem(
+                                    product = product,
+                                    onStockClick = { iconClickable ->
+                                        when (iconClickable) {
+                                            Parameters.EDIT -> {
+                                                Log.i("HomeScreen", "Clicked Edit")
+                                            }
+
+                                            Parameters.DELETE -> {
+                                                Log.i("HomeScreen", "Clicked Delete")
+                                                vm.removeProduct(product.id)
+                                            }
+                                        }
+                                    }
+                                )
                             }
-                        )
+                        }
                     }
                 }
+
+                LoadingIndicator(
+                    enabled = state.loading,
+                    modifier = Modifier.align(Alignment.Center)
+                )
             }
         }
     }

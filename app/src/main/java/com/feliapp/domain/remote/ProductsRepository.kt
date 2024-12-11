@@ -10,20 +10,19 @@ import javax.inject.Singleton
 class ProductsRepository @Inject constructor(private val db: ProductService) {
 
     private lateinit var lastProductsRepository: Product
-
-        suspend fun fetchClients(): List<Product> {
+    suspend fun fetchClients(): List<Product> {
         return db.getCollection().map { it.toProductModel() }.sortedBy { it.id }
     }
-/*
-    fun saveClientId(key: String) {
-        clientId = key
-    }*/
 
-    suspend fun addProduct(product: Product): Boolean{
+    suspend fun addProduct(product: Product): Boolean {
         return db.addProduct(RemoteProduct.toDomain(product))
     }
 
-    fun addLocalProduct(product: Product){
+    suspend fun removeProduct(productId: Int): Boolean{
+        return db.deleteProduct(productId.toString())
+    }
+
+    fun addLocalProduct(product: Product) {
         lastProductsRepository = product
     }
 
