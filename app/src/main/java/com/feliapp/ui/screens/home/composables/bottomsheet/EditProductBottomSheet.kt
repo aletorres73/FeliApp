@@ -1,4 +1,4 @@
-package com.feliapp.ui.screens.home.common.bottomsheet
+package com.feliapp.ui.screens.home.composables.bottomsheet
 
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,18 +12,22 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.feliapp.data.model.Product
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun BottomSheet(
+fun EditProductBottomSheet(
+    item: Product,
     onDismiss: () -> Unit,
     scope: CoroutineScope,
     onSubmit: (info: Map<String, String>, onEmptyField: Boolean) -> Unit
@@ -56,12 +60,13 @@ fun BottomSheet(
         ) {
             item {
                 Text(
-                    text = "Cargar Producto Nuevo",
+                    text = "Editar info de producto.",
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.padding(12.dp)
                 )
-                TextInputBottomSheet(
-                    modifierTextField = modifierTextField,
+                EditInfoProduct(
+                    item = item,
+                    modifier = modifierTextField,
                     textStyle = textStyle,
                     onSubmit = { info ->
                         val emptyFields = info.filterValues { it.isEmpty() }
@@ -79,4 +84,30 @@ fun BottomSheet(
             }
         }
     }
+}
+
+@Preview
+@Composable
+fun EditProductPreview() {
+    val item = Product(
+        id = 123456789,
+        branch = "Coca Cola",
+        article = "Botella 2L",
+        cost = 3000.0f,
+        gains = 30f,
+        price = 3900.0f
+    )
+    EditProductBottomSheet(
+        item = item,
+        onDismiss = {},
+        scope = rememberCoroutineScope(),
+        onSubmit = { info, onEmptyField ->
+            if (onEmptyField) {
+                println("Campos vacios: $info")
+            } else {
+                println("Campos llenos: $info")
+            }
+        }
+
+    )
 }

@@ -6,16 +6,14 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.height
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.feliapp.R
 import com.feliapp.ui.screens.home.common.MainTopAppBar
 import com.feliapp.ui.screens.home.viewmodel.HomeViewModel
@@ -26,11 +24,11 @@ fun SetHomeTopBar(
     isSearchBarVisible: HomeViewModel.IsSearchBarVisible,
     query: HomeViewModel.Query,
     vm: HomeViewModel,
-    focusRequester: FocusRequester,
     scrollBehavior: TopAppBarScrollBehavior
 ) {
+    val focusRequester = remember { FocusRequester() }
     Box(
-        modifier = Modifier.height(105.dp),
+//        modifier = Modifier.height(105.dp),
         contentAlignment = Alignment.BottomCenter
     ) {
         AnimatedVisibility(
@@ -42,13 +40,12 @@ fun SetHomeTopBar(
                 query = query.value,
                 onQueryChange = { newQuery ->
                     vm.saveQuery(newQuery)
-                    vm.filterList(newQuery)
+                    vm.search()
                 },
                 onCleanQuery = { vm.onCleanQuery() },
                 onClose = {
                     vm.onSaveSearchBarVisibility(false)
                     vm.onCleanQuery()
-                    vm.getCompleteList()
                 },
                 focusRequester = focusRequester
             )

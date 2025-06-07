@@ -8,10 +8,12 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.feliapp.data.model.Product
+import com.feliapp.domain.entities.AddProductResult
 import com.feliapp.domain.usescases.AddProductUseCase
 import com.feliapp.domain.usescases.DeleteProductUseCase
 import com.feliapp.domain.usescases.GetLastProductAddedUseCase
 import com.feliapp.domain.usescases.GetProductsUseCase
+import com.feliapp.domain.usescases.UpdateItemUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -21,15 +23,17 @@ class HomeViewModel @Inject constructor(
     private val addProductUseCase: AddProductUseCase,
     private val removeProductUseCase: DeleteProductUseCase,
     private val getProductsUseCase: GetProductsUseCase,
-    private val getLastProductAddedUseCase: GetLastProductAddedUseCase
+    private val getLastProductAddedUseCase: GetLastProductAddedUseCase,
+    private val updateItemUseCase: UpdateItemUseCase
 ) : ViewModel() {
+
     var state by mutableStateOf(UiState())
         private set
 
     var searchBarVisible by mutableStateOf(IsSearchBarVisible())
         private set
 
-    private var data by mutableStateOf(Data())
+    private var productListCache by mutableStateOf<List<Product>>(emptyList())
 
     var query by mutableStateOf(Query())
         private set
@@ -37,12 +41,8 @@ class HomeViewModel @Inject constructor(
     data class UiState(
         val loading: Boolean = false,
         val productList: List<Product> = emptyList(),
-//        val product: Product = Product()
-    )
-
-    data class Data(
-        val dataList: List<Product> = emptyList(),
-//        val dataProduct : Product = Product()
+        val message: String = "",
+        val updated: Boolean = false
     )
 
     data class IsSearchBarVisible(
@@ -55,42 +55,61 @@ class HomeViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            state = UiState(loading = true)
+            state = state.copy(loading = true)
             fetchFromRepository()
         }
     }
 
-    private suspend fun HomeViewModel.fetchFromRepository() {
-        data = Data(dataList = getProductsUseCase())
-        state = if (data.dataList.isNotEmpty()) {
-            state.copy(
-                loading = false,
-                productList = data.dataList
-            )
-        } else {
-            state.copy(loading = true)
-        }
+    private suspend fun fetchFromRepository() {
+        productListCache = getProductsUseCase()
+        state = state.copy(
+            loading = false,
+            productList = productListCache,
+            message = if (productListCache.isEmpty()) "No hay productos cargados" else ""
+        )
     }
 
     fun setLoadingState(value: Boolean) {
         state = state.copy(loading = value)
     }
 
+    fun clearMessage() {
+        state = state.copy(message = "")
+    }
+
+
     fun addProduct(dataMap: Map<String, String>) {
         viewModelScope.launch {
             state = state.copy(loading = true)
-            if (addProductUseCase(dataMap)) {
-                val lastProductAdded = getLastProductAddedUseCase()
-                data = data
-                    .copy(
-                        dataList = data.dataList
-                            .toMutableList()
-                            .apply { add(lastProductAdded) }
-                            .toList())
-                state = state.copy(
-                    loading = false,
-                    productList = data.dataList
-                )
+            val product = Product.mapToDomain(dataMap) // tu función de mapeo
+
+            when (val result = addProductUseCase(product)) {
+                is AddProductResult.Success -> {
+                    val lastProductAdded = getLastProductAddedUseCase()
+                    productListCache = productListCache
+                        .toMutableList()
+                        .apply { add(lastProductAdded) }
+                        .toList()
+                    state = state.copy(
+                        loading = false,
+                        productList = productListCache,
+                        message = "Producto agregado correctamente"
+                    )
+                }
+
+                is AddProductResult.AlreadyExists -> {
+                    state = state.copy(
+                        loading = false,
+                        message = "Ya existe un producto con este ID"
+                    )
+                }
+
+                is AddProductResult.Error -> {
+                    state = state.copy(
+                        loading = false,
+                        message = "Error al agregar el producto: ${result.exception.message}"
+                    )
+                }
             }
         }
     }
@@ -99,18 +118,15 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             state = state.copy(loading = true)
             if (removeProductUseCase(productId)) {
-                data = data.copy(
-                    dataList = data.dataList.filter {
-                        it.id != productId
-                    }
-                )
+                productListCache = productListCache.filter { it.id != productId }
                 state = state.copy(
                     loading = false,
-                    productList = data.dataList
+                    productList = productListCache
                 )
-            }
-            else
+            } else {
                 Log.e("HomeViewModel", "No se pudo eliminar el producto")
+                state = state.copy(loading = false)
+            }
         }
     }
 
@@ -120,7 +136,7 @@ class HomeViewModel @Inject constructor(
 
     fun onCleanQuery() {
         query = Query()
-        filterList(query.value)
+        search()
     }
 
     fun isQueryEmpty(): Boolean {
@@ -128,38 +144,65 @@ class HomeViewModel @Inject constructor(
     }
 
     fun onSaveSearchBarVisibility(value: Boolean) {
-//        searchBarVisible = IsSearchBarVisible(value = value)
+        searchBarVisible = IsSearchBarVisible(value = value)
     }
 
-    /*    fun saveClientId(key: String) {
-            viewModelScope.launch { repository.saveClientId(key) } // probar sin scope
-        }*/
-
-    fun filterList(query: TextFieldValue) { //probar sin scope
-        /*        viewModelScope.launch {
-                    if (query.text.isNotEmpty()) {
-                        state = UiState(loading = true)
-                        val listAux = data.dataList
-                            .filter { it.name.lowercase().contains(query.text.lowercase()) }
-                        state = UiState(
-                            loading = false,
-                            clients = listAux
-                        )
-                    } else {
-                        state = UiState(
-                            loading = false,
-                            clients = data.dataList
-                        )
-                    }
-                }*/
+    fun search() {
+        val result: List<Product>
+        if (query.value.text.isNotEmpty()) {
+            Log.i("HomeViewModel", "query: ${query.value.text}")
+            state = state.copy(loading = true)
+            result = productListCache.filter {
+                it.id.toString().contains(query.value.text) ||
+                        it.article.lowercase().contains(query.value.text) ||
+                        it.branch.lowercase().contains(query.value.text) ||
+                        it.price.toString().contains(query.value.text)
+            }
+            Log.d("HomeViewModel", "result: $result")
+            state = if (result.isNotEmpty()) {
+                state.copy(
+                    loading = false,
+                    productList = result,
+                    message = ""
+                )
+            } else {
+                state.copy(
+                    loading = false,
+                    productList = emptyList(),
+                    message = "No se encontraron resultados"
+                )
+            }
+        } else {
+            state = state.copy(
+                loading = false,
+                productList = productListCache,
+                message = ""
+            )
+        }
     }
 
-    fun getCompleteList() { //probar sin scope
-        /*        viewModelScope.launch {
-                    state = UiState(loading = true)
-                    state = UiState(
-                        loading = false,
-                        clients = data.dataList
-                    )*/
+    fun updateProduct(dataMap: Map<String, String>) {
+        viewModelScope.launch {
+            state = state.copy(loading = true)
+            val updatedProduct = Product.mapToDomain(dataMap)
+            val result = updateItemUseCase(updatedProduct)
+            if (result) {
+                productListCache = productListCache.map { product ->
+                    if (product.id == updatedProduct.id) updatedProduct else product
+                }
+                state = state.copy(
+                    loading = false,
+                    productList = productListCache,
+                    message = "Producto actualizado correctamente",
+                    updated = true
+                )
+            } else {
+                state = state.copy(
+                    loading = false,
+                    message = "Error al actualizar el producto",
+                    updated = false
+                )
+            }
+        }
     }
 }

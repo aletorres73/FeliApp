@@ -2,6 +2,7 @@ package com.feliapp.domain.service
 
 import android.util.Log
 import com.feliapp.data.remote.RemoteProduct
+import com.feliapp.domain.entities.AddProductResult
 import kotlinx.coroutines.tasks.await
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -34,17 +35,24 @@ class ProductService @Inject constructor(firebaseService: FirebaseService) {
         }
     }
 
-    suspend fun addProduct(product: RemoteProduct): Boolean {
+    suspend fun addProduct(product: RemoteProduct): AddProductResult {
         return try {
-            db.collection(COLLECTION_PRODUCTS)
-                .document(product.id.let { it.toString() })
-                .set(product)
-                .await()
-            Log.i("Firestore", "addProduct successes")
-            true
+            val docRef = db.collection(COLLECTION_PRODUCTS)
+                .document(product.id.toString())
+
+            val documentSnapshot = docRef.get().await()
+
+            if (documentSnapshot.exists()) {
+                Log.e("Firestore", "addProduct: Ya existe un producto con id ${product.id}")
+                AddProductResult.AlreadyExists
+            } else {
+                docRef.set(product).await()
+                Log.i("Firestore", "addProduct success")
+                AddProductResult.Success
+            }
         } catch (e: Exception) {
-            Log.e("Firestore", "add product: $e")
-            false
+            Log.e("Firestore", "addProduct error: $e")
+            AddProductResult.Error(e)
         }
     }
 
@@ -60,5 +68,41 @@ class ProductService @Inject constructor(firebaseService: FirebaseService) {
             Log.e("Firestore", "delete product: $e")
             false
         }
+    }
+
+    suspend fun findProduct(query: String, field: String): List<RemoteProduct> {
+        return try {
+            Log.i("Firestore", "query: $query, field: $field")
+            val data = db
+                .collection(COLLECTION_PRODUCTS)
+                .whereIn(field, listOf(query))
+                .get()
+                .await()
+                .documents
+                .mapNotNull { documentSnapshot ->
+                    documentSnapshot.toObject(OBJECT_PRODUCT)
+                }
+            Log.i("Firestore", "Data from firestore: $data")
+            data
+
+        } catch (e: Exception) {
+            Log.e("Firestore", "firestore getCollections: ", e)
+            emptyList()
+        }
+
+    }
+
+    suspend fun updateItem(toDomain: RemoteProduct): Boolean {
+        return try {
+            db.collection(COLLECTION_PRODUCTS)
+                .document(toDomain.id.toString())
+                .set(toDomain)
+                .await()
+            true
+        } catch (e: Exception) {
+            Log.e("Firestore", "update item: $e")
+            false
+        }
+
     }
 }
