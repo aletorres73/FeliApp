@@ -1,4 +1,4 @@
-package com.feliapp.ui.screens.home.common
+package com.feliapp.ui.screens.common
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add

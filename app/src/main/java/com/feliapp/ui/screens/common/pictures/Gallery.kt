@@ -1,4 +1,4 @@
-package com.feliapp.ui.screens.home.common.pictures
+package com.feliapp.ui.screens.common.pictures
 
 import android.net.Uri
 import android.util.Log

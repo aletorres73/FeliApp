@@ -6,7 +6,7 @@ import com.google.firebase.firestore.PropertyName
 data class RemoteProduct(
     @get:PropertyName("id")
     @set:PropertyName("id")
-    var id: Int? = null, //codigo de barras
+    var id: String? = null, //codigo de barras
     @get:PropertyName("marca")
     @set:PropertyName("marca")
     var branch: String? = null, // marca
@@ -34,7 +34,7 @@ data class RemoteProduct(
         )
     }
     fun toProductModel() = Product(
-        id = id ?: 0,
+        id = id ?: "",
         branch = branch ?: "",
         article = article ?: "",
         cost = cost ?: 0.0f,

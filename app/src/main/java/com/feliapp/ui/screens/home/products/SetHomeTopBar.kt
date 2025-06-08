@@ -1,5 +1,7 @@
-package com.feliapp.ui.screens.home.composables
+package com.feliapp.ui.screens.home.products
 
+import android.util.Log
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -14,9 +16,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.TextFieldValue
+import com.feliapp.CaptureActivityPortrait
 import com.feliapp.R
-import com.feliapp.ui.screens.home.common.MainTopAppBar
-import com.feliapp.ui.screens.home.viewmodel.HomeViewModel
+import com.feliapp.ui.screens.common.MainTopAppBar
+import com.feliapp.ui.viewmodel.HomeViewModel
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -27,6 +33,15 @@ fun SetHomeTopBar(
     scrollBehavior: TopAppBarScrollBehavior
 ) {
     val focusRequester = remember { FocusRequester() }
+    val scanLauncher = rememberLauncherForActivityResult(
+        contract = ScanContract(),
+        onResult = { result ->
+            val resultCode = result.contents ?: "No hay resultado"
+            Log.i("ScanCodeScreen", "resultCode: $resultCode")
+            vm.saveQuery(TextFieldValue(resultCode))
+            vm.search()
+        }
+    )
     Box(
 //        modifier = Modifier.height(105.dp),
         contentAlignment = Alignment.BottomCenter
@@ -43,6 +58,15 @@ fun SetHomeTopBar(
                     vm.search()
                 },
                 onCleanQuery = { vm.onCleanQuery() },
+                onScanQuery = {
+                    val scanOptions = ScanOptions().apply {
+                        setBeepEnabled(true)
+                        setCaptureActivity(CaptureActivityPortrait::class.java)
+                        setOrientationLocked(false)
+                    }
+                    scanLauncher.launch(scanOptions)
+
+                },
                 onClose = {
                     vm.onSaveSearchBarVisibility(false)
                     vm.onCleanQuery()

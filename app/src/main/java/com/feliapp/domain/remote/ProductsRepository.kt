@@ -20,8 +20,8 @@ class ProductsRepository @Inject constructor(private val db: ProductService) {
         return db.addProduct(remote)
     }
 
-    suspend fun removeProduct(productId: Int): Boolean{
-        return db.deleteProduct(productId.toString())
+    suspend fun removeProduct(productId: String): Boolean {
+        return db.deleteProduct(productId)
     }
 
     fun addLocalProduct(product: Product) {

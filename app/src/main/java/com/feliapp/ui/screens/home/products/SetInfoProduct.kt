@@ -1,4 +1,4 @@
-package com.feliapp.ui.screens.home.composables
+package com.feliapp.ui.screens.home.products
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column

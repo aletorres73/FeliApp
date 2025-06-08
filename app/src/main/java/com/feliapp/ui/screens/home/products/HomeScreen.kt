@@ -1,4 +1,4 @@
-package com.feliapp.ui.screens.home.composables
+package com.feliapp.ui.screens.home.products
 
 import android.util.Log
 import androidx.compose.animation.AnimatedVisibility
@@ -34,12 +34,12 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.feliapp.data.model.ProductAction
-import com.feliapp.ui.screens.home.common.Fab
-import com.feliapp.ui.screens.home.common.LoadingIndicator
-import com.feliapp.ui.screens.home.composables.bottomsheet.EditProductBottomSheet
-import com.feliapp.ui.screens.home.composables.bottomsheet.NewProductBottomSheet
-import com.feliapp.ui.screens.home.viewmodel.HomeViewModel
+import com.feliapp.ui.screens.common.Fab
+import com.feliapp.ui.screens.common.LoadingIndicator
+import com.feliapp.ui.screens.home.add.NewProductBottomSheet
+import com.feliapp.ui.screens.home.edit.EditProductBottomSheet
 import com.feliapp.ui.theme.Screen
+import com.feliapp.ui.viewmodel.HomeViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

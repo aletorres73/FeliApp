@@ -1,7 +1,7 @@
 package com.feliapp.data.model
 
 data class Product(
-    var id: Int = 0, //codigo de barras
+    var id: String = "", //codigo de barras
     var branch: String = "", // marca
     var article: String = "", //articulo
     var cost: Float = 0.0f, // precio de costo
@@ -10,7 +10,7 @@ data class Product(
 ) {
     companion object {
         fun mapToDomain(dataProduct: Map<String, String>) = Product(
-            id = dataProduct["id"]?.toInt() ?: 0,
+            id = dataProduct["id"] ?: "",
             branch = dataProduct["branch"] ?: "",
             article = dataProduct["article"] ?: "",
             cost = dataProduct["cost"]?.toFloat() ?: 0.0f,

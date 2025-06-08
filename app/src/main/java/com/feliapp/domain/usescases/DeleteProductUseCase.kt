@@ -8,7 +8,7 @@ import javax.inject.Inject
 class DeleteProductUseCase @Inject constructor(
     private val repository: ProductsRepository
 ) {
-    suspend operator fun invoke(productId: Int): Boolean {
+    suspend operator fun invoke(productId: String): Boolean {
         return withContext(Dispatchers.IO) {
             repository.removeProduct(productId)
         }

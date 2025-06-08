@@ -1,11 +1,14 @@
-package com.feliapp.ui.screens.home.composables
+package com.feliapp.ui.screens.home.products
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Scanner
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -25,6 +28,7 @@ fun SearchbarTopBar(
     onQueryChange: (TextFieldValue) -> Unit,
     onCleanQuery: () -> Unit,
     onClose: () -> Unit,
+    onScanQuery: () -> Unit,
     focusRequester: FocusRequester
 ) {
     TextField(
@@ -39,8 +43,15 @@ fun SearchbarTopBar(
         singleLine = true,
         shape = RoundedCornerShape(12.dp),
         trailingIcon = {
-            IconButton(onClick = onCleanQuery) {
-                Icon(imageVector = Icons.Default.Clear, contentDescription = "Clear query")
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                IconButton(onClick = onCleanQuery) {
+                    Icon(imageVector = Icons.Default.Clear, contentDescription = "Clear query")
+                }
+                IconButton(onClick = onScanQuery) {
+                    Icon(imageVector = Icons.Filled.Scanner, contentDescription = "scan code")
+                }
             }
         },
         leadingIcon = {

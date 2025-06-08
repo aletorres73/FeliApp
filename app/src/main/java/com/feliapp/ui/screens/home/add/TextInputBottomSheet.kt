@@ -1,5 +1,7 @@
-package com.feliapp.ui.screens.home.composables.bottomsheet
+package com.feliapp.ui.screens.home.add
 
+import android.util.Log
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -8,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.Percent
@@ -25,41 +28,54 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
-import com.feliapp.data.model.Product
+import com.feliapp.CaptureActivityPortrait
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
+import java.util.Locale
+
+fun getPrice(cost: TextFieldValue, gains: TextFieldValue): TextFieldValue {
+    val costValue = cost.text.toDoubleOrNull() ?: 0.0
+    val gainsValue = gains.text.toDoubleOrNull() ?: 0.0
+    val price = costValue * (1 + gainsValue / 100)
+    return TextFieldValue(text = String.format(Locale.US, "%.2f", price))
+}
+
 
 @Composable
-fun EditInfoProduct(
-    item: Product,
+fun TextInputBottomSheet(
     modifier: Modifier = Modifier,
     textStyle: TextStyle = TextStyle(),
     onSubmit: (MutableMap<String, String>) -> Unit
 ) {
-    var id by remember { mutableStateOf(TextFieldValue(item.id.toString())) }
-    var branch by remember { mutableStateOf(TextFieldValue(item.branch)) }
-    var article by remember { mutableStateOf(TextFieldValue(item.article)) }
-    var cost by remember { mutableStateOf(TextFieldValue(item.cost.toString())) }
-    var gains by remember { mutableStateOf(TextFieldValue(item.gains.toString())) }
-    var price by remember { mutableStateOf(TextFieldValue(item.price.toString())) }
+    var id by remember { mutableStateOf(TextFieldValue("")) }
+    var branch by remember { mutableStateOf(TextFieldValue("")) }
+    var article by remember { mutableStateOf(TextFieldValue("")) }
+    var cost by remember { mutableStateOf(TextFieldValue("")) }
+    var gains by remember { mutableStateOf(TextFieldValue("")) }
+    var price by remember { mutableStateOf(TextFieldValue("")) }
 
+    val scanLauncher = rememberLauncherForActivityResult(
+        contract = ScanContract(),
+        onResult = { result ->
+            val resultCode = result.contents ?: "No hay resultado"
+            Log.i("ScanCodeScreen", "resultCode: $resultCode")
+            id = TextFieldValue(resultCode)
+        }
+    )
 
     fun updatePrice() {
         price = getPrice(cost, gains)
     }
-
-    fun checkDataNotChanged(): Boolean {
-        return id.text == item.id.toString() &&
-                branch.text == item.branch &&
-                article.text == item.article &&
-                cost.text == item.cost.toString() &&
-                gains.text == item.gains.toString()
-    }
-
     LaunchedEffect(cost, gains) {
         updatePrice()
     }
     val textFields = listOf(
+        "Código" to id,
         "Marca" to branch,
         "Artículo" to article,
         "Costo" to cost,
@@ -67,9 +83,25 @@ fun EditInfoProduct(
         "Precio" to price
     )
 
+    fun checkPlaceholder(value: String) =
+        value == "Precio" || value == "Ganancia" || value == "Costo"
+
+    fun checkDataNotChanged(): Boolean {
+        return id.text == "" &&
+                branch.text == "" &&
+                article.text == "" &&
+                cost.text == "" &&
+                gains.text == ""
+    }
+
     Column {
         textFields.forEach { (placeholder, state) ->
             OutlinedTextField(
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Words,
+                    keyboardType = if (checkPlaceholder(placeholder)) KeyboardType.Number else KeyboardType.Text,
+                    imeAction = ImeAction.Next
+                ),
                 modifier = modifier,
                 textStyle = textStyle,
                 value = state,
@@ -83,7 +115,6 @@ fun EditInfoProduct(
                     }
                 },
                 placeholder = { Text(text = placeholder) },
-                label = { Text(text = placeholder) },
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
                 trailingIcon = {
@@ -92,9 +123,16 @@ fun EditInfoProduct(
                             modifier = Modifier
                                 .size(24.dp)
                                 .shadow(8.dp, CircleShape)
-                                .clickable { },
+                                .clickable {
+                                    val scanOptions = ScanOptions().apply {
+                                        setBeepEnabled(true)
+                                        setCaptureActivity(CaptureActivityPortrait::class.java)
+                                        setOrientationLocked(false)
+                                    }
+                                    scanLauncher.launch(scanOptions)
+                                },
                             imageVector = Icons.Filled.Scanner,
-                            contentDescription = null
+                            contentDescription = "scan code"
                         )
                     }
                 },
@@ -124,7 +162,7 @@ fun EditInfoProduct(
             modifier = Modifier.fillMaxWidth(),
             enabled = !checkDataNotChanged()
         ) {
-            Text(text = "Guardar cambios")
+            Text(text = "Agregar Producto")
         }
     }
 }

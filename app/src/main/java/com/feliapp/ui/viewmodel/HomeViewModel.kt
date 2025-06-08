@@ -1,4 +1,4 @@
-package com.feliapp.ui.screens.home.viewmodel
+package com.feliapp.ui.viewmodel
 
 import android.util.Log
 import androidx.compose.runtime.getValue
@@ -24,7 +24,7 @@ class HomeViewModel @Inject constructor(
     private val removeProductUseCase: DeleteProductUseCase,
     private val getProductsUseCase: GetProductsUseCase,
     private val getLastProductAddedUseCase: GetLastProductAddedUseCase,
-    private val updateItemUseCase: UpdateItemUseCase
+    private val updateItemUseCase: UpdateItemUseCase,
 ) : ViewModel() {
 
     var state by mutableStateOf(UiState())
@@ -114,7 +114,7 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    fun removeProduct(productId: Int) {
+    fun removeProduct(productId: String) {
         viewModelScope.launch {
             state = state.copy(loading = true)
             if (removeProductUseCase(productId)) {
