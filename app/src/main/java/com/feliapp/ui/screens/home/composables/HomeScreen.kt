@@ -33,7 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.feliapp.data.model.Parameters
+import com.feliapp.data.model.ProductAction
 import com.feliapp.ui.screens.home.common.Fab
 import com.feliapp.ui.screens.home.common.LoadingIndicator
 import com.feliapp.ui.screens.home.composables.bottomsheet.EditProductBottomSheet
@@ -120,12 +120,12 @@ fun HomeScreen(vm: HomeViewModel = hiltViewModel()) {
                                 product = product,
                                 onStockClick = { iconClickable ->
                                     when (iconClickable) {
-                                        Parameters.EDIT -> {
+                                        ProductAction.Edit -> {
                                             editingProductId = product.id.toString()
                                             Log.i("HomeScreen", "Clicked Edit")
                                         }
 
-                                        Parameters.DELETE -> {
+                                        ProductAction.Delete -> {
                                             Log.i("HomeScreen", "Clicked Delete")
                                             vm.removeProduct(product.id)
                                         }
