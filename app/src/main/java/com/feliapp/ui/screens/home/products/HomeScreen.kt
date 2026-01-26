@@ -33,7 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.feliapp.data.model.ProductAction
+import com.feliapp.domain.entities.ProductAction
 import com.feliapp.ui.screens.common.Fab
 import com.feliapp.ui.screens.common.LoadingIndicator
 import com.feliapp.ui.screens.home.add.NewProductBottomSheet

@@ -31,10 +31,10 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
-import com.feliapp.data.model.Product
-import com.feliapp.data.model.isEmpty
 import com.feliapp.domain.entities.EditProductControl
 import com.feliapp.domain.entities.toFloatSafe
+import com.feliapp.domain.model.local.Product
+import com.feliapp.domain.model.local.isEmpty
 import com.feliapp.ui.screens.home.add.getGain
 import com.feliapp.ui.screens.home.add.getPrice
 

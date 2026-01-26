@@ -20,8 +20,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.feliapp.data.model.Product
-import com.feliapp.data.model.ProductAction
+import com.feliapp.domain.entities.ProductAction
+import com.feliapp.domain.model.local.Product
 
 @Composable
 fun ProductItem(product: Product, onStockClick: (ProductAction) -> Unit) {

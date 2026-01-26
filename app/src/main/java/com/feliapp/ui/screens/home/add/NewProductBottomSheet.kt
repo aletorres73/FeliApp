@@ -18,7 +18,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.feliapp.data.model.Product
+import com.feliapp.domain.model.local.Product
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 

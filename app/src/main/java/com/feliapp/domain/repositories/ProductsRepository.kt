@@ -1,9 +1,9 @@
-package com.feliapp.domain.remote
+package com.feliapp.domain.repositories
 
-import com.feliapp.data.model.Product
-import com.feliapp.data.remote.RemoteProduct
+import com.feliapp.data.service.ProductService
 import com.feliapp.domain.entities.AddProductResult
-import com.feliapp.domain.service.ProductService
+import com.feliapp.domain.model.local.Product
+import com.feliapp.domain.model.remote.RemoteProduct
 import javax.inject.Inject
 import javax.inject.Singleton
 

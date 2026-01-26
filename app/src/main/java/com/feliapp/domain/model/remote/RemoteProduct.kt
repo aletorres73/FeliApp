@@ -1,6 +1,6 @@
-package com.feliapp.data.remote
+package com.feliapp.domain.model.remote
 
-import com.feliapp.data.model.Product
+import com.feliapp.domain.model.local.Product
 import com.google.firebase.firestore.PropertyName
 
 data class RemoteProduct(
@@ -22,7 +22,7 @@ data class RemoteProduct(
     @get:PropertyName("precio")
     @set:PropertyName("precio")
     var price: Float? = null //precio de venta
-){
+) {
     companion object {
         fun toDomain(dataProduct: Product) = RemoteProduct(
             id = dataProduct.id,
@@ -33,6 +33,7 @@ data class RemoteProduct(
             price = dataProduct.price
         )
     }
+
     fun toProductModel() = Product(
         id = id ?: "",
         branch = branch ?: "",

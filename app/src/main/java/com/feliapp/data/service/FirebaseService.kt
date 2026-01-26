@@ -1,4 +1,4 @@
-package com.feliapp.domain.service
+package com.feliapp.data.service
 
 import com.google.firebase.Firebase
 import com.google.firebase.firestore.FirebaseFirestore
