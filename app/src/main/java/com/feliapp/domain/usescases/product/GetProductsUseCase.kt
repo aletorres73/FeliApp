@@ -1,4 +1,4 @@
-package com.feliapp.domain.usescases
+package com.feliapp.domain.usescases.product
 
 import com.feliapp.domain.model.local.Product
 import com.feliapp.domain.repositories.ProductsRepository

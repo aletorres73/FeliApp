@@ -1,4 +1,4 @@
-package com.feliapp.domain.usescases
+package com.feliapp.domain.usescases.product
 
 import com.feliapp.domain.entities.AddProductResult
 import com.feliapp.domain.model.local.Product

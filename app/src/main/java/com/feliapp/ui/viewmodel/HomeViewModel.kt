@@ -9,11 +9,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.feliapp.domain.entities.AddProductResult
 import com.feliapp.domain.model.local.Product
-import com.feliapp.domain.usescases.AddProductUseCase
-import com.feliapp.domain.usescases.DeleteProductUseCase
-import com.feliapp.domain.usescases.GetLastProductAddedUseCase
-import com.feliapp.domain.usescases.GetProductsUseCase
-import com.feliapp.domain.usescases.UpdateItemUseCase
+import com.feliapp.domain.usescases.product.AddProductUseCase
+import com.feliapp.domain.usescases.product.DeleteProductUseCase
+import com.feliapp.domain.usescases.product.GetLastProductAddedUseCase
+import com.feliapp.domain.usescases.product.GetProductsUseCase
+import com.feliapp.domain.usescases.product.UpdateItemUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
