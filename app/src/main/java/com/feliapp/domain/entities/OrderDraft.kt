@@ -2,8 +2,7 @@ package com.feliapp.domain.entities
 
 import com.feliapp.domain.model.local.OrderItem
 
-data class OrderDraftState(
+data class OrderDraft(
     val items: List<OrderItem> = emptyList(),
     val total: Float = 0f,
-    val isValid: Boolean = false
 )
