@@ -34,6 +34,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.feliapp.CaptureActivityPortrait
+import com.feliapp.data.model.Product
+import com.feliapp.domain.entities.EditProductControl
+import com.feliapp.domain.entities.toFloatSafe
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import java.util.Locale
@@ -45,12 +48,19 @@ fun getPrice(cost: TextFieldValue, gains: TextFieldValue): TextFieldValue {
     return TextFieldValue(text = String.format(Locale.US, "%.2f", price))
 }
 
+fun getGain(price: TextFieldValue, cost: TextFieldValue): TextFieldValue {
+    val priceValue = price.text.toDoubleOrNull() ?: 0.0
+    val costValue = cost.text.toDoubleOrNull() ?: 0.0
+    val gain = (priceValue - costValue) / costValue * 100
+    return TextFieldValue(text = String.format(Locale.US, "%.2f", gain))
+}
+
 
 @Composable
 fun TextInputBottomSheet(
     modifier: Modifier = Modifier,
     textStyle: TextStyle = TextStyle(),
-    onSubmit: (MutableMap<String, String>) -> Unit
+    onSubmit: (Product) -> Unit
 ) {
     var id by remember { mutableStateOf(TextFieldValue("")) }
     var branch by remember { mutableStateOf(TextFieldValue("")) }
@@ -58,6 +68,10 @@ fun TextInputBottomSheet(
     var cost by remember { mutableStateOf(TextFieldValue("")) }
     var gains by remember { mutableStateOf(TextFieldValue("")) }
     var price by remember { mutableStateOf(TextFieldValue("")) }
+
+    var controlEdit by remember {
+        mutableStateOf<EditProductControl>(EditProductControl.CostEdit)
+    }
 
     val scanLauncher = rememberLauncherForActivityResult(
         contract = ScanContract(),
@@ -71,8 +85,17 @@ fun TextInputBottomSheet(
     fun updatePrice() {
         price = getPrice(cost, gains)
     }
-    LaunchedEffect(cost, gains) {
-        updatePrice()
+
+    fun updateGain() {
+        gains = getGain(price, cost)
+    }
+
+    LaunchedEffect(cost, gains, price) {
+        when (controlEdit) {
+            is EditProductControl.CostEdit -> updatePrice()
+            is EditProductControl.GainEdit -> updatePrice()
+            is EditProductControl.PriceEdit -> updateGain()
+        }
     }
     val textFields = listOf(
         "Código" to id,
@@ -86,13 +109,12 @@ fun TextInputBottomSheet(
     fun checkPlaceholder(value: String) =
         value == "Precio" || value == "Ganancia" || value == "Costo"
 
-    fun checkDataNotChanged(): Boolean {
-        return id.text == "" &&
-                branch.text == "" &&
-                article.text == "" &&
-                cost.text == "" &&
-                gains.text == ""
+    fun isFormValid(): Boolean {
+        return id.text.isNotBlank() &&
+                branch.text.isNotBlank() &&
+                article.text.isNotBlank()
     }
+
 
     Column {
         textFields.forEach { (placeholder, state) ->
@@ -110,8 +132,20 @@ fun TextInputBottomSheet(
                         "Código" -> id = newValue
                         "Marca" -> branch = newValue
                         "Artículo" -> article = newValue
-                        "Costo" -> cost = newValue
-                        "Ganancia" -> gains = newValue
+                        "Costo" -> {
+                            cost = newValue
+                            controlEdit = EditProductControl.CostEdit
+                        }
+
+                        "Ganancia" -> {
+                            gains = newValue
+                            controlEdit = EditProductControl.GainEdit
+                        }
+
+                        "Precio" -> {
+                            price = newValue
+                            controlEdit = EditProductControl.PriceEdit
+                        }
                     }
                 },
                 placeholder = { Text(text = placeholder) },
@@ -146,21 +180,23 @@ fun TextInputBottomSheet(
                 },
             )
         }
+        val fields = Product(
+            id = id.text,
+            branch = branch.text,
+            article = article.text,
+            cost = cost.text.toFloatSafe(),
+            gains = gains.text.toFloatSafe(),
+            price = price.text.toFloatSafe()
+        )
+
         Spacer(modifier = Modifier.height(16.dp))
         Button(
             onClick = {
-                val fields = mutableMapOf(
-                    "id" to id.text,
-                    "branch" to branch.text,
-                    "article" to article.text,
-                    "cost" to cost.text,
-                    "gains" to gains.text,
-                    "price" to price.text
-                )
-                onSubmit(fields)
+
+            onSubmit(fields)
             },
             modifier = Modifier.fillMaxWidth(),
-            enabled = !checkDataNotChanged()
+            enabled = isFormValid()
         ) {
             Text(text = "Agregar Producto")
         }

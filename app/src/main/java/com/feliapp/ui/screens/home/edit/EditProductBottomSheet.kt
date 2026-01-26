@@ -12,12 +12,10 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.feliapp.data.model.Product
@@ -30,7 +28,7 @@ fun EditProductBottomSheet(
     item: Product,
     onDismiss: () -> Unit,
     scope: CoroutineScope,
-    onSubmit: (info: Map<String, String>, onEmptyField: Boolean) -> Unit
+    onSubmit: (info: Product) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -68,46 +66,9 @@ fun EditProductBottomSheet(
                     item = item,
                     modifier = modifierTextField,
                     textStyle = textStyle,
-                    onSubmit = { info ->
-                        val emptyFields = info.filterValues { it.isEmpty() }
-                        if (emptyFields.isEmpty()) {
-                            scope.launch {
-                                sheetState.hide()
-                                onDismiss()
-                                onSubmit(info, false)
-                            }
-                        } else {
-                            onSubmit(emptyFields, true)
-                        }
-                    }
+                    onSubmit = { info -> onSubmit(info) }
                 )
             }
         }
     }
-}
-
-@Preview
-@Composable
-fun EditProductPreview() {
-    val item = Product(
-        "id = 123456789",
-        branch = "Coca Cola",
-        article = "Botella 2L",
-        cost = 3000.0f,
-        gains = 30f,
-        price = 3900.0f
-    )
-    EditProductBottomSheet(
-        item = item,
-        onDismiss = {},
-        scope = rememberCoroutineScope(),
-        onSubmit = { info, onEmptyField ->
-            if (onEmptyField) {
-                println("Campos vacios: $info")
-            } else {
-                println("Campos llenos: $info")
-            }
-        }
-
-    )
 }

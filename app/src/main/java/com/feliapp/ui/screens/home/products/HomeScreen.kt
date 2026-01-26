@@ -91,7 +91,7 @@ fun HomeScreen(vm: HomeViewModel = hiltViewModel()) {
                     scope = scope,
                     onSubmit = { dataProduct, onEmptyField ->
                         if (onEmptyField) {
-                            Log.e("onSubmit", "Campos vacíos: ${dataProduct.keys}")
+                            Log.e("onSubmit", "Campos vacíos: $dataProduct")
                         } else {
                             Log.i("onSubmit", "Info producto: $dataProduct")
                             vm.addProduct(dataProduct)
@@ -121,7 +121,7 @@ fun HomeScreen(vm: HomeViewModel = hiltViewModel()) {
                                 onStockClick = { iconClickable ->
                                     when (iconClickable) {
                                         ProductAction.Edit -> {
-                                            editingProductId = product.id.toString()
+                                            editingProductId = product.id
                                             Log.i("HomeScreen", "Clicked Edit")
                                         }
 
@@ -132,21 +132,14 @@ fun HomeScreen(vm: HomeViewModel = hiltViewModel()) {
                                     }
                                 }
                             )
-                            if (editingProductId == product.id.toString()) {
+                            if (editingProductId == product.id) {
                                 EditProductBottomSheet(
                                     item = product,
                                     onDismiss = { editingProductId = null },
                                     scope = scope,
-                                    onSubmit = { dataProduct, onEmptyField ->
-                                        if (onEmptyField) {
-                                            Log.e(
-                                                "onSubmit",
-                                                "Campos vacíos: ${dataProduct.keys}"
-                                            )
-                                        } else {
+                                    onSubmit = { dataProduct ->
                                             Log.i("onSubmit", "Info producto: $dataProduct")
                                             vm.updateProduct(dataProduct)
-                                        }
                                     }
                                 )
                             }

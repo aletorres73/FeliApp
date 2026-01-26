@@ -7,15 +7,7 @@ data class Product(
     var cost: Float = 0.0f, // precio de costo
     var gains: Float = 0.0f, //porcentaje de ganancia
     var price: Float = 0.0f//precio de venta
-) {
-    companion object {
-        fun mapToDomain(dataProduct: Map<String, String>) = Product(
-            id = dataProduct["id"] ?: "",
-            branch = dataProduct["branch"] ?: "",
-            article = dataProduct["article"] ?: "",
-            cost = dataProduct["cost"]?.toFloat() ?: 0.0f,
-            gains = dataProduct["gains"]?.toFloat() ?: 0.0f,
-            price = dataProduct["price"]?.toFloat() ?: 0.0f
-        )
-    }
-}
+)
+
+fun Product.isEmpty() =
+    id.isEmpty() && branch.isEmpty() && article.isEmpty()

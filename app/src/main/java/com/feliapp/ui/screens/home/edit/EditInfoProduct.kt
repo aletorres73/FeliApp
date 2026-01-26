@@ -32,6 +32,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.feliapp.data.model.Product
+import com.feliapp.data.model.isEmpty
+import com.feliapp.domain.entities.EditProductControl
+import com.feliapp.domain.entities.toFloatSafe
+import com.feliapp.ui.screens.home.add.getGain
 import com.feliapp.ui.screens.home.add.getPrice
 
 @Composable
@@ -39,19 +43,28 @@ fun EditInfoProduct(
     item: Product,
     modifier: Modifier = Modifier,
     textStyle: TextStyle = TextStyle(),
-    onSubmit: (MutableMap<String, String>) -> Unit
+    onSubmit: (Product) -> Unit
 ) {
-    var id by remember { mutableStateOf(TextFieldValue(item.id.toString())) }
+    var id by remember { mutableStateOf(TextFieldValue(item.id)) }
     var branch by remember { mutableStateOf(TextFieldValue(item.branch)) }
     var article by remember { mutableStateOf(TextFieldValue(item.article)) }
     var cost by remember { mutableStateOf(TextFieldValue(item.cost.toString())) }
     var gains by remember { mutableStateOf(TextFieldValue(item.gains.toString())) }
     var price by remember { mutableStateOf(TextFieldValue(item.price.toString())) }
 
+    var controlEdit by remember {
+        mutableStateOf<EditProductControl>(EditProductControl.CostEdit)
+    }
+
 
     fun updatePrice() {
         price = getPrice(cost, gains)
     }
+
+    fun updateGain() {
+        gains = getGain(price, cost)
+    }
+
 
     fun checkDataNotChanged(): Boolean {
         return id.text == item.id &&
@@ -61,9 +74,14 @@ fun EditInfoProduct(
                 gains.text == item.gains.toString()
     }
 
-    LaunchedEffect(cost, gains) {
-        updatePrice()
+    LaunchedEffect(cost, gains, price) {
+        when (controlEdit) {
+            is EditProductControl.CostEdit -> updatePrice()
+            is EditProductControl.GainEdit -> updatePrice()
+            is EditProductControl.PriceEdit -> updateGain()
+        }
     }
+
     val textFields = listOf(
         "Marca" to branch,
         "Artículo" to article,
@@ -91,8 +109,20 @@ fun EditInfoProduct(
                         "Código" -> id = newValue
                         "Marca" -> branch = newValue
                         "Artículo" -> article = newValue
-                        "Costo" -> cost = newValue
-                        "Ganancia" -> gains = newValue
+                        "Costo" -> {
+                            cost = newValue
+                            controlEdit = EditProductControl.CostEdit
+                        }
+
+                        "Ganancia" -> {
+                            gains = newValue
+                            controlEdit = EditProductControl.GainEdit
+                        }
+
+                        "Precio" -> {
+                            price = newValue
+                            controlEdit = EditProductControl.PriceEdit
+                        }
                     }
                 },
                 placeholder = { Text(text = placeholder) },
@@ -121,21 +151,23 @@ fun EditInfoProduct(
                 },
             )
         }
+
+        val fields = Product(
+            id = id.text.trim(),
+            branch = branch.text.trim(),
+            article = article.text.trim(),
+            cost = cost.text.toFloatSafe(),
+            gains = gains.text.toFloatSafe(),
+            price = price.text.toFloatSafe()
+        )
+
         Spacer(modifier = Modifier.height(16.dp))
         Button(
             onClick = {
-                val fields = mutableMapOf(
-                    "id" to id.text,
-                    "branch" to branch.text,
-                    "article" to article.text,
-                    "cost" to cost.text,
-                    "gains" to gains.text,
-                    "price" to price.text
-                )
                 onSubmit(fields)
             },
             modifier = Modifier.fillMaxWidth(),
-            enabled = !checkDataNotChanged()
+            enabled = !checkDataNotChanged() || !fields.isEmpty()
         ) {
             Text(text = "Guardar cambios")
         }

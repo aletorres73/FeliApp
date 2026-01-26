@@ -78,12 +78,11 @@ class HomeViewModel @Inject constructor(
     }
 
 
-    fun addProduct(dataMap: Map<String, String>) {
+    fun addProduct(data: Product) {
         viewModelScope.launch {
             state = state.copy(loading = true)
-            val product = Product.mapToDomain(dataMap) // tu función de mapeo
 
-            when (val result = addProductUseCase(product)) {
+            when (val result = addProductUseCase(data)) {
                 is AddProductResult.Success -> {
                     val lastProductAdded = getLastProductAddedUseCase()
                     productListCache = productListCache
@@ -153,7 +152,7 @@ class HomeViewModel @Inject constructor(
             Log.i("HomeViewModel", "query: ${query.value.text}")
             state = state.copy(loading = true)
             result = productListCache.filter {
-                it.id.toString().contains(query.value.text) ||
+                it.id.contains(query.value.text) ||
                         it.article.lowercase().contains(query.value.text) ||
                         it.branch.lowercase().contains(query.value.text) ||
                         it.price.toString().contains(query.value.text)
@@ -181,14 +180,13 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    fun updateProduct(dataMap: Map<String, String>) {
+    fun updateProduct(data: Product) {
         viewModelScope.launch {
             state = state.copy(loading = true)
-            val updatedProduct = Product.mapToDomain(dataMap)
-            val result = updateItemUseCase(updatedProduct)
+            val result = updateItemUseCase(data)
             if (result) {
                 productListCache = productListCache.map { product ->
-                    if (product.id == updatedProduct.id) updatedProduct else product
+                    if (product.id == data.id) data else product
                 }
                 state = state.copy(
                     loading = false,

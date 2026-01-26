@@ -18,6 +18,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.feliapp.data.model.Product
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -26,7 +27,7 @@ import kotlinx.coroutines.launch
 fun NewProductBottomSheet(
     onDismiss: () -> Unit,
     scope: CoroutineScope,
-    onSubmit: (info: Map<String, String>, onEmptyField: Boolean) -> Unit
+    onSubmit: (info: Product, onEmptyField: Boolean) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -64,15 +65,10 @@ fun NewProductBottomSheet(
                     modifier = modifierTextField,
                     textStyle = textStyle,
                     onSubmit = { info ->
-                        val emptyFields = info.filterValues { it.isEmpty() }
-                        if (emptyFields.isEmpty()) {
-                            scope.launch {
-                                sheetState.hide()
-                                onDismiss()
-                                onSubmit(info, false)
-                            }
-                        } else {
-                            onSubmit(emptyFields, true)
+                        scope.launch {
+                            sheetState.hide()
+                            onDismiss()
+                            onSubmit(info, false)
                         }
                     }
                 )
