@@ -1,4 +1,4 @@
-package com.feliapp.ui.screens.home.products
+package com.feliapp.ui.screens.stock.products
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable

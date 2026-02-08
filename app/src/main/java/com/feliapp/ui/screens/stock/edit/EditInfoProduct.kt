@@ -1,4 +1,4 @@
-package com.feliapp.ui.screens.home.edit
+package com.feliapp.ui.screens.stock.edit
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -35,8 +35,8 @@ import com.feliapp.domain.entities.EditProductControl
 import com.feliapp.domain.entities.toFloatSafe
 import com.feliapp.domain.model.local.Product
 import com.feliapp.domain.model.local.isEmpty
-import com.feliapp.ui.screens.home.add.getGain
-import com.feliapp.ui.screens.home.add.getPrice
+import com.feliapp.ui.screens.stock.add.getGain
+import com.feliapp.ui.screens.stock.add.getPrice
 
 @Composable
 fun EditInfoProduct(

@@ -1,4 +1,4 @@
-package com.feliapp.ui.screens.home.products
+package com.feliapp.ui.screens.stock.products
 
 import android.util.Log
 import androidx.compose.animation.AnimatedVisibility
@@ -36,8 +36,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.feliapp.domain.entities.ProductAction
 import com.feliapp.ui.screens.common.Fab
 import com.feliapp.ui.screens.common.LoadingIndicator
-import com.feliapp.ui.screens.home.add.NewProductBottomSheet
-import com.feliapp.ui.screens.home.edit.EditProductBottomSheet
+import com.feliapp.ui.screens.stock.add.NewProductBottomSheet
+import com.feliapp.ui.screens.stock.edit.EditProductBottomSheet
 import com.feliapp.ui.theme.Screen
 import com.feliapp.ui.viewmodel.HomeViewModel
 

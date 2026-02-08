@@ -15,14 +15,14 @@ class AddProductToOrderDraftUseCase {
         val existingItem = draft.items.find { it.productId == product.id }
 
         val updatedItems = if (existingItem != null) {
-            draft.items.map {
-                if (it.productId == product.id) {
-                    val newQty = it.quantity + 1
-                    it.copy(
+            draft.items.map { item ->
+                if (item.productId == product.id) {
+                    val newQty = item.quantity + 1
+                    item.copy(
                         quantity = newQty,
-                        subtotal = newQty * it.unitPrice
+                        subtotal = newQty * item.unitPrice
                     )
-                } else it
+                } else item
             }
         } else {
             draft.items + OrderItem(

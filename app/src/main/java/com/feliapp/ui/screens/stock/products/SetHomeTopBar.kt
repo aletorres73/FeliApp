@@ -1,4 +1,4 @@
-package com.feliapp.ui.screens.home.products
+package com.feliapp.ui.screens.stock.products
 
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult

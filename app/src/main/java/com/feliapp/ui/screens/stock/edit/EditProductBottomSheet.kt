@@ -1,4 +1,4 @@
-package com.feliapp.ui.screens.home.edit
+package com.feliapp.ui.screens.stock.edit
 
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.fillMaxSize
