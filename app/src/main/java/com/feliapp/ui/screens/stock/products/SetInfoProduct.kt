@@ -21,13 +21,15 @@ fun SetInfoProduct(
     id: String = "",
     branch: String = "",
     article: String = "",
-    price: String = ""
+    price: String = "",
+    stock: String = ""
 ) {
     val mapText = linkedMapOf(
         "Código: " to id,
         "Marca: " to branch,
         "Articulo: " to article,
         "Precio $: " to price,
+        "Stock: " to stock
     )
 
     Column(
@@ -49,7 +51,7 @@ private fun TextRowValues(text: String, value: String) {
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleSmall,
             color = Color.Gray,
             modifier = Modifier.weight(1f)
         )
@@ -57,7 +59,7 @@ private fun TextRowValues(text: String, value: String) {
         Text(
             text = value,
             style = MaterialTheme.typography.titleSmall,
-            modifier = Modifier.weight(3f)
+            modifier = Modifier.weight(2f)
 
         )
     }

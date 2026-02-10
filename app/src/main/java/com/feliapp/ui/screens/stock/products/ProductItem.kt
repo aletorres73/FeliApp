@@ -3,7 +3,9 @@ package com.feliapp.ui.screens.stock.products
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -19,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.feliapp.domain.entities.ProductAction
 import com.feliapp.domain.model.local.Product
@@ -38,37 +41,45 @@ fun ProductItem(product: Product, onStockClick: (ProductAction) -> Unit) {
                 indication = rememberRipple(bounded = true)
             ) { onStockClick(ProductAction.Edit) }
     ) {
-        Box(
+        Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
+                .padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            SetInfoProduct(
-                modifier = Modifier.align(Alignment.TopStart),
-                id = product.id.toString(),
-                branch = product.branch,
-                article = product.article,
-                price = product.price.toString()
-            )
-
-            Icon(
-                imageVector = Icons.Default.Delete,
-                contentDescription = "Eliminar",
-                tint = MaterialTheme.colorScheme.error,
-                modifier = Modifier
-                    .size(32.dp)
-                    .border(1.dp, MaterialTheme.colorScheme.error, RoundedCornerShape(8.dp))
-                    .padding(4.dp)
-                    .clickable { onStockClick(ProductAction.Delete) }
-                    .align(Alignment.TopEnd)
-            )
+            Column(
+                Modifier.weight(0.7f)
+            ) {
+                SetInfoProduct(
+                    id = product.id,
+                    branch = product.branch,
+                    article = product.article,
+                    price = product.price.toString(),
+                    stock = product.stock.toString()
+                )
+            }
+            Column(
+                Modifier.weight(0.3f),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Delete,
+                    contentDescription = "Eliminar",
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier
+                        .size(28.dp)
+                        .border(1.dp, MaterialTheme.colorScheme.error, RoundedCornerShape(8.dp))
+                        .padding(4.dp)
+                        .clickable { onStockClick(ProductAction.Delete) }
+                        .align(Alignment.End)
+                )
+            }
         }
     }
 }
-/*
+
 @Preview
 @Composable
 fun ProductItemPreview() {
     ProductItem(product = Product()) {
     }
-}*/
+}

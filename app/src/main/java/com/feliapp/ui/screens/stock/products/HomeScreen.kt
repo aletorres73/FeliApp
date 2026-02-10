@@ -14,11 +14,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FabPosition
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,6 +55,7 @@ fun HomeScreen(vm: HomeViewModel = hiltViewModel()) {
         var isSheetOpen by rememberSaveable { mutableStateOf(false) }
         var editingProductId by rememberSaveable { mutableStateOf<String?>(null) }
         val snackBarHostState = remember { SnackbarHostState() }
+        var onDeleteItem by remember { mutableStateOf(false) }
 
         Scaffold(
             snackbarHost = { SnackbarHost(snackBarHostState) },
@@ -83,7 +87,6 @@ fun HomeScreen(vm: HomeViewModel = hiltViewModel()) {
                     vm.clearMessage() // limpiar el mensaje después de mostrarlo
                 }
             }
-
 
             if (isSheetOpen) {
                 NewProductBottomSheet(
@@ -127,11 +130,32 @@ fun HomeScreen(vm: HomeViewModel = hiltViewModel()) {
 
                                         ProductAction.Delete -> {
                                             Log.i("HomeScreen", "Clicked Delete")
-                                            vm.removeProduct(product.id)
+                                            onDeleteItem = true
                                         }
                                     }
                                 }
                             )
+                            if (onDeleteItem) {
+                                AlertDialog(
+                                    onDismissRequest = { onDeleteItem = false },
+                                    title = { Text("Eliminar producto") },
+                                    text = { Text("¿Estás seguro de que deseas eliminar este producto?") },
+                                    confirmButton = {
+                                        Button(
+                                            onClick = {
+                                                onDeleteItem = false
+                                                vm.removeProduct(product.id)
+                                            }
+                                        ) { Text("Eliminar") }
+                                    },
+                                    dismissButton = {
+                                        Button(onClick = { onDeleteItem = false }) {
+                                            Text("Cancelar")
+                                        }
+                                    }
+                                )
+                            }
+
                             if (editingProductId == product.id) {
                                 EditProductBottomSheet(
                                     item = product,
