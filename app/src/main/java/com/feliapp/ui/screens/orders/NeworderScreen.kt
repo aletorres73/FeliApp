@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Scanner
 import androidx.compose.material3.BottomAppBar
@@ -27,6 +29,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.feliapp.domain.entities.OrderDraft
+import com.feliapp.domain.model.local.OrderItem
 import com.feliapp.ui.screens.common.SearchBar
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -121,8 +125,23 @@ fun NewOrderScreen() {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.weight(1f, fill = false)
             ) {
-                repeat(3) {
-                    OrderItemRowDesign()
+                val orderDraft = OrderDraft(
+                    items = listOf(
+                        OrderItem(
+                            productId = "1",
+                            barcode = "123456789",
+                            branch = "Coca Cola",
+                            article = "Coca Cola 2.25L",
+                            unitPrice = 1500f,
+                            quantity = 1,
+                            subtotal = 1500f
+                        )
+                    )
+                )
+                LazyColumn {
+                    items(orderDraft.items) { item ->
+                        OrderItemRowDesign(item)
+                    }
                 }
             }
         }
@@ -130,7 +149,7 @@ fun NewOrderScreen() {
 }
 
 @Composable
-private fun OrderItemRowDesign() {
+private fun OrderItemRowDesign(item: OrderItem) {
     Card {
         Row(
             Modifier
@@ -139,17 +158,17 @@ private fun OrderItemRowDesign() {
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                "Coca Cola 2L",
+                item.article,
                 modifier = Modifier.weight(0.5f)
             )
 
             Text(
-                "1",
+                "${item.quantity}",
                 modifier = Modifier.weight(0.2f)
             )
 
             Text(
-                "$ 1500",
+                "$${item.unitPrice}",
                 fontWeight = FontWeight
                     .SemiBold,
                 modifier = Modifier.weight(0.3f)
