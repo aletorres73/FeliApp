@@ -1,28 +1,24 @@
 package com.feliapp.ui.screens.stock.products
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ShoppingCart
-import androidx.compose.material.ripple.rememberRipple
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
@@ -35,65 +31,67 @@ fun ProductItem(
     product: Product,
     onStockClick: (ProductAction) -> Unit
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-
     ElevatedCard(
-        elevation = CardDefaults.cardElevation(4.dp),
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 2.dp)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = rememberRipple(bounded = true)
-            ) { onStockClick(ProductAction.Edit) }
+            .clickable { onStockClick(ProductAction.Edit) }
     ) {
-        Row(
-            modifier = Modifier
-                .padding(8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Column(
-                Modifier.weight(0.55f),
+        Column(Modifier.padding(12.dp)) {
+
+            // ---------- header ----------
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                SetInfoProduct(
-                    id = product.id,
-                    branch = product.branch,
-                    article = product.article,
-                    price = product.price.toString(),
-                    stock = product.stock.toString()
+                Text(
+                    text = product.article,
+                    style = MaterialTheme.typography.titleMedium
+                )
+
+                Text(
+                    text = "$${product.price}",
+                    style = MaterialTheme.typography.titleLarge
                 )
             }
-            Column(
-                modifier = Modifier
-                    .height(160.dp)
-                    .weight(0.45f),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.SpaceBetween
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Delete,
-                    contentDescription = "Eliminar",
-                    tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier
-                        .size(28.dp)
-                        .border(1.dp, MaterialTheme.colorScheme.error, RoundedCornerShape(8.dp))
-                        .padding(4.dp)
-                        .clickable { onStockClick(ProductAction.Delete) }
-                        .align(Alignment.End)
+
+            Spacer(Modifier.height(6.dp))
+
+            // ---------- metadata ----------
+            Text(
+                text = "${product.branch} · Stock: ${product.stock}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            // ---------- barcode (secondary info) ----------
+            if (product.barcode.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "Cod: ${product.barcode}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                OutlinedButton(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = {
-                        onStockClick(ProductAction.AddToOrder)
-                    },
-                    enabled = /*product.stock > 0*/ true
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            // ---------- actions ----------
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                TextButton(onClick = { onStockClick(ProductAction.Delete) }) {
+                    Text("Eliminar")
+                }
+
+                FilledTonalButton(
+                    onClick = { onStockClick(ProductAction.AddToOrder) }
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.ShoppingCart,
-                        contentDescription = "Add to order",
-                    )
-                    Text(text = "Agregar", style = MaterialTheme.typography.labelSmall)
+                    Icon(Icons.Default.ShoppingCart, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Agregar")
                 }
             }
         }
@@ -103,6 +101,20 @@ fun ProductItem(
 @Preview
 @Composable
 fun ProductItemPreview() {
-    ProductItem(product = Product()) {
+    val product = Product(
+        id = "1",
+        barcode = "123456789",
+        branch = "Coca Cola",
+        article = "Coca Cola 2.25L",
+        cost = 1500f,
+        gains = 10f,
+        price = 1650f,
+        stock = 10,
+        active = true,
+        createdAt = System.currentTimeMillis(),
+        updatedAt = System.currentTimeMillis(),
+        quantitySold = 10
+    )
+    ProductItem(product = product) {
     }
 }

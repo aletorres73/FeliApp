@@ -1,6 +1,5 @@
 package com.feliapp.ui.screens.stock.products
 
-import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -27,69 +26,64 @@ import com.journeyapps.barcodescanner.ScanOptions
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SetHomeTopBar(
-    isSearchBarVisible: HomeViewModel.IsSearchBarVisible,
-    query: HomeViewModel.Query,
+    state: HomeViewModel.UiState,
     vm: HomeViewModel,
     scrollBehavior: TopAppBarScrollBehavior
 ) {
+
     val focusRequester = remember { FocusRequester() }
+
     val scanLauncher = rememberLauncherForActivityResult(
         contract = ScanContract(),
         onResult = { result ->
-            val resultCode = result.contents ?: "No hay resultado"
-            Log.i("ScanCodeScreen", "resultCode: $resultCode")
-            vm.saveQuery(TextFieldValue(resultCode))
-            vm.search()
+            val code = result.contents ?: return@rememberLauncherForActivityResult
+            vm.onQueryChange(TextFieldValue(code))
         }
     )
-    Box(
-//        modifier = Modifier.height(105.dp),
-        contentAlignment = Alignment.BottomCenter
-    ) {
+
+    Box(contentAlignment = Alignment.BottomCenter) {
+
         AnimatedVisibility(
-            visible = isSearchBarVisible.value,
-            enter = slideInHorizontally(initialOffsetX = { -it }) + fadeIn(),
-            exit = slideOutHorizontally(targetOffsetX = { -it }) + fadeOut()
+            visible = state.searchVisible,
+            enter = slideInHorizontally { -it } + fadeIn(),
+            exit = slideOutHorizontally { -it } + fadeOut()
         ) {
             SearchbarTopBar(
-                query = query.value,
-                onQueryChange = { newQuery ->
-                    vm.saveQuery(newQuery)
-                    vm.search()
-                },
-                onCleanQuery = { vm.onCleanQuery() },
+                query = state.query,
+                onQueryChange = vm::onQueryChange,
+                onCleanQuery = vm::cleanQuery,
                 onScanQuery = {
-                    val scanOptions = ScanOptions().apply {
+                    val options = ScanOptions().apply {
                         setBeepEnabled(true)
                         setCaptureActivity(CaptureActivityPortrait::class.java)
                         setOrientationLocked(false)
                     }
-                    scanLauncher.launch(scanOptions)
-
+                    scanLauncher.launch(options)
                 },
                 onClose = {
-                    vm.onSaveSearchBarVisibility(false)
-                    vm.onCleanQuery()
+                    vm.showSearch(false)
+                    vm.cleanQuery()
                 },
                 focusRequester = focusRequester
             )
+
             LaunchedEffect(Unit) {
                 focusRequester.requestFocus()
             }
         }
+
         AnimatedVisibility(
-            visible = !isSearchBarVisible.value,
-            enter = slideInHorizontally(initialOffsetX = { -it }) + fadeIn(),
-            exit = slideOutHorizontally(targetOffsetX = { -it }) + fadeOut()
+            visible = !state.searchVisible,
+            enter = slideInHorizontally { -it } + fadeIn(),
+            exit = slideOutHorizontally { -it } + fadeOut()
         ) {
             MainTopAppBar(
-                title = stringResource(id = R.string.app_name) + " - " + stringResource(
-                    id = R.string.TitleHomeScreen
-                ),
+                title = stringResource(id = R.string.app_name) + " - " +
+                        stringResource(id = R.string.TitleHomeScreen),
                 scrollBehavior = scrollBehavior,
                 onSearchIconClick = {
-                    vm.onSaveSearchBarVisibility(vm.isQueryEmpty())
-                },
+                    vm.showSearch(true)
+                }
             )
         }
     }
