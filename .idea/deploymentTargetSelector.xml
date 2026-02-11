@@ -8,7 +8,7 @@
       <SelectionState runConfigName="EditProductPreview">
         <option name="selectionMode" value="DROPDOWN" />
       </SelectionState>
-      <SelectionState runConfigName="NewOrderScreenPreview">
+      <SelectionState runConfigName="AddToOrderBottomSheetPreview">
         <option name="selectionMode" value="DROPDOWN" />
       </SelectionState>
     </selectionStates>

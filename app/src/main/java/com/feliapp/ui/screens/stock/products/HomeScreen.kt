@@ -37,6 +37,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.feliapp.domain.entities.ProductAction
+import com.feliapp.domain.model.local.Product
 import com.feliapp.ui.screens.common.Fab
 import com.feliapp.ui.screens.common.LoadingIndicator
 import com.feliapp.ui.screens.stock.add.NewProductBottomSheet
@@ -56,6 +57,15 @@ fun HomeScreen(vm: HomeViewModel = hiltViewModel()) {
         var editingProductId by rememberSaveable { mutableStateOf<String?>(null) }
         val snackBarHostState = remember { SnackbarHostState() }
         var onDeleteItem by remember { mutableStateOf(false) }
+        var productToAdd by rememberSaveable { mutableStateOf<Product?>(null) }
+
+        productToAdd?.let {
+            AddToOrderBottomSheet(
+                onDismiss = { productToAdd = null },
+                isWeight = false
+            )
+        }
+
 
         Scaffold(
             snackbarHost = { SnackbarHost(snackBarHostState) },
@@ -107,7 +117,7 @@ fun HomeScreen(vm: HomeViewModel = hiltViewModel()) {
                 LazyColumn(
                     contentPadding = PaddingValues(4.dp),
                     modifier = Modifier.padding(padding),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     itemsIndexed(state.productList) { _, product ->
                         AnimatedVisibility(
@@ -132,9 +142,14 @@ fun HomeScreen(vm: HomeViewModel = hiltViewModel()) {
                                             Log.i("HomeScreen", "Clicked Delete")
                                             onDeleteItem = true
                                         }
+                                        ProductAction.AddToOrder -> {
+                                            productToAdd = product
+                                        }
+
                                     }
                                 }
                             )
+
                             if (onDeleteItem) {
                                 AlertDialog(
                                     onDismissRequest = { onDeleteItem = false },

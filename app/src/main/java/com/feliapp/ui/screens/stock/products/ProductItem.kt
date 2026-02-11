@@ -7,20 +7,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.ripple.rememberRipple
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -33,9 +30,11 @@ import androidx.compose.ui.unit.dp
 import com.feliapp.domain.entities.ProductAction
 import com.feliapp.domain.model.local.Product
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProductItem(product: Product, onStockClick: (ProductAction) -> Unit) {
+fun ProductItem(
+    product: Product,
+    onStockClick: (ProductAction) -> Unit
+) {
     val interactionSource = remember { MutableInteractionSource() }
 
     ElevatedCard(
@@ -43,7 +42,7 @@ fun ProductItem(product: Product, onStockClick: (ProductAction) -> Unit) {
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 2.dp, horizontal = 4.dp)
+            .padding(vertical = 2.dp)
             .clickable(
                 interactionSource = interactionSource,
                 indication = rememberRipple(bounded = true)
@@ -55,7 +54,7 @@ fun ProductItem(product: Product, onStockClick: (ProductAction) -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Column(
-                Modifier.weight(0.6f)
+                Modifier.weight(0.55f),
             ) {
                 SetInfoProduct(
                     id = product.id,
@@ -66,9 +65,11 @@ fun ProductItem(product: Product, onStockClick: (ProductAction) -> Unit) {
                 )
             }
             Column(
-                modifier = Modifier.weight(0.4f),
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier
+                    .height(160.dp)
+                    .weight(0.45f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceBetween
             ) {
                 Icon(
                     imageVector = Icons.Default.Delete,
@@ -81,22 +82,16 @@ fun ProductItem(product: Product, onStockClick: (ProductAction) -> Unit) {
                         .clickable { onStockClick(ProductAction.Delete) }
                         .align(Alignment.End)
                 )
-                Row {
-                    InputChip(
-                        selected = true,
-                        onClick = {},
-                        label = { Icon(Icons.Default.Add, "add item") }
-                    )
-                    InputChip(
-                        selected = true,
-                        onClick = {},
-                        label = { Icon(Icons.Default.Remove, "minus item") },
-                    )
-                }
-                OutlinedButton(onClick = {}, enabled = product.stock > 0) {
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        onStockClick(ProductAction.AddToOrder)
+                    },
+                    enabled = /*product.stock > 0*/ true
+                ) {
                     Icon(
                         imageVector = Icons.Default.ShoppingCart,
-                        contentDescription = "Add to order"
+                        contentDescription = "Add to order",
                     )
                     Text(text = "Agregar", style = MaterialTheme.typography.labelSmall)
                 }

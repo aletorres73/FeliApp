@@ -12,7 +12,8 @@ data class Product(
     val active: Boolean = true,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
-    val quantitySold: Int = 0
+    val quantitySold: Int = 0,
+    val saleWeight: Boolean = false
 )
 
 
