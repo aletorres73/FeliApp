@@ -36,6 +36,7 @@ data class RemoteProduct(
 
     fun toProductModel() = Product(
         id = id ?: "",
+        barcode = id ?: "",
         branch = branch ?: "",
         article = article ?: "",
         cost = cost ?: 0.0f,

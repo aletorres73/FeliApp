@@ -1,23 +1,30 @@
 package com.feliapp.ui.screens.stock.edit
 
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imeNestedScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.feliapp.domain.model.local.Product
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -31,6 +38,8 @@ fun EditProductBottomSheet(
     onSubmit: (info: Product) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var editedProduct by remember { mutableStateOf(item) }
+
     ModalBottomSheet(
         modifier = Modifier
             .fillMaxSize()
@@ -43,32 +52,92 @@ fun EditProductBottomSheet(
             }
         }
     ) {
-        val modifierTextField = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp)
 
-        val textStyle = TextStyle(
-            fontFamily = FontFamily.SansSerif,
-            fontSize = 16.sp
-        )
         LazyColumn(
             modifier = Modifier
-                .padding(8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
         ) {
+
+            // ---------- header ----------
             item {
+                Spacer(Modifier.height(8.dp))
+
                 Text(
-                    text = "Editar info de producto.",
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(12.dp)
+                    text = editedProduct.article,
+                    style = MaterialTheme.typography.titleLarge
                 )
+
+                Text(
+                    text = "Cod: ${editedProduct.barcode}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Spacer(Modifier.height(16.dp))
+            }
+
+            // ---------- form ----------
+            item {
                 EditInfoProduct(
-                    item = item,
-                    modifier = modifierTextField,
-                    textStyle = textStyle,
-                    onSubmit = { info -> onSubmit(info) }
+                    item = editedProduct,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    textStyle = LocalTextStyle.current,
+                    onChange = { editedProduct = it }
                 )
+            }
+
+            // ---------- actions ----------
+            item {
+                Spacer(Modifier.height(16.dp))
+
+                FilledTonalButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { onSubmit(editedProduct) }
+                ) {
+                    Text("Guardar cambios")
+                }
+
+                TextButton(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 24.dp),
+                    onClick = {
+                        scope.launch {
+                            sheetState.hide()
+                            onDismiss()
+                        }
+                    }
+                ) {
+                    Text("Cancelar")
+                }
             }
         }
     }
+}
+
+@Preview
+@Composable
+fun EditProductBottomSheetPreview() {
+    EditProductBottomSheet(
+        item = Product(
+            id = "1",
+            barcode = "123456789",
+            branch = "Coca Cola",
+            article = "Coca Cola 2.25L",
+            cost = 1500f,
+            gains = 10f,
+            price = 1650f,
+            stock = 10,
+            active = true,
+            createdAt = System.currentTimeMillis(),
+            updatedAt = System.currentTimeMillis(),
+            quantitySold = 1,
+        ),
+        onDismiss = {},
+        scope = rememberCoroutineScope(),
+        onSubmit = {}
+    )
 }

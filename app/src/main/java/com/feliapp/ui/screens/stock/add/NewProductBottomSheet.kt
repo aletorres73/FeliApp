@@ -1,23 +1,27 @@
 package com.feliapp.ui.screens.stock.add
 
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imeNestedScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.feliapp.domain.model.local.Product
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -30,6 +34,8 @@ fun NewProductBottomSheet(
     onSubmit: (info: Product, onEmptyField: Boolean) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var newProduct by remember { mutableStateOf(Product()) }
+
     ModalBottomSheet(
         modifier = Modifier
             .fillMaxSize()
@@ -42,37 +48,78 @@ fun NewProductBottomSheet(
             }
         }
     ) {
-        val modifierTextField = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp)
 
-        val textStyle = TextStyle(
-            fontFamily = FontFamily.SansSerif,
-            fontSize = 16.sp
-        )
         LazyColumn(
             modifier = Modifier
-                .padding(8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
         ) {
+
+            // ---------- header ----------
             item {
+                Spacer(Modifier.height(8.dp))
+
                 Text(
-                    text = "Cargar Producto Nuevo",
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(12.dp)
+                    text = "Nuevo producto",
+                    style = MaterialTheme.typography.titleLarge
                 )
+
+                Text(
+                    text = "Completá la información para registrarlo",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Spacer(Modifier.height(16.dp))
+            }
+
+            // ---------- form ----------
+            item {
                 TextInputBottomSheet(
-                    modifier = modifierTextField,
-                    textStyle = textStyle,
-                    onSubmit = { info ->
+                    product = newProduct,
+                    onChange = { newProduct = it }
+                )
+            }
+
+            // ---------- actions ----------
+            item {
+                Spacer(Modifier.height(16.dp))
+
+                FilledTonalButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        onSubmit(newProduct, false)
                         scope.launch {
                             sheetState.hide()
                             onDismiss()
-                            onSubmit(info, false)
+                        }
+                    },
+                    enabled = newProduct.isValidForCreate()
+                ) {
+                    Text("Agregar producto")
+                }
+
+                TextButton(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 24.dp),
+                    onClick = {
+                        scope.launch {
+                            sheetState.hide()
+                            onDismiss()
                         }
                     }
-                )
+                ) {
+                    Text("Cancelar")
+                }
             }
         }
     }
 }
+
+fun Product.isValidForCreate(): Boolean {
+    return id.isNotBlank() &&
+            branch.isNotBlank() &&
+            article.isNotBlank()
+}
+
