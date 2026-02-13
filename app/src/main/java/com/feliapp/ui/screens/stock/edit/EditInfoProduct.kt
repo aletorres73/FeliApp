@@ -45,7 +45,9 @@ fun EditInfoProduct(
     var cost by remember { mutableStateOf(item.cost.toString()) }
     var gains by remember { mutableStateOf(item.gains.toString()) }
     var price by remember { mutableStateOf(item.price.toString()) }
+
     var stock by remember { mutableStateOf(item.stock.toString()) }
+    var weight by remember { mutableStateOf(item.weight.toString()) }
     var saleWeight by remember { mutableStateOf(item.saleWeight) }
 
     var controlEdit by remember {
@@ -60,7 +62,7 @@ fun EditInfoProduct(
         gains = getGain(TextFieldValue(price), TextFieldValue(cost)).text
     }
 
-    LaunchedEffect(cost, gains, price, stock, saleWeight) {
+    LaunchedEffect(cost, gains, price, stock, weight, saleWeight) {
         when (controlEdit) {
             is EditProductControl.CostEdit -> updatePrice()
             is EditProductControl.GainEdit -> updatePrice()
@@ -75,7 +77,8 @@ fun EditInfoProduct(
                 cost = cost.toFloatSafe(),
                 gains = gains.toFloatSafe(),
                 price = price.toFloatSafe(),
-                stock = stock.toIntOrNull() ?: 0,
+                stock = if (saleWeight) 0 else stock.toIntOrNull() ?: 0,
+                weight = if (saleWeight) weight.toFloatSafe() else 0f,
                 saleWeight = saleWeight
             )
         )
@@ -148,19 +151,7 @@ fun EditInfoProduct(
             shape = RoundedCornerShape(12.dp)
         )
 
-        // ---------------- STOCK ----------------
-        OutlinedTextField(
-            modifier = modifier,
-            value = stock,
-            onValueChange = { stock = it },
-            label = { Text("Stock") },
-            singleLine = true,
-            textStyle = textStyle,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            shape = RoundedCornerShape(12.dp)
-        )
-
-        // ---------------- SALE BY WEIGHT ----------------
+        // -------- toggle --------
         Row(
             modifier = modifier,
             verticalAlignment = Alignment.CenterVertically,
@@ -171,6 +162,31 @@ fun EditInfoProduct(
             Switch(
                 checked = saleWeight,
                 onCheckedChange = { saleWeight = it }
+            )
+        }
+
+        // -------- inventory --------
+        if (saleWeight) {
+            OutlinedTextField(
+                modifier = modifier,
+                value = weight,
+                onValueChange = { weight = it },
+                label = { Text("Peso disponible (kg)") },
+                singleLine = true,
+                textStyle = textStyle,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                shape = RoundedCornerShape(12.dp)
+            )
+        } else {
+            OutlinedTextField(
+                modifier = modifier,
+                value = stock,
+                onValueChange = { stock = it },
+                label = { Text("Stock") },
+                singleLine = true,
+                textStyle = textStyle,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                shape = RoundedCornerShape(12.dp)
             )
         }
     }

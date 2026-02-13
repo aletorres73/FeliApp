@@ -34,7 +34,6 @@ fun ProductItem(
     ) {
         Column(Modifier.padding(12.dp)) {
 
-            // ---------- header ----------
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -53,14 +52,18 @@ fun ProductItem(
 
             Spacer(Modifier.height(6.dp))
 
-            // ---------- metadata ----------
+            val inventoryText =
+                if (product.saleWeight)
+                    "Peso: ${product.weight} kg"
+                else
+                    "Stock: ${product.stock}"
+
             Text(
-                text = "${product.branch} · Stock: ${product.stock}",
+                text = "${product.branch} · $inventoryText",
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            // ---------- barcode (secondary info) ----------
             if (product.id.isNotBlank()) {
                 Spacer(Modifier.height(2.dp))
                 Text(
@@ -72,7 +75,6 @@ fun ProductItem(
 
             Spacer(Modifier.height(10.dp))
 
-            // ---------- actions ----------
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -80,14 +82,6 @@ fun ProductItem(
                 TextButton(onClick = { onStockClick(ProductAction.Delete) }) {
                     Text("Eliminar")
                 }
-                /*todo agregar con ventas*/
-                /*FilledTonalButton(
-                    onClick = { onStockClick(ProductAction.AddToOrder) }
-                ) {
-                    Icon(Icons.Default.ShoppingCart, null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Agregar")
-                }*/
             }
         }
     }

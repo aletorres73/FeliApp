@@ -65,8 +65,8 @@ fun TextInputBottomSheet(
     var gains by remember(product) { mutableStateOf(product.gains.toString()) }
     var price by remember(product) { mutableStateOf(product.price.toString()) }
 
-    // 🆕 nuevos
     var stock by remember(product) { mutableStateOf(product.stock.toString()) }
+    var weight by remember(product) { mutableStateOf(product.weight.toString()) }
     var saleWeight by remember(product) { mutableStateOf(product.saleWeight) }
 
     var controlEdit by remember {
@@ -78,7 +78,6 @@ fun TextInputBottomSheet(
         onResult = { result ->
             val resultCode = result.contents ?: ""
             id = resultCode
-            onChange(product.copy(id = resultCode))
         }
     )
 
@@ -90,7 +89,7 @@ fun TextInputBottomSheet(
         gains = getGain(TextFieldValue(price), TextFieldValue(cost)).text
     }
 
-    LaunchedEffect(cost, gains, price, stock, saleWeight) {
+    LaunchedEffect(cost, gains, price, stock, weight, saleWeight) {
         when (controlEdit) {
             is EditProductControl.CostEdit -> updatePrice()
             is EditProductControl.GainEdit -> updatePrice()
@@ -105,15 +104,16 @@ fun TextInputBottomSheet(
                 cost = cost.toFloatSafe(),
                 gains = gains.toFloatSafe(),
                 price = price.toFloatSafe(),
-                stock = stock.toIntOrNull() ?: 0,  // 🆕
-                saleWeight = saleWeight           // 🆕
+                stock = if (saleWeight) 0 else stock.toIntOrNull() ?: 0,
+                weight = if (saleWeight) weight.toFloatSafe() else 0f,
+                saleWeight = saleWeight
             )
         )
     }
 
     Column {
 
-        // ---------------- CODIGO ----------------
+        // CODIGO
         OutlinedTextField(
             value = id,
             onValueChange = { id = it },
@@ -139,7 +139,6 @@ fun TextInputBottomSheet(
                 .padding(vertical = 4.dp)
         )
 
-        // ---------------- MARCA ----------------
         OutlinedTextField(
             value = branch,
             onValueChange = { branch = it },
@@ -151,7 +150,6 @@ fun TextInputBottomSheet(
                 .padding(vertical = 4.dp)
         )
 
-        // ---------------- ARTICULO ----------------
         OutlinedTextField(
             value = article,
             onValueChange = { article = it },
@@ -163,7 +161,6 @@ fun TextInputBottomSheet(
                 .padding(vertical = 4.dp)
         )
 
-        // ---------------- COSTO ----------------
         OutlinedTextField(
             value = cost,
             onValueChange = {
@@ -180,7 +177,6 @@ fun TextInputBottomSheet(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         )
 
-        // ---------------- GANANCIA ----------------
         OutlinedTextField(
             value = gains,
             onValueChange = {
@@ -197,7 +193,6 @@ fun TextInputBottomSheet(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         )
 
-        // ---------------- PRECIO ----------------
         OutlinedTextField(
             value = price,
             onValueChange = {
@@ -214,20 +209,7 @@ fun TextInputBottomSheet(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         )
 
-        // ---------------- STOCK ----------------
-        OutlinedTextField(
-            value = stock,
-            onValueChange = { stock = it },
-            label = { Text("Stock") },
-            singleLine = true,
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 4.dp),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        )
-
-        // ---------------- VENTA POR PESO ----------------
+        // -------- toggle --------
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -240,6 +222,33 @@ fun TextInputBottomSheet(
             Switch(
                 checked = saleWeight,
                 onCheckedChange = { saleWeight = it }
+            )
+        }
+
+        // -------- inventory --------
+        if (saleWeight) {
+            OutlinedTextField(
+                value = weight,
+                onValueChange = { weight = it },
+                label = { Text("Peso disponible (kg)") },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+        } else {
+            OutlinedTextField(
+                value = stock,
+                onValueChange = { stock = it },
+                label = { Text("Stock") },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             )
         }
     }

@@ -50,7 +50,11 @@ data class RemoteProduct(
 
     @get:PropertyName("updatedAt")
     @set:PropertyName("updatedAt")
-    var updatedAt: Long? = null
+    var updatedAt: Long? = null,
+
+    @get:PropertyName("peso")
+    @set:PropertyName("peso")
+    var weight: Float? = null
 )
 
 fun RemoteProduct.toDomain() = Product(
@@ -65,20 +69,8 @@ fun RemoteProduct.toDomain() = Product(
     saleWeight = saleWeight ?: false,
     quantitySold = quantitySold ?: 0,
     createdAt = createdAt ?: 0L,
-    updatedAt = updatedAt ?: 0L
+    updatedAt = updatedAt ?: 0L,
+    weight = weight ?: 0f
 )
 
-fun Product.toRemote() = RemoteProduct(
-    id = id,
-    branch = branch,
-    article = article,
-    cost = cost,
-    gains = gains,
-    price = price,
-    stock = stock,
-    active = active,
-    saleWeight = saleWeight,
-    quantitySold = quantitySold,
-    createdAt = createdAt,
-    updatedAt = updatedAt
-)
+

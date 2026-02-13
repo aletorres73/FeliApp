@@ -3,8 +3,8 @@ package com.feliapp.domain.repositories
 import com.feliapp.data.service.ProductService
 import com.feliapp.domain.entities.AddProductResult
 import com.feliapp.domain.model.local.Product
+import com.feliapp.domain.model.local.toRemote
 import com.feliapp.domain.model.remote.toDomain
-import com.feliapp.domain.model.remote.toRemote
 import javax.inject.Inject
 import javax.inject.Singleton
 
