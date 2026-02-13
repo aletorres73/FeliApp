@@ -8,6 +8,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.feliapp.domain.entities.AddProductResult
 import com.feliapp.domain.model.local.Product
+import com.feliapp.domain.model.local.StockLevel
+import com.feliapp.domain.model.local.stockLevel
 import com.feliapp.domain.usescases.product.AddProductUseCase
 import com.feliapp.domain.usescases.product.DeleteProductUseCase
 import com.feliapp.domain.usescases.product.GetLastProductAddedUseCase
@@ -27,12 +29,16 @@ class HomeViewModel @Inject constructor(
 ) : ViewModel() {
 
     // ----- Overlays posibles -----
+
     sealed interface HomeOverlay {
         data object None : HomeOverlay
         data class AddToOrder(val product: Product) : HomeOverlay
         data class EditProduct(val product: Product) : HomeOverlay
         data class ConfirmDelete(val product: Product) : HomeOverlay
         data object NewProduct : HomeOverlay
+
+        // nuevo overlay para reporte de reposición
+        data class RestockReport(val items: List<Product>) : HomeOverlay
     }
 
     data class UiState(
@@ -52,6 +58,21 @@ class HomeViewModel @Inject constructor(
     init {
         loadProducts()
     }
+
+    // función que arma el reporte y abre el overlay
+    fun openRestockReport() {
+        // calculamos productos que no están OK, priorizando CRITICAL
+        val report = productListCache
+            .filter { it.stockLevel() != StockLevel.OK }
+            .sortedWith(
+                compareBy(
+                    { it.stockLevel() }, // StockLevel tiene un ordinal; CRITICAL < LOW < OK si definido así
+                    { if (it.saleWeight) it.weight else it.stock.toFloat() } // ordenar por cantidad remanente
+                )
+            )
+        state = state.copy(overlay = HomeOverlay.RestockReport(report))
+    }
+
 
     private fun loadProducts() {
         viewModelScope.launch {

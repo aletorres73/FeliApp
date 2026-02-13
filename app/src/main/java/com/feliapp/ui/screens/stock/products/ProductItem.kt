@@ -41,7 +41,7 @@ fun ProductItem(
     val label = when (level) {
         StockLevel.OK -> "Disponible"
         StockLevel.LOW -> "Poco stock"
-        StockLevel.CRITICAL -> "Crítico"
+        StockLevel.CRITICAL -> "Sin stock"
     }
 
 

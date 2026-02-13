@@ -39,9 +39,9 @@ fun Product.toRemote() = RemoteProduct(
 )
 
 enum class StockLevel {
-    OK,
+    CRITICAL,
     LOW,
-    CRITICAL
+    OK,
 }
 
 fun Product.stockLevel(): StockLevel {
