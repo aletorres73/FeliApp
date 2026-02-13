@@ -1,6 +1,8 @@
 package com.feliapp.ui.screens.stock.edit
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -8,7 +10,9 @@ import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.Percent
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -16,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
@@ -40,6 +45,8 @@ fun EditInfoProduct(
     var cost by remember { mutableStateOf(item.cost.toString()) }
     var gains by remember { mutableStateOf(item.gains.toString()) }
     var price by remember { mutableStateOf(item.price.toString()) }
+    var stock by remember { mutableStateOf(item.stock.toString()) }
+    var saleWeight by remember { mutableStateOf(item.saleWeight) }
 
     var controlEdit by remember {
         mutableStateOf<EditProductControl>(EditProductControl.CostEdit)
@@ -53,7 +60,7 @@ fun EditInfoProduct(
         gains = getGain(TextFieldValue(price), TextFieldValue(cost)).text
     }
 
-    LaunchedEffect(cost, gains, price) {
+    LaunchedEffect(cost, gains, price, stock, saleWeight) {
         when (controlEdit) {
             is EditProductControl.CostEdit -> updatePrice()
             is EditProductControl.GainEdit -> updatePrice()
@@ -67,7 +74,9 @@ fun EditInfoProduct(
                 article = article.trim(),
                 cost = cost.toFloatSafe(),
                 gains = gains.toFloatSafe(),
-                price = price.toFloatSafe()
+                price = price.toFloatSafe(),
+                stock = stock.toIntOrNull() ?: 0,
+                saleWeight = saleWeight
             )
         )
     }
@@ -105,9 +114,7 @@ fun EditInfoProduct(
             singleLine = true,
             textStyle = textStyle,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            leadingIcon = {
-                Icon(Icons.Default.AttachMoney, null)
-            },
+            leadingIcon = { Icon(Icons.Default.AttachMoney, null) },
             shape = RoundedCornerShape(12.dp)
         )
 
@@ -122,9 +129,7 @@ fun EditInfoProduct(
             singleLine = true,
             textStyle = textStyle,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            leadingIcon = {
-                Icon(Icons.Default.Percent, null)
-            },
+            leadingIcon = { Icon(Icons.Default.Percent, null) },
             shape = RoundedCornerShape(12.dp)
         )
 
@@ -139,10 +144,34 @@ fun EditInfoProduct(
             singleLine = true,
             textStyle = textStyle,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            leadingIcon = {
-                Icon(Icons.Default.AttachMoney, null)
-            },
+            leadingIcon = { Icon(Icons.Default.AttachMoney, null) },
             shape = RoundedCornerShape(12.dp)
         )
+
+        // ---------------- STOCK ----------------
+        OutlinedTextField(
+            modifier = modifier,
+            value = stock,
+            onValueChange = { stock = it },
+            label = { Text("Stock") },
+            singleLine = true,
+            textStyle = textStyle,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            shape = RoundedCornerShape(12.dp)
+        )
+
+        // ---------------- SALE BY WEIGHT ----------------
+        Row(
+            modifier = modifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("Venta por peso", style = MaterialTheme.typography.bodyMedium)
+
+            Switch(
+                checked = saleWeight,
+                onCheckedChange = { saleWeight = it }
+            )
+        }
     }
 }

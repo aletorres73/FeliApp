@@ -2,7 +2,6 @@ package com.feliapp.ui.screens.stock.edit
 
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imeNestedScroll
@@ -28,6 +27,9 @@ import androidx.compose.ui.unit.dp
 import com.feliapp.domain.model.local.Product
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -40,10 +42,14 @@ fun EditProductBottomSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var editedProduct by remember { mutableStateOf(item) }
 
+    val formattedDate = remember(editedProduct.updatedAt) {
+        if (editedProduct.updatedAt == 0L) "-"
+        else SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
+            .format(Date(editedProduct.updatedAt))
+    }
+
     ModalBottomSheet(
-        modifier = Modifier
-            .fillMaxSize()
-            .imeNestedScroll(),
+        modifier = Modifier.imeNestedScroll(),
         sheetState = sheetState,
         onDismissRequest = {
             scope.launch {
@@ -69,7 +75,7 @@ fun EditProductBottomSheet(
                 )
 
                 Text(
-                    text = "Cod: ${editedProduct.barcode}",
+                    text = "Cod: ${editedProduct.id}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -89,13 +95,32 @@ fun EditProductBottomSheet(
                 )
             }
 
+            // ---------- timestamp ----------
+            item {
+                Spacer(Modifier.height(12.dp))
+
+                Text(
+                    text = "Actualizado: $formattedDate",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
             // ---------- actions ----------
             item {
                 Spacer(Modifier.height(16.dp))
 
                 FilledTonalButton(
                     modifier = Modifier.fillMaxWidth(),
-                    onClick = { onSubmit(editedProduct) }
+                    onClick = {
+                        val now = System.currentTimeMillis()
+                        val updated = editedProduct.copy(updatedAt = now)
+
+                        // actualiza UI inmediatamente
+                        editedProduct = updated
+
+                        onSubmit(updated)
+                    }
                 ) {
                     Text("Guardar cambios")
                 }
@@ -124,7 +149,6 @@ fun EditProductBottomSheetPreview() {
     EditProductBottomSheet(
         item = Product(
             id = "1",
-            barcode = "123456789",
             branch = "Coca Cola",
             article = "Coca Cola 2.25L",
             cost = 1500f,

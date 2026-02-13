@@ -8,13 +8,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -61,15 +56,15 @@ fun ProductItem(
             // ---------- metadata ----------
             Text(
                 text = "${product.branch} · Stock: ${product.stock}",
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             // ---------- barcode (secondary info) ----------
-            if (product.barcode.isNotBlank()) {
+            if (product.id.isNotBlank()) {
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "Cod: ${product.barcode}",
+                    text = "Cod: ${product.id}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -85,14 +80,14 @@ fun ProductItem(
                 TextButton(onClick = { onStockClick(ProductAction.Delete) }) {
                     Text("Eliminar")
                 }
-
-                FilledTonalButton(
+                /*todo agregar con ventas*/
+                /*FilledTonalButton(
                     onClick = { onStockClick(ProductAction.AddToOrder) }
                 ) {
                     Icon(Icons.Default.ShoppingCart, null)
                     Spacer(Modifier.width(6.dp))
                     Text("Agregar")
-                }
+                }*/
             }
         }
     }
@@ -103,7 +98,6 @@ fun ProductItem(
 fun ProductItemPreview() {
     val product = Product(
         id = "1",
-        barcode = "123456789",
         branch = "Coca Cola",
         article = "Coca Cola 2.25L",
         cost = 1500f,

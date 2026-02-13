@@ -3,7 +3,8 @@ package com.feliapp.domain.repositories
 import com.feliapp.data.service.ProductService
 import com.feliapp.domain.entities.AddProductResult
 import com.feliapp.domain.model.local.Product
-import com.feliapp.domain.model.remote.RemoteProduct
+import com.feliapp.domain.model.remote.toDomain
+import com.feliapp.domain.model.remote.toRemote
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -12,11 +13,11 @@ class ProductsRepository @Inject constructor(private val db: ProductService) {
 
     private lateinit var lastProductsRepository: Product
     suspend fun fetchClients(): List<Product> {
-        return db.getCollection().map { it.toProductModel() }.sortedBy { it.id }
+        return db.getCollection().map { it.toDomain() }
     }
 
     suspend fun addProduct(product: Product): AddProductResult {
-        val remote = RemoteProduct.toDomain(product)
+        val remote = product.toRemote()
         return db.addProduct(remote)
     }
 
@@ -33,10 +34,10 @@ class ProductsRepository @Inject constructor(private val db: ProductService) {
     }
 
     suspend fun findProduct(query: String, field: String): List<Product> {
-        return db.findProduct(query, field).map { it.toProductModel() }.sortedBy { it.id }
+        return db.findProduct(query, field).map { it.toDomain() }.sortedBy { it.id }
     }
 
     suspend fun updateItem(item: Product): Boolean {
-        return db.updateItem(RemoteProduct.toDomain(item))
+        return db.updateItem(item.toRemote())
     }
 }

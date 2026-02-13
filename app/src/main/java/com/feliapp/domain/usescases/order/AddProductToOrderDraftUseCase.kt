@@ -27,7 +27,6 @@ class AddProductToOrderDraftUseCase {
         } else {
             draft.items + OrderItem(
                 productId = product.id,
-                barcode = product.barcode,
                 branch = product.branch,
                 article = product.article,
                 unitPrice = product.price,

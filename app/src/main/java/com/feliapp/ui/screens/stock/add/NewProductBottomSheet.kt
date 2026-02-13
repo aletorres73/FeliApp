@@ -88,7 +88,15 @@ fun NewProductBottomSheet(
                 FilledTonalButton(
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
-                        onSubmit(newProduct, false)
+                        val now = System.currentTimeMillis()
+
+                        val productToCreate = newProduct.copy(
+                            createdAt = now,
+                            updatedAt = now
+                        )
+
+                        onSubmit(productToCreate, false)
+
                         scope.launch {
                             sheetState.hide()
                             onDismiss()

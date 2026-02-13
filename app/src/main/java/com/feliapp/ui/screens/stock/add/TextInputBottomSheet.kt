@@ -2,7 +2,9 @@ package com.feliapp.ui.screens.stock.add
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -12,7 +14,9 @@ import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.Percent
 import androidx.compose.material.icons.filled.Scanner
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -20,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
@@ -60,6 +65,10 @@ fun TextInputBottomSheet(
     var gains by remember(product) { mutableStateOf(product.gains.toString()) }
     var price by remember(product) { mutableStateOf(product.price.toString()) }
 
+    // 🆕 nuevos
+    var stock by remember(product) { mutableStateOf(product.stock.toString()) }
+    var saleWeight by remember(product) { mutableStateOf(product.saleWeight) }
+
     var controlEdit by remember {
         mutableStateOf<EditProductControl>(EditProductControl.CostEdit)
     }
@@ -81,7 +90,7 @@ fun TextInputBottomSheet(
         gains = getGain(TextFieldValue(price), TextFieldValue(cost)).text
     }
 
-    LaunchedEffect(cost, gains, price) {
+    LaunchedEffect(cost, gains, price, stock, saleWeight) {
         when (controlEdit) {
             is EditProductControl.CostEdit -> updatePrice()
             is EditProductControl.GainEdit -> updatePrice()
@@ -95,19 +104,19 @@ fun TextInputBottomSheet(
                 article = article.trim(),
                 cost = cost.toFloatSafe(),
                 gains = gains.toFloatSafe(),
-                price = price.toFloatSafe()
+                price = price.toFloatSafe(),
+                stock = stock.toIntOrNull() ?: 0,  // 🆕
+                saleWeight = saleWeight           // 🆕
             )
         )
     }
 
     Column {
 
+        // ---------------- CODIGO ----------------
         OutlinedTextField(
             value = id,
-            onValueChange = {
-                id = it
-                onChange(product.copy(id = it))
-            },
+            onValueChange = { id = it },
             label = { Text("Código") },
             singleLine = true,
             shape = RoundedCornerShape(12.dp),
@@ -130,6 +139,7 @@ fun TextInputBottomSheet(
                 .padding(vertical = 4.dp)
         )
 
+        // ---------------- MARCA ----------------
         OutlinedTextField(
             value = branch,
             onValueChange = { branch = it },
@@ -141,6 +151,7 @@ fun TextInputBottomSheet(
                 .padding(vertical = 4.dp)
         )
 
+        // ---------------- ARTICULO ----------------
         OutlinedTextField(
             value = article,
             onValueChange = { article = it },
@@ -152,6 +163,7 @@ fun TextInputBottomSheet(
                 .padding(vertical = 4.dp)
         )
 
+        // ---------------- COSTO ----------------
         OutlinedTextField(
             value = cost,
             onValueChange = {
@@ -168,6 +180,7 @@ fun TextInputBottomSheet(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         )
 
+        // ---------------- GANANCIA ----------------
         OutlinedTextField(
             value = gains,
             onValueChange = {
@@ -184,6 +197,7 @@ fun TextInputBottomSheet(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         )
 
+        // ---------------- PRECIO ----------------
         OutlinedTextField(
             value = price,
             onValueChange = {
@@ -199,5 +213,34 @@ fun TextInputBottomSheet(
                 .padding(vertical = 4.dp),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         )
+
+        // ---------------- STOCK ----------------
+        OutlinedTextField(
+            value = stock,
+            onValueChange = { stock = it },
+            label = { Text("Stock") },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        )
+
+        // ---------------- VENTA POR PESO ----------------
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("Venta por peso", style = MaterialTheme.typography.bodyMedium)
+
+            Switch(
+                checked = saleWeight,
+                onCheckedChange = { saleWeight = it }
+            )
+        }
     }
 }
