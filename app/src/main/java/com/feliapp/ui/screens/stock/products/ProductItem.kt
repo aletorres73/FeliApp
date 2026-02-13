@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -20,57 +22,90 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.feliapp.domain.entities.ProductAction
 import com.feliapp.domain.model.local.Product
+import com.feliapp.domain.model.local.StockLevel
+import com.feliapp.domain.model.local.stockLevel
 
 @Composable
 fun ProductItem(
     product: Product,
     onStockClick: (ProductAction) -> Unit
 ) {
+    val level = product.stockLevel()
+
+    val containerColor = when (level) {
+        StockLevel.OK -> MaterialTheme.colorScheme.surface
+        StockLevel.LOW -> MaterialTheme.colorScheme.tertiaryContainer
+        StockLevel.CRITICAL -> MaterialTheme.colorScheme.errorContainer
+    }
+
+    val label = when (level) {
+        StockLevel.OK -> "Disponible"
+        StockLevel.LOW -> "Poco stock"
+        StockLevel.CRITICAL -> "Crítico"
+    }
+
+
+
     ElevatedCard(
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onStockClick(ProductAction.Edit) }
+            .clickable { onStockClick(ProductAction.Edit) },
+//        colors = CardDefaults.elevatedCardColors(containerColor = containerColor)
     ) {
-        Column(Modifier.padding(12.dp)) {
+        Column(Modifier.padding(8.dp)) {
 
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Top,
             ) {
-                Text(
-                    text = product.article,
-                    style = MaterialTheme.typography.titleMedium
-                )
 
-                Text(
-                    text = "$${product.price}",
-                    style = MaterialTheme.typography.titleLarge
-                )
-            }
+                Column(
+                    horizontalAlignment = Alignment.Start,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val inventoryText =
+                        if (product.saleWeight)
+                            "Peso: ${product.weight} kg"
+                        else
+                            "Stock: ${product.stock}"
 
-            Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = product.article,
+                        style = MaterialTheme.typography.titleMedium
+                    )
 
-            val inventoryText =
-                if (product.saleWeight)
-                    "Peso: ${product.weight} kg"
-                else
-                    "Stock: ${product.stock}"
+                    Text(
+                        text = "${product.branch} · $inventoryText",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
 
-            Text(
-                text = "${product.branch} · $inventoryText",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+                    if (product.id.isNotBlank()) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "Cod: ${product.id}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
 
-            if (product.id.isNotBlank()) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = "Cod: ${product.id}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    AssistChip(
+                        onClick = {},
+                        label = { Text(label) },
+                        colors = AssistChipDefaults.assistChipColors(containerColor = containerColor)
+                    )
+                    Text(
+                        text = "$${product.price}",
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                }
+
             }
 
             Spacer(Modifier.height(10.dp))

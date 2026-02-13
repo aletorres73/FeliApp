@@ -37,3 +37,25 @@ fun Product.toRemote() = RemoteProduct(
     updatedAt = updatedAt,
     weight = weight
 )
+
+enum class StockLevel {
+    OK,
+    LOW,
+    CRITICAL
+}
+
+fun Product.stockLevel(): StockLevel {
+    return if (saleWeight) {
+        when {
+            weight <= 1f -> StockLevel.CRITICAL
+            weight <= 3f -> StockLevel.LOW
+            else -> StockLevel.OK
+        }
+    } else {
+        when {
+            stock <= 2 -> StockLevel.CRITICAL
+            stock <= 5 -> StockLevel.LOW
+            else -> StockLevel.OK
+        }
+    }
+}
