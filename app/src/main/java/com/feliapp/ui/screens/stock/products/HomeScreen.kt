@@ -189,7 +189,7 @@ fun HomeScreen(vm: HomeViewModel = hiltViewModel()) {
         is HomeViewModel.HomeOverlay.AddToOrder -> {
             AddToOrderBottomSheet(
                 onDismiss = vm::closeOverlay,
-                isWeight = true
+                isWeight = overlay.product.saleWeight
             )
         }
 

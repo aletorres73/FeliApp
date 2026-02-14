@@ -9,9 +9,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -43,8 +48,6 @@ fun ProductItem(
         StockLevel.LOW -> "Poco stock"
         StockLevel.CRITICAL -> "Sin stock"
     }
-
-
 
     ElevatedCard(
         shape = RoundedCornerShape(12.dp),
@@ -116,6 +119,16 @@ fun ProductItem(
             ) {
                 TextButton(onClick = { onStockClick(ProductAction.Delete) }) {
                     Text("Eliminar")
+                }
+                Button(
+                    onClick = { onStockClick(ProductAction.AddToOrder) },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                ) {
+                    Icon(Icons.Default.ShoppingCart, contentDescription = "add to orderDraft")
+                    Text("Agregar")
                 }
             }
         }

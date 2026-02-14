@@ -161,7 +161,7 @@ fun QuantitySelector(
             modifier = Modifier.fillMaxWidth(),
             onClick = { onConfirm(quantity) }
         ) {
-            Text("Agregar")
+            Text("Aceptar")
         }
     }
 }
@@ -209,7 +209,7 @@ fun WeightSelector(
             onClick = { onConfirm(weightInput.toFloatOrNull() ?: 0f) },
             enabled = weightInput.isNotBlank()
         ) {
-            Text("Agregar")
+            Text("Aceptar")
         }
     }
 }
