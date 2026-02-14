@@ -49,9 +49,9 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.feliapp.domain.entities.ProductAction
-import com.feliapp.domain.model.local.Product
-import com.feliapp.domain.model.local.StockLevel
-import com.feliapp.domain.model.local.stockLevel
+import com.feliapp.domain.model.Product
+import com.feliapp.domain.model.StockLevel
+import com.feliapp.domain.model.stockLevel
 import com.feliapp.ui.screens.common.Fab
 import com.feliapp.ui.screens.common.LoadingIndicator
 import com.feliapp.ui.screens.stock.add.NewProductBottomSheet

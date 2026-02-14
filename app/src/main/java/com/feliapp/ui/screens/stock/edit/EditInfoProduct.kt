@@ -28,7 +28,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.feliapp.domain.entities.EditProductControl
 import com.feliapp.domain.entities.toFloatSafe
-import com.feliapp.domain.model.local.Product
+import com.feliapp.domain.model.Product
 import com.feliapp.ui.screens.stock.add.getGain
 import com.feliapp.ui.screens.stock.add.getPrice
 

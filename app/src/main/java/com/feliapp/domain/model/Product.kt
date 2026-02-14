@@ -1,6 +1,6 @@
-package com.feliapp.domain.model.local
+package com.feliapp.domain.model
 
-import com.feliapp.domain.model.remote.RemoteProduct
+import com.feliapp.data.remote.RemoteProduct
 
 data class Product(
     val id: String = "",              // barcode por ahora

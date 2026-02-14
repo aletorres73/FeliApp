@@ -1,4 +1,4 @@
-package com.feliapp.domain.model.local
+package com.feliapp.domain.model
 
 import com.feliapp.domain.entities.OrderStatus
 

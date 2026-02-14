@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.feliapp.CaptureActivityPortrait
 import com.feliapp.domain.entities.EditProductControl
 import com.feliapp.domain.entities.toFloatSafe
-import com.feliapp.domain.model.local.Product
+import com.feliapp.domain.model.Product
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import java.util.Locale

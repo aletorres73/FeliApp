@@ -1,8 +1,8 @@
 package com.feliapp.data.service
 
 import android.util.Log
+import com.feliapp.data.remote.RemoteProduct
 import com.feliapp.domain.entities.AddProductResult
-import com.feliapp.domain.model.remote.RemoteProduct
 import kotlinx.coroutines.tasks.await
 import javax.inject.Inject
 import javax.inject.Singleton

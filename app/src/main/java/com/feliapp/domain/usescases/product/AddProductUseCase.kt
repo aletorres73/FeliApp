@@ -1,14 +1,14 @@
 package com.feliapp.domain.usescases.product
 
 import com.feliapp.domain.entities.AddProductResult
-import com.feliapp.domain.model.local.Product
-import com.feliapp.domain.repositories.ProductsRepository
+import com.feliapp.domain.interfaces.ProductRepositoryInterface
+import com.feliapp.domain.model.Product
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 class AddProductUseCase @Inject constructor(
-    private val repository: ProductsRepository
+    private val repository: ProductRepositoryInterface
 ) {
     suspend operator fun invoke(product: Product): AddProductResult {
         return withContext(Dispatchers.IO) {

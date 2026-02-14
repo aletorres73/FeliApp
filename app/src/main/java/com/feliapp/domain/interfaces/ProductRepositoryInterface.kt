@@ -1,0 +1,22 @@
+package com.feliapp.domain.interfaces
+
+import com.feliapp.domain.entities.AddProductResult
+import com.feliapp.domain.model.Product
+
+interface ProductRepositoryInterface {
+
+    suspend fun fetchClients(): List<Product>
+
+    suspend fun addProduct(product: Product): AddProductResult
+
+    suspend fun removeProduct(productId: String): Boolean
+
+    fun addLocalProduct(product: Product)
+
+    fun getLastProductRepository(): Product
+
+    suspend fun findProduct(query: String, field: String): List<Product>
+
+    suspend fun updateItem(item: Product): Boolean
+
+}

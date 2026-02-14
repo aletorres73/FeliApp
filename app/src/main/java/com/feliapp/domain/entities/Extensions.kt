@@ -1,6 +1,6 @@
 package com.feliapp.domain.entities
 
-import com.feliapp.domain.model.local.OrderItem
+import com.feliapp.domain.model.OrderItem
 
 fun String.toFloatSafe(): Float =
     this.replace(",", ".").toFloatOrNull() ?: 0f

@@ -7,9 +7,9 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.feliapp.domain.entities.AddProductResult
-import com.feliapp.domain.model.local.Product
-import com.feliapp.domain.model.local.StockLevel
-import com.feliapp.domain.model.local.stockLevel
+import com.feliapp.domain.model.Product
+import com.feliapp.domain.model.StockLevel
+import com.feliapp.domain.model.stockLevel
 import com.feliapp.domain.usescases.product.AddProductUseCase
 import com.feliapp.domain.usescases.product.DeleteProductUseCase
 import com.feliapp.domain.usescases.product.GetLastProductAddedUseCase

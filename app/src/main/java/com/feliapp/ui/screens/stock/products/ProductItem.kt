@@ -21,9 +21,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.feliapp.domain.entities.ProductAction
-import com.feliapp.domain.model.local.Product
-import com.feliapp.domain.model.local.StockLevel
-import com.feliapp.domain.model.local.stockLevel
+import com.feliapp.domain.model.Product
+import com.feliapp.domain.model.StockLevel
+import com.feliapp.domain.model.stockLevel
 
 @Composable
 fun ProductItem(

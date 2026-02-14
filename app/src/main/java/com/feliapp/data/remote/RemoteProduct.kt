@@ -1,6 +1,6 @@
-package com.feliapp.domain.model.remote
+package com.feliapp.data.remote
 
-import com.feliapp.domain.model.local.Product
+import com.feliapp.domain.model.Product
 import com.google.firebase.firestore.PropertyName
 
 data class RemoteProduct(

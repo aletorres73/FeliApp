@@ -30,7 +30,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.feliapp.domain.entities.OrderDraft
-import com.feliapp.domain.model.local.OrderItem
+import com.feliapp.domain.model.OrderItem
 import com.feliapp.ui.screens.common.SearchBar
 
 @OptIn(ExperimentalMaterial3Api::class)
