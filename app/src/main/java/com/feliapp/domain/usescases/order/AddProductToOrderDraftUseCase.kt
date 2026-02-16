@@ -4,40 +4,47 @@ import com.feliapp.domain.entities.OrderDraft
 import com.feliapp.domain.entities.sumOf
 import com.feliapp.domain.model.OrderItem
 import com.feliapp.domain.model.Product
+import javax.inject.Inject
 
-class AddProductToOrderDraftUseCase {
-
+class AddProductToOrderDraftUseCase @Inject constructor(
+    private val repository: OrderDraftRepository,
+) {
     operator fun invoke(
-        draft: OrderDraft,
-        product: Product
-    ): OrderDraft {
+        product: Product,
+        current: OrderDraft,
+        quantity: Float = 1f
+    ) {
 
-        val existingItem = draft.items.find { it.productId == product.id }
+        val existingItem = current.items.find { it.productId == product.id }
+        val normalizerPrice = if (product.saleWeight) 10 else 1
 
         val updatedItems = if (existingItem != null) {
-            draft.items.map { item ->
+            current.items.map { item ->
                 if (item.productId == product.id) {
-                    val newQty = item.quantity + 1
+                    val newQty = item.quantity + quantity
+                    val newTotal = newQty * item.unitPrice * normalizerPrice
                     item.copy(
                         quantity = newQty,
-                        subtotal = newQty * item.unitPrice
+                        subtotal = newTotal
                     )
                 } else item
             }
         } else {
-            draft.items + OrderItem(
+            current.items + OrderItem(
                 productId = product.id,
                 branch = product.branch,
                 article = product.article,
                 unitPrice = product.price,
-                quantity = 1,
-                subtotal = product.price
+                quantity = quantity,
+                subtotal = product.price * quantity * normalizerPrice
             )
         }
 
-        return draft.copy(
-            items = updatedItems,
-            total = updatedItems.sumOf { it.subtotal }
+        repository.update(
+            current.copy(
+                items = updatedItems,
+                total = updatedItems.sumOf { it.subtotal }
+            )
         )
     }
 }

@@ -2,21 +2,26 @@ package com.feliapp.domain.usescases.order
 
 import com.feliapp.domain.entities.OrderDraft
 import com.feliapp.domain.entities.sumOf
+import javax.inject.Inject
 
-class RemoveProductFromOrderDraftUseCase {
+class RemoveProductFromOrderDraftUseCase @Inject constructor(
+    private val repository: OrderDraftRepository
+) {
 
     operator fun invoke(
         draft: OrderDraft,
         productId: String
-    ): OrderDraft {
+    ) {
 
         val updatedItems = draft.items.filterNot {
             it.productId == productId
         }
 
-        return draft.copy(
-            items = updatedItems,
-            total = updatedItems.sumOf { it.subtotal }
+        repository.update(
+            draft.copy(
+                items = updatedItems,
+                total = updatedItems.sumOf { it.subtotal }
+            )
         )
     }
 }

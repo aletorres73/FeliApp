@@ -8,7 +8,7 @@ class UpdateOrderItemQuantityUseCase {
     operator fun invoke(
         draft: OrderDraft,
         productId: String,
-        newQuantity: Int
+        newQuantity: Float
     ): OrderDraft {
 
         val updatedItems = draft.items

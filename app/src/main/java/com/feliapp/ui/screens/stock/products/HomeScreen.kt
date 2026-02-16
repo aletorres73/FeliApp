@@ -1,5 +1,6 @@
 package com.feliapp.ui.screens.stock.products
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -48,10 +49,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.feliapp.domain.entities.OrderDraft
 import com.feliapp.domain.entities.ProductAction
 import com.feliapp.domain.model.Product
 import com.feliapp.domain.model.StockLevel
 import com.feliapp.domain.model.stockLevel
+import com.feliapp.ui.screens.common.CurrentOrderBottomBar
 import com.feliapp.ui.screens.common.Fab
 import com.feliapp.ui.screens.common.LoadingIndicator
 import com.feliapp.ui.screens.stock.add.NewProductBottomSheet
@@ -61,8 +64,14 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(vm: HomeViewModel = hiltViewModel()) {
-
+fun HomeScreen(
+    vm: HomeViewModel = hiltViewModel(),
+    addProduct: (Product, Float) -> Unit,
+    isStockScreen: Boolean,
+    draftIsNotEmpty: Boolean,
+    orderDraft: OrderDraft,
+    navigateToOrderScreen: () -> Unit
+) {
     val state = vm.state
     val snackBarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -83,6 +92,15 @@ fun HomeScreen(vm: HomeViewModel = hiltViewModel()) {
                 vm = vm,
                 scrollBehavior = scrollBehavior
             )
+        },
+        bottomBar = {
+            AnimatedVisibility(draftIsNotEmpty) {
+                CurrentOrderBottomBar(
+                    "Ir al carrito ➡️",
+                    isStockScreen,
+                    orderDraft,
+                ) { navigateToOrderScreen() }
+            }
         },
         floatingActionButton = {
             Fab(onClick = vm::openNewProduct)
@@ -189,7 +207,11 @@ fun HomeScreen(vm: HomeViewModel = hiltViewModel()) {
         is HomeViewModel.HomeOverlay.AddToOrder -> {
             AddToOrderBottomSheet(
                 onDismiss = vm::closeOverlay,
-                isWeight = overlay.product.saleWeight
+                isWeight = overlay.product.saleWeight,
+                onConfirm = { quantity ->
+                    addProduct(overlay.product, quantity)
+                    vm.closeOverlay()
+                }
             )
         }
 
@@ -290,9 +312,11 @@ fun RestockReportBottomSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier
-                                .size(10.dp)
-                                .background(Color(0xFFFFB300), CircleShape))
+                            Box(
+                                Modifier
+                                    .size(10.dp)
+                                    .background(Color(0xFFFFB300), CircleShape)
+                            )
                             Spacer(Modifier.width(8.dp))
                             Text("Bajo", style = MaterialTheme.typography.titleSmall)
                         }

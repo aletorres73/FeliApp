@@ -1,152 +1,108 @@
 package com.feliapp.ui.screens.orders
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Scanner
-import androidx.compose.material3.BottomAppBar
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Card
+import androidx.compose.material3.DismissDirection
+import androidx.compose.material3.DismissValue
 import androidx.compose.material3.Divider
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SwipeToDismiss
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberDismissState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.feliapp.domain.entities.OrderDraft
 import com.feliapp.domain.model.OrderItem
-import com.feliapp.ui.screens.common.SearchBar
+import com.feliapp.ui.screens.common.CurrentOrderBottomBar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NewOrderScreen() {
+fun NewOrderScreen(
+    orderDraft: OrderDraft,
+    onRemoveItem: (String) -> Unit = {},
+    onBackHandler: () -> Unit
+) {
+    BackHandler {
+        onBackHandler()
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Feli App- Nuevo pedido", fontSize = 18.sp) }
+                title = { Text("Feli App - Nuevo pedido", fontSize = 18.sp) },
+                navigationIcon = {
+                    IconButton(onClick = onBackHandler) {
+                        Icon(imageVector = Icons.Default.ArrowBack, contentDescription = "Back")
+                    }
+                }
             )
         },
         bottomBar = {
-            BottomAppBar {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                ) {
-
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Subtotal")
-                        Text("$ 0.00", fontWeight = FontWeight.Bold)
-                    }
-
-                    Spacer(Modifier.height(8.dp))
-
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = {},
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Guardar pendiente")
-                        }
-
-                        Button(
-                            onClick = {},
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Cobrar")
-                        }
-                    }
-                }
-            }
-        }
+            CurrentOrderBottomBar(
+                "Cobrar",
+                false,
+                orderDraft
+            ) {}
+        },
     ) { padding ->
 
         Column(
             modifier = Modifier
                 .padding(padding)
-                .padding(horizontal = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-
-            // Buscador
-            SearchBar(
-                query = "",
-                onQueryChange = {},
-                onCleanQuery = {},
-                searchText = "Buscar o escanear",
-                paddingValues = PaddingValues(horizontal = 0.dp),
-                trailingIcon = {
-                    IconButton(onClick = {}) {
-                        Icon(
-                            imageVector = Icons.Default.Scanner,
-                            contentDescription = "scan"
-                        )
-                    }
-                }
-            )
-
             // Encabezado
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("Artículo", modifier = Modifier.weight(0.5f))
+                Text("Artículo", modifier = Modifier.weight(0.4f))
                 Text("Cant.", modifier = Modifier.weight(0.2f))
-                Text("Total", modifier = Modifier.weight(0.3f))
+                Text("P.U", modifier = Modifier.weight(0.2f))
+                Text("Total", modifier = Modifier.weight(0.2f))
             }
 
             Divider()
 
-            // Lista simulada (placeholder visual)
-            Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f, fill = false)
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                val orderDraft = OrderDraft(
-                    items = listOf(
-                        OrderItem(
-                            productId = "1",
-                            barcode = "123456789",
-                            branch = "Coca Cola",
-                            article = "Coca Cola 2.25L",
-                            unitPrice = 1500f,
-                            quantity = 1,
-                            subtotal = 1500f
-                        )
+                items(orderDraft.items, key = { it.productId }) { item ->
+                    SwappableOrderItemRow(
+                        item = item,
+                        onSwipeRight = { onRemoveItem(item.productId) }
                     )
-                )
-                LazyColumn {
-                    items(orderDraft.items) { item ->
-                        OrderItemRowDesign(item)
-                    }
                 }
             }
         }
     }
 }
+
 
 @Composable
 private fun OrderItemRowDesign(item: OrderItem) {
@@ -157,29 +113,102 @@ private fun OrderItemRowDesign(item: OrderItem) {
                 .padding(12.dp),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
+            val style = MaterialTheme.typography.labelLarge
             Text(
                 item.article,
-                modifier = Modifier.weight(0.5f)
+                modifier = Modifier.weight(0.4f),
+                style = style
             )
 
             Text(
                 "${item.quantity}",
-                modifier = Modifier.weight(0.2f)
+                modifier = Modifier.weight(0.2f),
+                style = style
             )
 
             Text(
                 "$${item.unitPrice}",
                 fontWeight = FontWeight
                     .SemiBold,
-                modifier = Modifier.weight(0.3f)
+                modifier = Modifier.weight(0.2f),
+                style = style
+            )
+
+            Text(
+                "$${item.subtotal}",
+                fontWeight = FontWeight
+                    .SemiBold,
+                modifier = Modifier.weight(0.2f),
+                style = style
             )
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SwappableOrderItemRow(
+    item: OrderItem,
+    onSwipeRight: (OrderItem) -> Unit
+) {
+    val state = rememberDismissState(
+        confirmValueChange = { value ->
+            if (value == DismissValue.DismissedToEnd) {
+                onSwipeRight(item)
+                true
+            } else false
+        }
+    )
 
+    SwipeToDismiss(
+        state = state,
+        directions = setOf(DismissDirection.StartToEnd),
+
+        // 👇 Fondo que aparece mientras se arrastra
+        background = {
+            val color = if (state.dismissDirection == DismissDirection.StartToEnd)
+                MaterialTheme.colorScheme.errorContainer
+            else
+                Color.Transparent
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(color)
+                    .padding(horizontal = 20.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Delete,
+                    contentDescription = null
+                )
+            }
+        },
+
+        dismissContent = {
+            OrderItemRowDesign(item)
+        }
+    )
+}
+
+
+/*
 @Preview
 @Composable
 fun NewOrderScreenPreview() {
-    NewOrderScreen()
-}
+    NewOrderScreen(
+        OrderDraft(
+            items = listOf(
+                OrderItem(
+                    productId = "1",
+                    barcode = "123456789",
+                    branch = "Coca Cola",
+                    article = "Coca Cola 2.25L",
+                    unitPrice = 1500f,
+                    quantity = 1f,
+                    subtotal = 1500f
+                )
+            )
+        )
+    )
+}*/

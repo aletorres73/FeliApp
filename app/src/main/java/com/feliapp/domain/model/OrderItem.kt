@@ -6,6 +6,6 @@ data class OrderItem(
     val branch: String = "",
     val article: String = "",
     val unitPrice: Float = 0f,
-    val quantity: Int = 1,
+    val quantity: Float = 1f,
     val subtotal: Float = 0f
 )

@@ -91,9 +91,20 @@ fun AddToOrderBottomSheet(
 
             item {
                 if (isWeight) {
-                    WeightSelector { onConfirm(it) }
+                    WeightSelector {
+                        scope.launch {
+                            onConfirm(it)
+                            sheetState.hide()
+                        }
+
+                    }
                 } else {
-                    QuantitySelector { onConfirm(it.toFloat()) }
+                    QuantitySelector {
+                        scope.launch {
+                            onConfirm(it.toFloat())
+                            sheetState.hide()
+                        }
+                    }
                 }
             }
 
