@@ -14,6 +14,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.DismissDirection
 import androidx.compose.material3.DismissValue
@@ -28,6 +30,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDismissState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -43,12 +49,33 @@ import com.feliapp.ui.screens.common.CurrentOrderBottomBar
 fun NewOrderScreen(
     orderDraft: OrderDraft,
     onRemoveItem: (String) -> Unit = {},
-    onDeleteOrder: () -> Unit = {},
+    onDeleteOrderAction: () -> Unit = {},
     onBackHandler: () -> Unit
 ) {
     BackHandler {
         onBackHandler()
     }
+
+    var onDeleteOrder by remember { mutableStateOf(false) }
+
+    if (onDeleteOrder && orderDraft.items.isNotEmpty())
+        AlertDialog(
+            onDismissRequest = { onDeleteOrder = false },
+            confirmButton = {
+                Button(onClick = {
+                    onDeleteOrder = false
+                    onDeleteOrderAction()
+                }
+                ) { Text("Eliminar") }
+            },
+            dismissButton = {
+                Button(onClick = { onDeleteOrder = false }) {
+                    Text("Cancelar")
+                }
+            },
+            title = { Text("¿Eliminar el pedido?") },
+            text = { Text("Se borrará el pedido completo.") }
+        )
 
     Scaffold(
         topBar = {
@@ -60,7 +87,7 @@ fun NewOrderScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { onDeleteOrder() }) {
+                    IconButton(onClick = { onDeleteOrder = true }) {
                         Icon(imageVector = Icons.Default.Delete, contentDescription = "Delete")
                     }
                 }
