@@ -1,8 +1,11 @@
 package com.feliapp.domain.usescases.order
 
-import com.feliapp.domain.entities.OrderDraft
+import com.feliapp.domain.interfaces.OrderDraftRepository
+import javax.inject.Inject
 
-class ClearOrderDraftUseCase {
+class ClearOrderDraftUseCase @Inject constructor(private val repository: OrderDraftRepository) {
 
-    operator fun invoke(): OrderDraft = OrderDraft()
+    operator fun invoke() {
+        repository.clearOrder()
+    }
 }

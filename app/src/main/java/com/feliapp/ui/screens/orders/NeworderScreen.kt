@@ -43,6 +43,7 @@ import com.feliapp.ui.screens.common.CurrentOrderBottomBar
 fun NewOrderScreen(
     orderDraft: OrderDraft,
     onRemoveItem: (String) -> Unit = {},
+    onDeleteOrder: () -> Unit = {},
     onBackHandler: () -> Unit
 ) {
     BackHandler {
@@ -56,6 +57,11 @@ fun NewOrderScreen(
                 navigationIcon = {
                     IconButton(onClick = onBackHandler) {
                         Icon(imageVector = Icons.Default.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { onDeleteOrder() }) {
+                        Icon(imageVector = Icons.Default.Delete, contentDescription = "Delete")
                     }
                 }
             )

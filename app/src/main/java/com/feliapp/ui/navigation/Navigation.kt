@@ -40,6 +40,7 @@ fun Navigation(/*onBackHandler: () -> Unit = {}*/) {
             NewOrderScreen(
                 orderState.draft,
                 onRemoveItem = { orderVm.removeProduct(it) },
+                onDeleteOrder = { orderVm.clearOrder() },
             ) {
                 navController.navigate(NavStock)
             }

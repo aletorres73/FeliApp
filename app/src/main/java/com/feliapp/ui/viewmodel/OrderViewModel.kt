@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.feliapp.domain.entities.OrderDraft
 import com.feliapp.domain.model.Product
 import com.feliapp.domain.usescases.order.AddProductToOrderDraftUseCase
+import com.feliapp.domain.usescases.order.ClearOrderDraftUseCase
 import com.feliapp.domain.usescases.order.ObserveOrderDraftUseCase
 import com.feliapp.domain.usescases.order.RemoveProductFromOrderDraftUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -21,7 +22,7 @@ class OrderViewModel @Inject constructor(
     private val addItem: AddProductToOrderDraftUseCase,
     private val removeItem: RemoveProductFromOrderDraftUseCase,
     private val observeDraft: ObserveOrderDraftUseCase,
-//    private val clearDraft: ClearOrderDraftUseCase
+    private val clearDraft: ClearOrderDraftUseCase
 ) : ViewModel() {
 
     data class UiState(
@@ -65,7 +66,7 @@ class OrderViewModel @Inject constructor(
 
     fun clearOrder() {
         viewModelScope.launch {
-//            clearDraft()
+            clearDraft()
         }
     }
 
