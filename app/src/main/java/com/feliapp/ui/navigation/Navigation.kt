@@ -1,5 +1,6 @@
 package com.feliapp.ui.navigation
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -14,12 +15,14 @@ import com.feliapp.ui.screens.stock.products.HomeScreen
 import com.feliapp.ui.viewmodel.OrderViewModel
 
 @Composable
-fun Navigation(/*onBackHandler: () -> Unit = {}*/) {
+fun Navigation(onBackHandler: () -> Unit = {}) {
     val navController = rememberNavController()
-//    var isBackHandlePressed by rememberSaveable { mutableStateOf(false) }
-
     val orderVm: OrderViewModel = hiltViewModel()
     val orderState by orderVm.state.collectAsState()
+
+    BackHandler {
+        onBackHandler()
+    }
 
     NavHost(
         modifier = Modifier.fillMaxWidth(),
