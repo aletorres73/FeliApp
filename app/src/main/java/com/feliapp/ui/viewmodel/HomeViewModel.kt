@@ -36,8 +36,6 @@ class HomeViewModel @Inject constructor(
         data class EditProduct(val product: Product) : HomeOverlay
         data class ConfirmDelete(val product: Product) : HomeOverlay
         data object NewProduct : HomeOverlay
-
-        // nuevo overlay para reporte de reposición
         data class RestockReport(val items: List<Product>) : HomeOverlay
     }
 

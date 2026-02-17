@@ -41,9 +41,7 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
         }
         composable<NavOrder> {
             NewOrderScreen(
-                orderState.draft,
-                onRemoveItem = { orderVm.removeProduct(it) },
-                onDeleteOrderAction = { orderVm.clearOrder() },
+                vm = orderVm
             ) {
                 navController.navigate(NavStock)
             }

@@ -1,5 +1,6 @@
 package com.feliapp.domain.model
 
+import com.feliapp.data.remote.RemoteOrder
 import com.feliapp.domain.entities.OrderStatus
 
 data class OrderModel(
@@ -7,7 +8,19 @@ data class OrderModel(
     val status: OrderStatus = OrderStatus.DRAFT,
     val items: List<OrderItem> = emptyList(),
     val total: Float = 0f,
+    val payed: Float = 0f,
     val createdAt: Long = System.currentTimeMillis(),
     val confirmedAt: Long? = null,
     val cancelledAt: Long? = null
+)
+
+fun OrderModel.toRemote() = RemoteOrder(
+    id = id,
+    status = status,
+    items = items,
+    total = total,
+    payed = payed,
+    createdAt = createdAt,
+    confirmedAt = confirmedAt,
+    cancelledAt = cancelledAt,
 )

@@ -1,14 +1,20 @@
 package com.feliapp.data.repositories
 
+import com.feliapp.data.service.OrderService
 import com.feliapp.domain.entities.OrderDraft
 import com.feliapp.domain.interfaces.OrderDraftRepository
+import com.feliapp.domain.model.OrderModel
+import com.feliapp.domain.model.toRemote
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class InMemoryOrderDraftRepository @Inject constructor() : OrderDraftRepository {
+class InMemoryOrderDraftRepository @Inject constructor(
+    private val service: OrderService
+
+) : OrderDraftRepository {
 
     private val draft = MutableStateFlow(OrderDraft())
 
@@ -20,5 +26,9 @@ class InMemoryOrderDraftRepository @Inject constructor() : OrderDraftRepository 
 
     override fun clearOrder() {
         draft.value = OrderDraft()
+    }
+
+    override suspend fun commitOrder(order: OrderModel): Boolean {
+        return service.commitOrder(order.toRemote())
     }
 }

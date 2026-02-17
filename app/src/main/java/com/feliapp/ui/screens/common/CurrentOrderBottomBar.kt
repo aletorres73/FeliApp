@@ -16,13 +16,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.feliapp.domain.entities.OrderDraft
+import com.feliapp.domain.entities.OrderStatus
 
 @Composable
 fun CurrentOrderBottomBar(
     confirmTextButton: String,
     onStockScreen: Boolean = true,
     orderDraft: OrderDraft,
-    navigateToOrderScreen: () -> Unit = {}
+    navigateToOrderScreen: () -> Unit = {},
+    onConfirm: (OrderStatus) -> Unit = {}
 ) {
     BottomAppBar {
         Column(
@@ -47,7 +49,7 @@ fun CurrentOrderBottomBar(
             ) {
                 if (!onStockScreen)
                     OutlinedButton(
-                        onClick = {},
+                        onClick = { onConfirm(OrderStatus.PENDING) },
                         modifier = Modifier.weight(1f)
                     ) {
                         Text("Guardar pendiente")
@@ -57,6 +59,8 @@ fun CurrentOrderBottomBar(
                     onClick = {
                         if (onStockScreen)
                             navigateToOrderScreen()
+                        else
+                            onConfirm(OrderStatus.CONFIRMED)
                     },
                     modifier = Modifier.weight(1f)
                 ) {

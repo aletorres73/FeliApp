@@ -4,9 +4,11 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.feliapp.domain.entities.OrderDraft
+import com.feliapp.domain.entities.OrderStatus
 import com.feliapp.domain.model.Product
 import com.feliapp.domain.usescases.order.AddProductToOrderDraftUseCase
 import com.feliapp.domain.usescases.order.ClearOrderDraftUseCase
+import com.feliapp.domain.usescases.order.CommitOrderUseCase
 import com.feliapp.domain.usescases.order.ObserveOrderDraftUseCase
 import com.feliapp.domain.usescases.order.RemoveProductFromOrderDraftUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -22,7 +24,8 @@ class OrderViewModel @Inject constructor(
     private val addItem: AddProductToOrderDraftUseCase,
     private val removeItem: RemoveProductFromOrderDraftUseCase,
     private val observeDraft: ObserveOrderDraftUseCase,
-    private val clearDraft: ClearOrderDraftUseCase
+    private val clearDraft: ClearOrderDraftUseCase,
+    private val commit: CommitOrderUseCase
 ) : ViewModel() {
 
     data class UiState(
@@ -30,8 +33,17 @@ class OrderViewModel @Inject constructor(
         val loading: Boolean = false,
         val message: String? = null,
         val draftIsNotEmpty: Boolean = draft.items.isNotEmpty(),
-        val isStockScreen: Boolean = true
+        val isStockScreen: Boolean = true,
+        val overlay: OrderOverlay = OrderOverlay.None
     )
+
+    sealed interface OrderOverlay {
+        data object None : OrderOverlay
+        data class ConfirmDelete(val draft: OrderDraft) : OrderOverlay
+        data object Error : OrderOverlay
+        data object BackToStock : OrderOverlay
+        data class ConfirmOrder(val status: OrderStatus) : OrderOverlay
+    }
 
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
@@ -67,7 +79,56 @@ class OrderViewModel @Inject constructor(
     fun clearOrder() {
         viewModelScope.launch {
             clearDraft()
+            clearOverlay()
         }
+    }
+
+    fun onDeleteOrder() {
+        _state.update {
+            it.copy(overlay = OrderOverlay.ConfirmDelete(_state.value.draft))
+        }
+    }
+
+    fun onConfirmOrder(status: OrderStatus) {
+        _state.update {
+            it.copy(overlay = OrderOverlay.ConfirmOrder(status))
+        }
+    }
+
+    fun commitOrder(status: OrderStatus, payed: Float = 0f) {
+        viewModelScope.launch {
+            try {
+                val result = commit(_state.value.draft, status, payed)
+                if (result) {
+                    clearOrder()
+                    _state.update {
+                        it.copy(
+                            message = "Orden creada correctamente",
+                            overlay = OrderOverlay.BackToStock
+                        )
+                    }
+                } else {
+                    _state.update {
+                        it.copy(
+                            message = "No se pudo cargar la orden",
+                            overlay = OrderOverlay.Error
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        message = "Error al crear la orden",
+                        overlay = OrderOverlay.Error
+                    )
+                }
+                Log.e("OrderViewModel", "commitOrder: $e")
+            }
+        }
+    }
+
+    fun clearOverlay() {
+        _state.update { it.copy(overlay = OrderOverlay.None) }
     }
 
     fun clearMessage() {

@@ -81,10 +81,11 @@ fun HomeScreen(
         bottomBar = {
             AnimatedVisibility(draftIsNotEmpty) {
                 CurrentOrderBottomBar(
-                    "Ir al carrito ➡️",
-                    isStockScreen,
-                    orderDraft,
-                ) { navigateToOrderScreen() }
+                    confirmTextButton = "Ir al carrito ➡️",
+                    onStockScreen = isStockScreen,
+                    orderDraft = orderDraft,
+                    navigateToOrderScreen = navigateToOrderScreen
+                )
             }
         },
         floatingActionButton = {
