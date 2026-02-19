@@ -2,8 +2,8 @@ package com.feliapp.domain.entities
 
 import com.feliapp.domain.model.OrderItem
 
-fun String.toFloatSafe(): Float =
-    this.replace(",", ".").toFloatOrNull() ?: 0f
+fun String.toFloatSafe(): Float? =
+    this.replace(",", ".").toFloatOrNull()
 
 fun List<OrderItem>.sumOf(selector: (OrderItem) -> Float): Float {
     var sum: Float = 0.toFloat()

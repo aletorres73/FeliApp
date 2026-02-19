@@ -18,11 +18,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import com.feliapp.domain.entities.toFloatSafe
 import com.feliapp.domain.model.Product
 
 @Composable
@@ -35,8 +37,9 @@ fun ProductForm(
 ) {
 
     var id by remember(product) { mutableStateOf(product.id) }
-    var branch by remember(product) { mutableStateOf(product.branch) }
-    var article by remember(product) { mutableStateOf(product.article) }
+    var branch by rememberSaveable { mutableStateOf(product.branch) }
+    var article by rememberSaveable { mutableStateOf(product.article) }
+
 
     var cost by remember(product) {
         mutableStateOf(
@@ -74,15 +77,15 @@ fun ProductForm(
     // ---------------- CALCULOS ----------------
 
     fun calculatePrice() {
-        val c = cost.toFloatOrNull() ?: return
-        val g = gains.toFloatOrNull() ?: return
+        val c = cost.toFloatSafe() ?: return
+        val g = gains.toFloatSafe() ?: return
         val result = c + (c * g / 100f)
         price = "%.2f".format(result)
     }
 
     fun calculateGain() {
-        val p = price.toFloatOrNull() ?: return
-        val c = cost.toFloatOrNull() ?: return
+        val p = price.toFloatSafe() ?: return
+        val c = cost.toFloatSafe() ?: return
         if (c == 0f) return
         val result = ((p - c) / c) * 100f
         gains = "%.0f".format(result)
@@ -94,11 +97,11 @@ fun ProductForm(
                 id = id.trim(),
                 branch = branch.trim(),
                 article = article.trim(),
-                cost = cost.toFloatOrNull() ?: 0f,
-                gains = gains.toFloatOrNull() ?: 0f,
-                price = price.toFloatOrNull() ?: 0f,
+                cost = cost.toFloatSafe() ?: 0f,
+                gains = gains.toFloatSafe() ?: 0f,
+                price = price.toFloatSafe() ?: 0f,
                 stock = if (saleWeight) 0 else stock.toIntOrNull() ?: 0,
-                weight = if (saleWeight) weight.toFloatOrNull() ?: 0f else 0f,
+                weight = if (saleWeight) weight.toFloatSafe() ?: 0f else 0f,
                 saleWeight = saleWeight
             )
         )
@@ -132,7 +135,10 @@ fun ProductForm(
             value = branch,
             modifier = modifier,
             shape = MaterialTheme.shapes.large,
-            onValueChange = { branch = it },
+            onValueChange = {
+                branch = it
+                emitChange()
+            },
             label = { Text("Marca") },
             singleLine = true
         )
@@ -141,7 +147,10 @@ fun ProductForm(
             value = article,
             modifier = modifier,
             shape = MaterialTheme.shapes.large,
-            onValueChange = { article = it },
+            onValueChange = {
+                article = it
+                emitChange()
+            },
             label = { Text("Artículo") },
             singleLine = true
         )
