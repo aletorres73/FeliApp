@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Button
@@ -26,11 +27,14 @@ fun CurrentOrderBottomBar(
     navigateToOrderScreen: () -> Unit = {},
     onConfirm: (OrderStatus) -> Unit = {}
 ) {
-    BottomAppBar {
+    BottomAppBar(
+        modifier = Modifier
+            .heightIn(min = 95.dp)
+            .fillMaxWidth()
+    ) {
         Column(
             Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+                .padding(horizontal = 16.dp),
         ) {
 
             Row(

@@ -221,37 +221,4 @@ class HomeViewModel @Inject constructor(
     fun cleanQuery() {
         state = state.copy(query = TextFieldValue())
     }
-
-    /*  private fun search() {
-          val text = state.query.text.trim()
-
-          if (text.isEmpty()) {
-              state = state.copy(
-                  productList = productListCache,
-                  message = null
-              )
-              return
-          }
-
-          val result = productListCache.filter {
-              it.id.contains(text, ignoreCase = true) ||
-                      it.article.contains(text, ignoreCase = true) ||
-                      it.branch.contains(text, ignoreCase = true) ||
-                      it.price.toString().contains(text)
-          }
-
-          state = if (result.isNotEmpty()) {
-              state.copy(
-                  productList = result,
-                  message = null
-              )
-          } else {
-              state.copy(
-                  productList = emptyList(),
-                  message = "No se encontraron resultados"
-              )
-          }
-      }*/
-
-
 }

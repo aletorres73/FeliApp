@@ -47,14 +47,14 @@ enum class StockLevel {
 fun Product.stockLevel(): StockLevel {
     return if (saleWeight) {
         when {
-            weight <= 1f -> StockLevel.CRITICAL
-            weight <= 3f -> StockLevel.LOW
+            weight <= 0.5f -> StockLevel.CRITICAL
+            weight <= 1f -> StockLevel.LOW
             else -> StockLevel.OK
         }
     } else {
         when {
-            stock <= 2 -> StockLevel.CRITICAL
-            stock <= 5 -> StockLevel.LOW
+            stock <= 1 -> StockLevel.CRITICAL
+            stock <= 4 -> StockLevel.LOW
             else -> StockLevel.OK
         }
     }
