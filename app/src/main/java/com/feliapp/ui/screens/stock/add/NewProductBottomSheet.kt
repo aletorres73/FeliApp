@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.feliapp.domain.model.Product
+import com.feliapp.ui.screens.common.ProductForm
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -75,9 +76,18 @@ fun NewProductBottomSheet(
 
             // ---------- form ----------
             item {
-                TextInputBottomSheet(
+                /*TextInputBottomSheet(
                     product = newProduct,
                     onChange = { newProduct = it }
+                )*/
+                ProductForm(
+                    modifier = Modifier.fillMaxWidth(),
+                    product = newProduct,
+                    onChange = { newProduct = it },
+                    showScanner = true,
+                    onScan = {
+                        newProduct = newProduct.copy(id = it)
+                    }
                 )
             }
 
