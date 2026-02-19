@@ -37,6 +37,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,7 +52,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.feliapp.domain.entities.OrderStatus
-import com.feliapp.domain.entities.toFloatSafe
 import com.feliapp.ui.screens.common.CurrentOrderBottomBar
 import com.feliapp.ui.viewmodel.OrderViewModel
 import kotlinx.coroutines.launch
@@ -188,6 +188,7 @@ private fun AddPayedBottomSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     val scopeModal = rememberCoroutineScope()
+
     ModalBottomSheet(
         modifier = Modifier.imeNestedScroll(),
         onDismissRequest = {
@@ -198,21 +199,42 @@ private fun AddPayedBottomSheet(
         },
         sheetState = sheetState
     ) {
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+
             var payed by remember { mutableStateOf("") }
             val focusRequester = remember { FocusRequester() }
 
-            Text("Agragar monto a pagar", style = MaterialTheme.typography.titleMedium)
+            val total = overlay.total
+
+            // Estado derivado: cálculo automático del vuelto
+            val change by remember(payed, total) {
+                derivedStateOf {
+                    val paidFloat = payed.toFloatOrNull() ?: 0f
+                    paidFloat - total
+                }
+            }
+
+            Text(
+                text = "Agregar monto a pagar",
+                style = MaterialTheme.typography.titleMedium
+            )
+
+            Text(
+                text = "Total: $${"%.2f".format(total)}",
+                style = MaterialTheme.typography.bodyLarge
+            )
 
             OutlinedTextField(
                 value = payed,
                 onValueChange = { newValue ->
+                    // Permite vacío o solo un punto decimal
                     if (newValue.isEmpty() || newValue.count { it == '.' } <= 1) {
                         payed = newValue
                     }
@@ -230,11 +252,34 @@ private fun AddPayedBottomSheet(
                 shape = RoundedCornerShape(12.dp)
             )
 
-            Spacer(Modifier.height(24.dp))
+            // Mostrar vuelto o faltante solo si hay algo escrito
+            if (payed.isNotEmpty()) {
+                Text(
+                    text = if (change >= 0f)
+                        "Vuelto: $${"%.2f".format(change)}"
+                    else
+                        "Faltan: $${"%.2f".format(-change)}",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (change >= 0f)
+                        MaterialTheme.colorScheme.primary
+                    else
+                        MaterialTheme.colorScheme.error
+                )
+            }
+
+            Spacer(Modifier.height(16.dp))
 
             FilledTonalButton(
                 modifier = Modifier.fillMaxWidth(),
-                onClick = { vm.commitOrder(overlay.status, payed.toFloatSafe()) },
+                onClick = {
+                    val paidFloat = payed.toFloatOrNull()?.minus(change)
+
+                    // Validación mínima antes de confirmar
+                    if (paidFloat != null && paidFloat >= 0f) {
+                        vm.commitOrder(overlay.status, paidFloat)
+                    }
+                },
+                enabled = payed.toFloatOrNull() != null
             ) {
                 Text("Aceptar")
             }

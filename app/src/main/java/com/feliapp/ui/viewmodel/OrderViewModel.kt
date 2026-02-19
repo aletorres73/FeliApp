@@ -42,7 +42,7 @@ class OrderViewModel @Inject constructor(
         data class ConfirmDelete(val draft: OrderDraft) : OrderOverlay
         data object Error : OrderOverlay
         data object BackToStock : OrderOverlay
-        data class ConfirmOrder(val status: OrderStatus) : OrderOverlay
+        data class ConfirmOrder(val status: OrderStatus, val total: Float = 0f) : OrderOverlay
     }
 
     private val _state = MutableStateFlow(UiState())
@@ -91,7 +91,7 @@ class OrderViewModel @Inject constructor(
 
     fun onConfirmOrder(status: OrderStatus) {
         _state.update {
-            it.copy(overlay = OrderOverlay.ConfirmOrder(status))
+            it.copy(overlay = OrderOverlay.ConfirmOrder(status, _state.value.draft.total))
         }
     }
 
