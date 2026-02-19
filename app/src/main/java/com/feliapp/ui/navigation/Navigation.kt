@@ -43,7 +43,7 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
             NewOrderScreen(
                 vm = orderVm
             ) {
-                navController.navigate(NavStock)
+                navController.popBackStack()
             }
         }
     }

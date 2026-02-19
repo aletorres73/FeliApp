@@ -132,7 +132,8 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.weight(1f) // ocupa el resto del espacio
                 ) {
-                    items(state.productList) { product ->
+                    items(vm.filteredProducts)
+                    { product ->
                         ProductItem(
                             product = product,
                             onStockClick = { action ->

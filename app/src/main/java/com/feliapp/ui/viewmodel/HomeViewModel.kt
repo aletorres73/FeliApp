@@ -41,7 +41,6 @@ class HomeViewModel @Inject constructor(
 
     data class UiState(
         val loading: Boolean = false,
-        val productList: List<Product> = emptyList(),
         val message: String? = null,
         val overlay: HomeOverlay = HomeOverlay.None,
         val searchVisible: Boolean = false,
@@ -75,11 +74,14 @@ class HomeViewModel @Inject constructor(
     private fun loadProducts() {
         viewModelScope.launch {
             state = state.copy(loading = true)
+
             productListCache = getProductsUseCase()
+
             state = state.copy(
                 loading = false,
-                productList = productListCache,
-                message = if (productListCache.isEmpty()) "No hay productos cargados" else null
+                message = if (productListCache.isEmpty())
+                    "No hay productos cargados"
+                else null
             )
         }
     }
@@ -121,12 +123,13 @@ class HomeViewModel @Inject constructor(
                 is AddProductResult.Success -> {
                     val last = getLastProductAddedUseCase()
                     productListCache = productListCache + last
+
                     state = state.copy(
                         loading = false,
-                        productList = productListCache,
                         message = "Producto agregado correctamente",
                         overlay = HomeOverlay.None
                     )
+
                 }
 
                 is AddProductResult.AlreadyExists -> {
@@ -150,12 +153,15 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             state = state.copy(loading = true)
             if (removeProductUseCase(productId)) {
-                productListCache = productListCache.filter { it.id != productId }
+                productListCache = productListCache.filter {
+                    it.id != productId
+                }
+
                 state = state.copy(
                     loading = false,
-                    productList = productListCache,
                     overlay = HomeOverlay.None
                 )
+
             } else {
                 state = state.copy(
                     loading = false,
@@ -165,6 +171,21 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    val filteredProducts: List<Product>
+        get() {
+            val text = state.query.text.trim()
+
+            if (text.isEmpty()) return productListCache
+
+            return productListCache.filter {
+                it.id.contains(text, ignoreCase = true) ||
+                        it.article.contains(text, ignoreCase = true) ||
+                        it.branch.contains(text, ignoreCase = true) ||
+                        it.price.toString().contains(text)
+            }
+        }
+
+
     fun updateProduct(data: Product) {
         viewModelScope.launch {
             state = state.copy(loading = true)
@@ -172,12 +193,13 @@ class HomeViewModel @Inject constructor(
                 productListCache = productListCache.map {
                     if (it.id == data.id) data else it
                 }
+
                 state = state.copy(
                     loading = false,
-                    productList = productListCache,
                     message = "Producto actualizado correctamente",
                     overlay = HomeOverlay.None
                 )
+
             } else {
                 state = state.copy(
                     loading = false,
@@ -194,44 +216,42 @@ class HomeViewModel @Inject constructor(
 
     fun onQueryChange(value: TextFieldValue) {
         state = state.copy(query = value)
-        search()
     }
 
     fun cleanQuery() {
         state = state.copy(query = TextFieldValue())
-        search()
     }
 
-    private fun search() {
-        val text = state.query.text.trim()
+    /*  private fun search() {
+          val text = state.query.text.trim()
 
-        if (text.isEmpty()) {
-            state = state.copy(
-                productList = productListCache,
-                message = null
-            )
-            return
-        }
+          if (text.isEmpty()) {
+              state = state.copy(
+                  productList = productListCache,
+                  message = null
+              )
+              return
+          }
 
-        val result = productListCache.filter {
-            it.id.contains(text, ignoreCase = true) ||
-                    it.article.contains(text, ignoreCase = true) ||
-                    it.branch.contains(text, ignoreCase = true) ||
-                    it.price.toString().contains(text)
-        }
+          val result = productListCache.filter {
+              it.id.contains(text, ignoreCase = true) ||
+                      it.article.contains(text, ignoreCase = true) ||
+                      it.branch.contains(text, ignoreCase = true) ||
+                      it.price.toString().contains(text)
+          }
 
-        state = if (result.isNotEmpty()) {
-            state.copy(
-                productList = result,
-                message = null
-            )
-        } else {
-            state.copy(
-                productList = emptyList(),
-                message = "No se encontraron resultados"
-            )
-        }
-    }
+          state = if (result.isNotEmpty()) {
+              state.copy(
+                  productList = result,
+                  message = null
+              )
+          } else {
+              state.copy(
+                  productList = emptyList(),
+                  message = "No se encontraron resultados"
+              )
+          }
+      }*/
 
 
 }
