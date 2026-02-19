@@ -125,7 +125,8 @@ fun ProductItem(
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
+                    ),
+                    enabled = product.stock > 0 || product.weight > 0.0
                 ) {
                     Icon(Icons.Default.ShoppingCart, contentDescription = "add to orderDraft")
                     Text("Agregar")
