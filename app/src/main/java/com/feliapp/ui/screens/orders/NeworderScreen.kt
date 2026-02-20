@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -134,7 +135,10 @@ fun NewOrderScreen(
             LaunchedEffect(Unit) {
                 scope.launch {
                     if (state.message != null)
-                        snackBarState.showSnackbar(state.message!!)
+                        snackBarState.showSnackbar(
+                            state.message!!,
+                            duration = SnackbarDuration.Short
+                        )
                     vm.clearOverlay()
                     onBackHandler()
                 }
@@ -160,7 +164,10 @@ fun NewOrderScreen(
             LaunchedEffect(Unit) {
                 scope.launch {
                     if (state.message != null)
-                        snackBarState.showSnackbar(state.message!!)
+                        snackBarState.showSnackbar(
+                            state.message!!,
+                            duration = SnackbarDuration.Short
+                        )
                     vm.clearOverlay()
                     vm.clearMessage()
                 }
