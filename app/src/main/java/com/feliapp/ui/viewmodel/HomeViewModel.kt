@@ -1,8 +1,6 @@
 package com.feliapp.ui.viewmodel
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import android.util.Log
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -12,10 +10,15 @@ import com.feliapp.domain.model.StockLevel
 import com.feliapp.domain.model.stockLevel
 import com.feliapp.domain.usescases.product.AddProductUseCase
 import com.feliapp.domain.usescases.product.DeleteProductUseCase
-import com.feliapp.domain.usescases.product.GetLastProductAddedUseCase
-import com.feliapp.domain.usescases.product.GetProductsUseCase
+import com.feliapp.domain.usescases.product.ObserveProductsUseCase
 import com.feliapp.domain.usescases.product.UpdateItemUseCase
+import com.feliapp.ui.viewmodel.OrderViewModel.UiState
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -23,12 +26,11 @@ import javax.inject.Inject
 class HomeViewModel @Inject constructor(
     private val addProductUseCase: AddProductUseCase,
     private val removeProductUseCase: DeleteProductUseCase,
-    private val getProductsUseCase: GetProductsUseCase,
-    private val getLastProductAddedUseCase: GetLastProductAddedUseCase,
     private val updateItemUseCase: UpdateItemUseCase,
+    private val observeProductsUseCase: ObserveProductsUseCase
 ) : ViewModel() {
 
-    // ----- Overlays posibles -----
+    // ----- Overlays -----
 
     sealed interface HomeOverlay {
         data object None : HomeOverlay
@@ -41,106 +43,115 @@ class HomeViewModel @Inject constructor(
 
     data class UiState(
         val loading: Boolean = false,
+        val products: List<Product> = emptyList(),
         val message: String? = null,
         val overlay: HomeOverlay = HomeOverlay.None,
         val searchVisible: Boolean = false,
-        val query: TextFieldValue = TextFieldValue()
+        val query: TextFieldValue = TextFieldValue(),
+        val error: String? = null
     )
 
-    var state by mutableStateOf(UiState())
-        private set
-
-    private var productListCache: List<Product> = emptyList()
+    private val _state = MutableStateFlow(UiState())
+    val state: StateFlow<UiState> = _state.asStateFlow()
 
     init {
-        loadProducts()
+        observeProducts()
     }
 
-    // función que arma el reporte y abre el overlay
-    fun openRestockReport() {
-        // calculamos productos que no están OK, priorizando CRITICAL
-        val report = productListCache
-            .filter { it.stockLevel() != StockLevel.OK }
-            .sortedWith(
-                compareBy(
-                    { it.stockLevel() }, // StockLevel tiene un ordinal; CRITICAL < LOW < OK si definido así
-                    { if (it.saleWeight) it.weight else it.stock.toFloat() } // ordenar por cantidad remanente
-                )
-            )
-        state = state.copy(overlay = HomeOverlay.RestockReport(report))
-    }
+    // ----- Observación reactiva -----
 
-
-    private fun loadProducts() {
+    private fun observeProducts() {
         viewModelScope.launch {
-            state = state.copy(loading = true)
+            observeProductsUseCase()
+                .onStart {
+                    _state.value = _state.value.copy(loading = true)
+                }
+                .catch { e ->
+                    _state.value = _state.value.copy(
+                        loading = false,
+                        error = e.message
+                    )
+                }
+                .collect { products ->
+                    Log.d("HomeViewModel", "Lista recibida: ${products.map { it.stock }}")
+                    _state.value = _state.value.copy(
+                        loading = false,
+                        products = products.toList() // fuerza nueva referencia
+                    )
+                }
 
-            productListCache = getProductsUseCase()
-
-            state = state.copy(
-                loading = false,
-                message = if (productListCache.isEmpty())
-                    "No hay productos cargados"
-                else null
-            )
         }
     }
 
-    // ----- mensajes -----
+    // ----- Reporte -----
 
-    fun clearMessage() {
-        state = state.copy(message = null)
+    fun openRestockReport() {
+        val report = _state.value.products
+            .filter { it.stockLevel() != StockLevel.OK }
+            .sortedWith(
+                compareBy(
+                    { it.stockLevel() },
+                    { if (it.saleWeight) it.weight else it.stock.toFloat() }
+                )
+            )
+
+        _state.value = _state.value.copy(
+            overlay = HomeOverlay.RestockReport(report)
+        )
     }
 
-    // ----- overlays -----
+    // ----- Mensajes -----
+
+    fun clearMessage() {
+        _state.value = _state.value.copy(message = null)
+    }
+
+    // ----- Overlays -----
 
     fun openNewProduct() {
-        state = state.copy(overlay = HomeOverlay.NewProduct)
+        _state.value = _state.value.copy(overlay = HomeOverlay.NewProduct)
     }
 
     fun openEdit(product: Product) {
-        state = state.copy(overlay = HomeOverlay.EditProduct(product))
+        _state.value = _state.value.copy(overlay = HomeOverlay.EditProduct(product))
     }
 
     fun openDelete(product: Product) {
-        state = state.copy(overlay = HomeOverlay.ConfirmDelete(product))
+        _state.value = _state.value.copy(overlay = HomeOverlay.ConfirmDelete(product))
     }
 
     fun openAddToOrder(product: Product) {
-        state = state.copy(overlay = HomeOverlay.AddToOrder(product))
+        _state.value = _state.value.copy(overlay = HomeOverlay.AddToOrder(product))
     }
 
     fun closeOverlay() {
-        state = state.copy(overlay = HomeOverlay.None)
+        _state.value = _state.value.copy(overlay = HomeOverlay.None)
     }
 
-    // ----- acciones -----
+    // ----- Acciones (ya no mutan listas locales) -----
 
     fun addProduct(data: Product) {
         viewModelScope.launch {
-            state = state.copy(loading = true)
+            _state.value = _state.value.copy(loading = true)
+
             when (addProductUseCase(data)) {
                 is AddProductResult.Success -> {
-                    val last = getLastProductAddedUseCase()
-                    productListCache = productListCache + last
-
-                    state = state.copy(
+                    _state.value = _state.value.copy(
                         loading = false,
                         message = "Producto agregado correctamente",
                         overlay = HomeOverlay.None
                     )
-
                 }
 
                 is AddProductResult.AlreadyExists -> {
-                    state = state.copy(
+                    _state.value = _state.value.copy(
                         loading = false,
                         message = "Ya existe un producto con este ID"
                     )
                 }
 
                 is AddProductResult.Error -> {
-                    state = state.copy(
+                    _state.value = _state.value.copy(
                         loading = false,
                         message = "Error al agregar el producto"
                     )
@@ -151,74 +162,61 @@ class HomeViewModel @Inject constructor(
 
     fun removeProduct(productId: String) {
         viewModelScope.launch {
-            state = state.copy(loading = true)
-            if (removeProductUseCase(productId)) {
-                productListCache = productListCache.filter {
-                    it.id != productId
-                }
+            _state.value = _state.value.copy(loading = true)
 
-                state = state.copy(
-                    loading = false,
-                    overlay = HomeOverlay.None
-                )
+            val result = removeProductUseCase(productId)
 
-            } else {
-                state = state.copy(
-                    loading = false,
-                    message = "No se pudo eliminar el producto"
-                )
-            }
+            _state.value = _state.value.copy(
+                loading = false,
+                message = if (!result) "No se pudo eliminar el producto" else null,
+                overlay = if (result) HomeOverlay.None else _state.value.overlay
+            )
         }
     }
 
+    fun updateProduct(data: Product) {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(loading = true)
+
+            val result = updateItemUseCase(data)
+
+            _state.value = _state.value.copy(
+                loading = false,
+                message = if (result)
+                    "Producto actualizado correctamente"
+                else
+                    "Error al actualizar el producto",
+                overlay = if (result) HomeOverlay.None else _state.value.overlay
+            )
+        }
+    }
+
+    // ----- Búsqueda reactiva sobre state -----
+
     val filteredProducts: List<Product>
         get() {
-            val text = state.query.text.trim()
+            val text = _state.value.query.text.trim()
+            val base = _state.value.products
 
-            if (text.isEmpty()) return productListCache
+            if (text.isEmpty()) return base
 
-            return productListCache.filter {
-                it.id.contains(text, ignoreCase = true) ||
-                        it.article.contains(text, ignoreCase = true) ||
-                        it.branch.contains(text, ignoreCase = true) ||
+            return base.filter {
+                it.id.contains(text, true) ||
+                        it.article.contains(text, true) ||
+                        it.branch.contains(text, true) ||
                         it.price.toString().contains(text)
             }
         }
 
-
-    fun updateProduct(data: Product) {
-        viewModelScope.launch {
-            state = state.copy(loading = true)
-            if (updateItemUseCase(data)) {
-                productListCache = productListCache.map {
-                    if (it.id == data.id) data else it
-                }
-
-                state = state.copy(
-                    loading = false,
-                    message = "Producto actualizado correctamente",
-                    overlay = HomeOverlay.None
-                )
-
-            } else {
-                state = state.copy(
-                    loading = false,
-                    message = "Error al actualizar el producto"
-                )
-            }
-        }
-    }
-
-    // funciones de búsqueda
     fun showSearch(show: Boolean) {
-        state = state.copy(searchVisible = show)
+        _state.value = _state.value.copy(searchVisible = show)
     }
 
     fun onQueryChange(value: TextFieldValue) {
-        state = state.copy(query = value)
+        _state.value = _state.value.copy(query = value)
     }
 
     fun cleanQuery() {
-        state = state.copy(query = TextFieldValue())
+        _state.value = _state.value.copy(query = TextFieldValue())
     }
 }

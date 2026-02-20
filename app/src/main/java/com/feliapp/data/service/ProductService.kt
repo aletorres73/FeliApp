@@ -3,6 +3,9 @@ package com.feliapp.data.service
 import android.util.Log
 import com.feliapp.data.remote.RemoteProduct
 import com.feliapp.domain.entities.AddProductResult
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -105,4 +108,24 @@ class ProductService @Inject constructor(firebaseService: FirebaseService) {
         }
 
     }
+
+    fun observeProducts(): Flow<List<RemoteProduct>> = callbackFlow {
+        val listener = db.collection(COLLECTION_PRODUCTS)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    close(error)
+                    return@addSnapshotListener
+                }
+
+                val products = snapshot?.documents
+                    ?.mapNotNull { it.toObject(RemoteProduct::class.java) }
+                    ?: emptyList()
+
+                trySend(products)
+                Log.i("Firestore", "observeProducts: $products")
+            }
+
+        awaitClose { listener.remove() }
+    }
+
 }

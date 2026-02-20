@@ -30,6 +30,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -57,10 +59,27 @@ fun HomeScreen(
     orderDraft: OrderDraft,
     navigateToOrderScreen: () -> Unit
 ) {
-    val state = vm.state
+    val state by vm.state.collectAsState()
+
     val snackBarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+
+    // 🔥 Productos filtrados declarativamente
+    val filteredProducts = remember(state.products, state.query) {
+        val text = state.query.text.trim()
+
+        if (text.isEmpty()) {
+            state.products
+        } else {
+            state.products.filter {
+                it.id.contains(text, true) ||
+                        it.article.contains(text, true) ||
+                        it.branch.contains(text, true) ||
+                        it.price.toString().contains(text)
+            }
+        }
+    }
 
     LaunchedEffect(state.message) {
         state.message?.let {
@@ -112,7 +131,7 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.End
                 ) {
                     OutlinedButton(
-                        onClick = { vm.openRestockReport() },
+                        onClick = vm::openRestockReport,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                     ) {
                         Icon(
@@ -121,7 +140,10 @@ fun HomeScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text("Reporte reposición", style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            "Reporte reposición",
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     }
                 }
 
@@ -130,10 +152,9 @@ fun HomeScreen(
                 LazyColumn(
                     contentPadding = PaddingValues(vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.weight(1f) // ocupa el resto del espacio
+                    modifier = Modifier.weight(1f)
                 ) {
-                    items(vm.filteredProducts)
-                    { product ->
+                    items(filteredProducts) { product ->
                         ProductItem(
                             product = product,
                             onStockClick = { action ->
@@ -147,6 +168,7 @@ fun HomeScreen(
                     }
                 }
             }
+
             LoadingIndicator(
                 enabled = state.loading,
                 modifier = Modifier.align(Alignment.Center)
@@ -165,12 +187,11 @@ fun HomeScreen(
                 items = overlay.items,
                 onDismiss = vm::closeOverlay,
                 onGoToProduct = { product ->
-                    vm.openEdit(product)
                     vm.closeOverlay()
+                    vm.openEdit(product)
                 }
             )
         }
-
 
         HomeViewModel.HomeOverlay.NewProduct -> {
             NewProductBottomSheet(
@@ -206,11 +227,15 @@ fun HomeScreen(
             AlertDialog(
                 onDismissRequest = vm::closeOverlay,
                 title = { Text("Eliminar producto") },
-                text = { Text("¿Estás seguro de que deseas eliminar este producto?") },
+                text = {
+                    Text("¿Estás seguro de que deseas eliminar este producto?")
+                },
                 confirmButton = {
-                    Button(onClick = {
-                        vm.removeProduct(overlay.product.id)
-                    }) { Text("Eliminar") }
+                    Button(
+                        onClick = {
+                            vm.removeProduct(overlay.product.id)
+                        }
+                    ) { Text("Eliminar") }
                 },
                 dismissButton = {
                     Button(onClick = vm::closeOverlay) {

@@ -18,10 +18,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.feliapp.domain.model.Product
 import com.feliapp.ui.screens.common.ProductForm
@@ -85,14 +83,6 @@ fun EditProductBottomSheet(
 
             // ---------- form ----------
             item {
-                /* EditInfoProduct(
-                     item = editedProduct,
-                     modifier = Modifier
-                         .fillMaxWidth()
-                         .padding(vertical = 4.dp),
-                     textStyle = LocalTextStyle.current,
-                     onChange = { editedProduct = it }
-                 )*/
                 ProductForm(
                     modifier = Modifier.fillMaxWidth(),
                     product = editedProduct,
@@ -147,27 +137,4 @@ fun EditProductBottomSheet(
             }
         }
     }
-}
-
-@Preview
-@Composable
-fun EditProductBottomSheetPreview() {
-    EditProductBottomSheet(
-        item = Product(
-            id = "1",
-            branch = "Coca Cola",
-            article = "Coca Cola 2.25L",
-            cost = 1500f,
-            gains = 10f,
-            price = 1650f,
-            stock = 10,
-            active = true,
-            createdAt = System.currentTimeMillis(),
-            updatedAt = System.currentTimeMillis(),
-            quantitySold = 1,
-        ),
-        onDismiss = {},
-        scope = rememberCoroutineScope(),
-        onSubmit = {}
-    )
 }

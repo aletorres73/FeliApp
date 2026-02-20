@@ -6,11 +6,15 @@ import com.feliapp.domain.entities.AddProductResult
 import com.feliapp.domain.interfaces.ProductRepositoryInterface
 import com.feliapp.domain.model.Product
 import com.feliapp.domain.model.toRemote
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class ProductsRepository @Inject constructor(private val db: ProductService) :
+class ProductsRepository @Inject constructor(
+    private val db: ProductService,
+) :
     ProductRepositoryInterface {
 
     private lateinit var lastProductsRepository: Product
@@ -41,5 +45,12 @@ class ProductsRepository @Inject constructor(private val db: ProductService) :
 
     override suspend fun updateItem(item: Product): Boolean {
         return db.updateItem(item.toRemote())
+    }
+
+    override fun observeProducts(): Flow<List<Product>> {
+        return db.observeProducts()
+            .map { remoteList ->
+                remoteList.map { it.toDomain() }
+            }
     }
 }

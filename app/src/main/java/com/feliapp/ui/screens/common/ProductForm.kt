@@ -116,7 +116,10 @@ fun ProductForm(
                 modifier = modifier,
                 shape = MaterialTheme.shapes.large,
                 value = id,
-                onValueChange = { id = it },
+                onValueChange = {
+                    id = it
+                    emitChange()
+                },
                 label = { Text("Código") },
                 singleLine = true,
                 trailingIcon = {
@@ -160,7 +163,10 @@ fun ProductForm(
             value = if (cost == "0.00") "" else cost,
             modifier = modifier,
             shape = MaterialTheme.shapes.large,
-            onValueChange = { cost = it },
+            onValueChange = {
+                cost = it
+                emitChange()
+            },
             label = { Text("Costo") },
             prefix = { Text("$") },
             placeholder = { Text("0.00") },
@@ -182,7 +188,10 @@ fun ProductForm(
             value = if (gains == "0") "" else gains,
             modifier = modifier,
             shape = MaterialTheme.shapes.large,
-            onValueChange = { gains = it },
+            onValueChange = {
+                gains = it
+                emitChange()
+            },
             label = { Text("Ganancia") },
             placeholder = { Text("0") },
             prefix = { Text("%") },
@@ -204,7 +213,10 @@ fun ProductForm(
             value = if (price == "0.00") "" else price,
             modifier = modifier,
             shape = MaterialTheme.shapes.large,
-            onValueChange = { price = it },
+            onValueChange = {
+                price = it
+                emitChange()
+            },
             label = { Text("Precio") },
             prefix = { Text("$") },
             placeholder = { Text("0.00") },
@@ -241,7 +253,10 @@ fun ProductForm(
                 value = if (weight == 0f.toString()) "" else weight,
                 modifier = modifier,
                 shape = MaterialTheme.shapes.large,
-                onValueChange = { weight = it },
+                onValueChange = {
+                    weight = it
+                    emitChange()
+                },
                 label = { Text("Peso disponible") },
                 placeholder = { Text("0") },
                 suffix = { Text("kg") },
@@ -256,7 +271,10 @@ fun ProductForm(
                 value = if (stock == "0") "" else stock,
                 modifier = modifier,
                 shape = MaterialTheme.shapes.large,
-                onValueChange = { stock = it },
+                onValueChange = {
+                    stock = it
+                    emitChange()
+                },
                 label = { Text("Stock") },
                 suffix = { Text("unidades") },
                 placeholder = { Text("0") },

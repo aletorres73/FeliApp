@@ -2,6 +2,7 @@ package com.feliapp.domain.interfaces
 
 import com.feliapp.domain.entities.AddProductResult
 import com.feliapp.domain.model.Product
+import kotlinx.coroutines.flow.Flow
 
 interface ProductRepositoryInterface {
 
@@ -18,5 +19,7 @@ interface ProductRepositoryInterface {
     suspend fun findProduct(query: String, field: String): List<Product>
 
     suspend fun updateItem(item: Product): Boolean
+
+    fun observeProducts(): Flow<List<Product>>
 
 }
