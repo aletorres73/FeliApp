@@ -1,5 +1,6 @@
 package com.feliapp.ui.screens.stock.add
 
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,8 +23,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.feliapp.CaptureActivityPortrait
 import com.feliapp.domain.model.Product
 import com.feliapp.ui.screens.common.ProductForm
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -36,6 +40,14 @@ fun NewProductBottomSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var newProduct by remember { mutableStateOf(Product()) }
+
+    val scanLauncher = rememberLauncherForActivityResult(
+        contract = ScanContract(),
+        onResult = { result ->
+            val code = result.contents ?: return@rememberLauncherForActivityResult
+            newProduct = newProduct.copy(id = code)
+        }
+    )
 
     ModalBottomSheet(
         modifier = Modifier
@@ -86,7 +98,12 @@ fun NewProductBottomSheet(
                     onChange = { newProduct = it },
                     showScanner = true,
                     onScan = {
-                        newProduct = newProduct.copy(id = it)
+                        val options = ScanOptions().apply {
+                            setBeepEnabled(true)
+                            setCaptureActivity(CaptureActivityPortrait::class.java)
+                            setOrientationLocked(false)
+                        }
+                        scanLauncher.launch(options)
                     }
                 )
             }
