@@ -1,8 +1,11 @@
 package com.feliapp.ui.screens.common
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -10,6 +13,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.sp
 import com.feliapp.R
@@ -19,10 +26,8 @@ import com.feliapp.R
 fun MainTopAppBar(
     title: String = String(),
     scrollBehavior: TopAppBarScrollBehavior,
-    onBack: () -> Unit = {},
-    isNavigationOn: Boolean = false,
     onSearchIconClick: () -> Unit = {},
-    onSignOutUser: () -> Unit = {}
+    onMenuIconClick: () -> Unit = {}
 ) {
     TopAppBar(
         title = {
@@ -33,30 +38,33 @@ fun MainTopAppBar(
         },
         scrollBehavior = scrollBehavior,
         actions = {
-            if (!isNavigationOn) {
-                IconButton(onClick = onSearchIconClick) {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = stringResource(R.string.iconContentSearch),
-                    )
-                }/*
-                IconButton(onClick = onSignOutUser) {
-                    Icon(
-                        imageVector = Icons.Default.Logout,
-                        contentDescription = "SignOut",
-                    )
-                }*/
+            IconButton(onClick = onSearchIconClick) {
+                Icon(
+                    imageVector = Icons.Default.Search,
+                    contentDescription = stringResource(R.string.iconContentSearch),
+                )
             }
-        },
-        navigationIcon = {
-            if (isNavigationOn) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        imageVector = Icons.Default.ArrowBack,
-                        contentDescription = stringResource(R.string.iconContentBack),
+            Box {
+                var expanded by remember { mutableStateOf(false) }
+                IconButton(
+                    onClick = { expanded = true }
+                ) {
+                    Icon(Icons.Default.MoreVert, contentDescription = null)
+                }
+
+                DropdownMenu(
+                    expanded = expanded,
+                    onDismissRequest = { expanded = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Cobros pendientes") },
+                        onClick = {
+                            expanded = false
+                            onMenuIconClick()
+                        }
                     )
                 }
             }
-        }
+        },
     )
 }

@@ -1,4 +1,4 @@
-package com.feliapp.ui.screens.orders
+package com.feliapp.ui.screens.orders.orderDraft
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -52,7 +52,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.feliapp.domain.entities.OrderStatus
+import com.feliapp.domain.entities.OrderPayStatus
 import com.feliapp.ui.screens.common.CurrentOrderBottomBar
 import com.feliapp.ui.viewmodel.OrderViewModel
 import kotlinx.coroutines.launch
@@ -176,10 +176,10 @@ fun NewOrderScreen(
 
         OrderViewModel.OrderOverlay.None -> {}
         is OrderViewModel.OrderOverlay.ConfirmOrder -> {
-            if (overlay.status == OrderStatus.PENDING)
-                vm.commitOrder(overlay.status)
+            if (overlay.payStatus == OrderPayStatus.PENDING)
+                vm.commitOrder(overlay.payStatus)
 
-            if (overlay.status == OrderStatus.CONFIRMED) {
+            if (overlay.payStatus == OrderPayStatus.PAID) {
                 AddPayedBottomSheet(vm, overlay)
             }
         }
@@ -283,7 +283,7 @@ private fun AddPayedBottomSheet(
 
                     // Validación mínima antes de confirmar
                     if (paidFloat != null && paidFloat >= 0f) {
-                        vm.commitOrder(overlay.status, paidFloat)
+                        vm.commitOrder(overlay.payStatus, paidFloat)
                     }
                 },
                 enabled = payed.toFloatOrNull() != null

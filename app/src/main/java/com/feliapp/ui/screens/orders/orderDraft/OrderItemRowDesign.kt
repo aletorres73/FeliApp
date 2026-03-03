@@ -1,4 +1,4 @@
-package com.feliapp.ui.screens.orders
+package com.feliapp.ui.screens.orders.orderDraft
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row

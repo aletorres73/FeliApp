@@ -94,7 +94,8 @@ fun HomeScreen(
             SetHomeTopBar(
                 state = state,
                 vm = vm,
-                scrollBehavior = scrollBehavior
+                scrollBehavior = scrollBehavior,
+                onMenuIconClick = { }
             )
         },
         bottomBar = {
@@ -125,7 +126,6 @@ fun HomeScreen(
                     .fillMaxSize()
                     .padding(horizontal = 12.dp)
             ) {
-
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End

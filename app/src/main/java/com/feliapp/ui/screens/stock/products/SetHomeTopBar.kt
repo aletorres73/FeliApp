@@ -28,7 +28,8 @@ import com.journeyapps.barcodescanner.ScanOptions
 fun SetHomeTopBar(
     state: HomeViewModel.UiState,
     vm: HomeViewModel,
-    scrollBehavior: TopAppBarScrollBehavior
+    scrollBehavior: TopAppBarScrollBehavior,
+    onMenuIconClick: () -> Unit
 ) {
 
     val focusRequester = remember { FocusRequester() }
@@ -83,7 +84,8 @@ fun SetHomeTopBar(
                 scrollBehavior = scrollBehavior,
                 onSearchIconClick = {
                     vm.showSearch(true)
-                }
+                },
+                onMenuIconClick = onMenuIconClick
             )
         }
     }

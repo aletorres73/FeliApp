@@ -7,3 +7,6 @@ object NavStock
 
 @Serializable
 object NavOrder
+
+@Serializable
+object NavPending

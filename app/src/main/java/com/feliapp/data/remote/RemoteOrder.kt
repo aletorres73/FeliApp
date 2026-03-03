@@ -1,16 +1,21 @@
 package com.feliapp.data.remote
 
+import com.feliapp.domain.entities.OrderPayStatus
 import com.feliapp.domain.entities.OrderStatus
 import com.feliapp.domain.model.OrderItem
+import com.feliapp.domain.model.OrderModel
 import com.google.firebase.firestore.PropertyName
 
 data class RemoteOrder(
     @get:PropertyName("id")
     @set:PropertyName("id")
-    var id: String = "",
+    var id: Int = 0,
     @get:PropertyName("status")
     @set:PropertyName("status")
     var status: OrderStatus = OrderStatus.DRAFT,
+    @get:PropertyName("payStatus")
+    @set:PropertyName("payStatus")
+    var payStatus: OrderPayStatus = OrderPayStatus.PENDING,
     @get:PropertyName("items")
     @set:PropertyName("items")
     var items: List<OrderItem> = emptyList(),
@@ -29,4 +34,16 @@ data class RemoteOrder(
     @get:PropertyName("cancelledAt")
     @set:PropertyName("cancelledAt")
     var cancelledAt: Long? = null
+)
+
+fun RemoteOrder.toDomain() = OrderModel(
+    id = id,
+    status = status,
+    payStatus = payStatus,
+    items = items,
+    total = total,
+    payed = payed,
+    createdAt = createdAt,
+    confirmedAt = confirmedAt,
+    cancelledAt = cancelledAt,
 )

@@ -1,8 +1,10 @@
 package com.feliapp.di
 
 import com.feliapp.data.repositories.InMemoryOrderDraftRepository
+import com.feliapp.data.repositories.OrderRepository
 import com.feliapp.data.repositories.ProductsRepository
 import com.feliapp.domain.interfaces.OrderDraftRepository
+import com.feliapp.domain.interfaces.OrderRepositoryInterface
 import com.feliapp.domain.interfaces.ProductRepositoryInterface
 import dagger.Binds
 import dagger.Module
@@ -22,5 +24,11 @@ abstract class AppModule {
     abstract fun bindOrderDraftRepository(
         impl: InMemoryOrderDraftRepository
     ): OrderDraftRepository
+
+    @Binds
+    abstract fun bindOrderRepository(
+        impl: OrderRepository
+    ): OrderRepositoryInterface
+
 
 }

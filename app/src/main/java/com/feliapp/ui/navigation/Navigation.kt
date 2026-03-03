@@ -10,7 +10,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import com.feliapp.ui.screens.orders.NewOrderScreen
+import com.feliapp.ui.screens.orders.orderDraft.NewOrderScreen
+import com.feliapp.ui.screens.orders.ordersPendings.OrderPendingScreen
 import com.feliapp.ui.screens.stock.products.HomeScreen
 import com.feliapp.ui.viewmodel.OrderViewModel
 
@@ -27,7 +28,7 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
     NavHost(
         modifier = Modifier.fillMaxWidth(),
         navController = navController,
-        startDestination = NavStock
+        startDestination = NavPending
     ) {
         composable<NavStock> {
             HomeScreen(
@@ -45,6 +46,9 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
             ) {
                 navController.popBackStack()
             }
+        }
+        composable<NavPending> {
+            OrderPendingScreen()
         }
     }
 }

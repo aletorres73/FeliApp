@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.feliapp.domain.entities.OrderDraft
+import com.feliapp.domain.entities.OrderPayStatus
 import com.feliapp.domain.entities.OrderStatus
 import com.feliapp.domain.model.Product
 import com.feliapp.domain.usescases.order.AddProductToOrderDraftUseCase
@@ -42,7 +43,7 @@ class OrderViewModel @Inject constructor(
         data class ConfirmDelete(val draft: OrderDraft) : OrderOverlay
         data object Error : OrderOverlay
         data object BackToStock : OrderOverlay
-        data class ConfirmOrder(val status: OrderStatus, val total: Float = 0f) : OrderOverlay
+        data class ConfirmOrder(val payStatus: OrderPayStatus, val total: Float = 0f) : OrderOverlay
     }
 
     private val _state = MutableStateFlow(UiState())
@@ -89,16 +90,19 @@ class OrderViewModel @Inject constructor(
         }
     }
 
-    fun onConfirmOrder(status: OrderStatus) {
+    fun onConfirmOrder(payStatus: OrderPayStatus) {
         _state.update {
-            it.copy(overlay = OrderOverlay.ConfirmOrder(status, _state.value.draft.total))
+            it.copy(overlay = OrderOverlay.ConfirmOrder(payStatus, _state.value.draft.total))
         }
     }
 
-    fun commitOrder(status: OrderStatus, payed: Float = 0f) {
+    fun commitOrder(
+        payStatus: OrderPayStatus,
+        payed: Float = 0f
+    ) {
         viewModelScope.launch {
             try {
-                val result = commit(_state.value.draft, status, payed)
+                val result = commit(_state.value.draft, OrderStatus.DRAFT, payed)
                 if (result) {
                     clearOrder()
                     _state.update {

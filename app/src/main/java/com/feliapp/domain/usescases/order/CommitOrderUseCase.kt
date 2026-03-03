@@ -14,12 +14,11 @@ class CommitOrderUseCase @Inject constructor(private val repository: OrderDraftR
         payed: Float
     ): Boolean {
         val order = OrderModel(
-            id = "",
             items = draft.items,
             total = draft.total,
             payed = payed,
             createdAt = System.currentTimeMillis(),
-            confirmedAt = System.currentTimeMillis(),
+//            confirmedAt = System.currentTimeMillis(),
             status = status,
         )
         return repository.commitOrder(order)

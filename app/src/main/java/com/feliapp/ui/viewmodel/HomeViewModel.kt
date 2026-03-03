@@ -71,6 +71,7 @@ class HomeViewModel @Inject constructor(
                         loading = false,
                         error = e.message
                     )
+                    Log.e("HomeViewModel", "Error ${e.message}")
                 }
                 .collect { products ->
                     Log.d("HomeViewModel", "Lista recibida: ${products.map { it.stock }}")

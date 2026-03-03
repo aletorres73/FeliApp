@@ -15,7 +15,8 @@ data class Product(
     val saleWeight: Boolean = false,
     val quantitySold: Int = 0,
     val createdAt: Long = 0L,
-    val updatedAt: Long = 0L
+    val updatedAt: Long = 0L,
+    val weightSold: Float = 0f
 )
 
 
@@ -35,7 +36,8 @@ fun Product.toRemote() = RemoteProduct(
     quantitySold = quantitySold,
     createdAt = createdAt,
     updatedAt = updatedAt,
-    weight = weight
+    weight = weight,
+    weightSold = weightSold
 )
 
 enum class StockLevel {

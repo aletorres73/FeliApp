@@ -4,5 +4,10 @@ enum class OrderStatus {
     DRAFT,
     CONFIRMED,
     CANCELLED,
-    PENDING
+    PENDING,
+}
+
+enum class OrderPayStatus {
+    PENDING,
+    PAID
 }

@@ -3,4 +3,5 @@
     <string name="iconContentSearch">Search</string>
     <string name="iconContentBack">Back</string>
     <string name="TitleHomeScreen">Productos</string>
+    <string name="PendingItemMenu">Cobrar pendientes</string>
 </resources>
