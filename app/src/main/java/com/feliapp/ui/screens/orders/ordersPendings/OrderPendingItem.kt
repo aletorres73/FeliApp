@@ -19,24 +19,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.feliapp.R
 import com.feliapp.domain.model.order.OrderModel
 import com.feliapp.domain.model.order.OrderPayStatus
 import com.feliapp.domain.model.order.OrderPayStatusText
-import com.feliapp.domain.model.order.OrderStatus
 import com.feliapp.domain.model.order.toFormattedDate
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OrderPendingItem(
     order: OrderModel,
-    onClick: () -> Unit
+    onClickChip: () -> Unit,
+    onClickCard: () -> Unit
 ) {
     ElevatedCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(2.dp),
+        onClick = onClickCard
     ) {
         val rest = order.total - order.payed
         val restColor = if (rest == 0f) Color(0xFF148C14) else Color(0xFFC55B5B)
@@ -70,7 +70,7 @@ fun OrderPendingItem(
                 )
 
                 AssistChip(
-                    onClick = onClick,
+                    onClick = onClickChip,
                     label = { Text(label.text, style = MaterialTheme.typography.labelMedium) },
                     colors = AssistChipDefaults.assistChipColors(containerColor = containerColor)
                 )
@@ -116,21 +116,3 @@ fun TextInfoRow(
         )
     }
 }
-
-@Preview
-@Composable
-fun OrderPendingScreenPreview() {
-    val order = OrderModel(
-        id = 1,
-        total = 100f,
-        payed = 50f,
-        createdAt = System.currentTimeMillis(),
-        confirmedAt = System.currentTimeMillis(),
-        cancelledAt = System.currentTimeMillis(),
-        items = emptyList(),
-        payStatus = OrderPayStatus.PAID,
-        status = OrderStatus.CONFIRMED,
-    )
-    OrderPendingItem(order) {}
-}
-

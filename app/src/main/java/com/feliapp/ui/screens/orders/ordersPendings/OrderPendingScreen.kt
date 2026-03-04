@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.feliapp.domain.model.order.OrderBottomSheet
 import com.feliapp.domain.model.order.OrderModel
 import com.feliapp.domain.model.order.OrderPayStatus
 import com.feliapp.domain.model.order.OrderPayStatusText
@@ -58,7 +59,8 @@ fun OrderPendingScreen(
     val state by vm.state.collectAsState()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val snackBarHostState = remember { SnackbarHostState() }
-    var selectedOrder by remember { mutableStateOf<OrderModel?>(null) }
+//    var selectedOrder by remember { mutableStateOf<OrderModel?>(null) }
+    var bottomSheet by remember { mutableStateOf<OrderBottomSheet?>(null) }
 
     BackHandler {
         onBackPressed()
@@ -90,7 +92,7 @@ fun OrderPendingScreen(
             .nestedScroll(scrollBehavior.nestedScrollConnection)
     ) { padding ->
 
-        selectedOrder?.let { order ->
+        /*selectedOrder?.let { order ->
             UpdatePayStateBottomSheet(
                 order = order,
                 onDismiss = { selectedOrder = null },
@@ -99,6 +101,26 @@ fun OrderPendingScreen(
                     selectedOrder = null
                 }
             )
+        }*/
+        bottomSheet?.let { sheet ->
+            when (sheet) {
+                is OrderBottomSheet.PayStatus -> {
+                    UpdatePayStateBottomSheet(
+                        order = sheet.order,
+                        onDismiss = { bottomSheet = null },
+                        onStatusChange = {
+                            bottomSheet = null
+                        }
+                    )
+                }
+
+                is OrderBottomSheet.Details -> {
+                    OrderDetailBottomSheet(
+                        order = sheet.order,
+                        onDismiss = { bottomSheet = null },
+                    )
+                }
+            }
         }
 
         Column(
@@ -115,9 +137,13 @@ fun OrderPendingScreen(
                 itemsIndexed(state.orders) { index, order ->
                     OrderPendingItem(
                         order = order,
-                        onClick = {
-                            selectedOrder = order
+                        onClickChip = {
+                            bottomSheet = OrderBottomSheet.PayStatus(order)
+//                            selectedOrder = order
                             Log.i("OrderPendingScreen", "order selected: ${order.id}")
+                        },
+                        onClickCard = {
+                            bottomSheet = OrderBottomSheet.Details(order)
                         }
                     )
                     if (index == state.orders.size - 1 && state.hasMore) {
