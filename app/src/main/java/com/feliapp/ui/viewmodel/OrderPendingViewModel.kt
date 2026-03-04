@@ -3,6 +3,7 @@ package com.feliapp.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.feliapp.domain.model.order.OrderModel
+import com.feliapp.domain.model.order.OrderPayStatus
 import com.feliapp.domain.usescases.order.LoadNextOrdersPageUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -61,6 +62,28 @@ class OrderPendingViewModel @Inject constructor(
             }
 
             isLoading = false
+        }
+    }
+
+    fun updatePayState(newState: OrderPayStatus, orderId: Int) {
+        viewModelScope.launch {
+            val updatedOrders = _state.value.orders.map { order ->
+                if (order.id == orderId) {
+                    order.copy(payStatus = newState)
+                } else {
+                    order
+                }
+            }
+            _state.update { it.copy(orders = updatedOrders) }
+            updateOrder(orderId, updatedOrders.first { it.id == orderId })
+        }
+    }
+
+    private fun updateOrder(id: Int, order: OrderModel) {
+        viewModelScope.launch {
+            val result = loadNextPage.updateOrder(id, order)
+            if (result)
+                _state.update { it.copy(message = "Estado de pago actualizado") }
         }
     }
 }

@@ -24,6 +24,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -68,7 +69,7 @@ fun OrderPendingScreen(
 
     LaunchedEffect(state.message) {
         state.message?.let {
-            snackBarHostState.showSnackbar(it)
+            snackBarHostState.showSnackbar(it, duration = SnackbarDuration.Short)
         }
     }
 
@@ -108,7 +109,8 @@ fun OrderPendingScreen(
                     UpdatePayStateBottomSheet(
                         order = sheet.order,
                         onDismiss = { bottomSheet = null },
-                        onStatusChange = {
+                        onStatusChange = { state ->
+                            vm.updatePayState(state, sheet.order.id)
                             bottomSheet = null
                         }
                     )
@@ -139,7 +141,6 @@ fun OrderPendingScreen(
                         order = order,
                         onClickChip = {
                             bottomSheet = OrderBottomSheet.PayStatus(order)
-//                            selectedOrder = order
                             Log.i("OrderPendingScreen", "order selected: ${order.id}")
                         },
                         onClickCard = {

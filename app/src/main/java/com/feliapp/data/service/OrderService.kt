@@ -23,6 +23,31 @@ class OrderService @Inject constructor(
 
     private val db = firebaseService.getFirebaseService()
 
+    suspend fun updateOrder(orderId: Int, order: RemoteOrder): Boolean {
+        return try {
+            val snap = db.collection(COLLECTION_ORDERS)
+                .whereEqualTo("id", orderId)
+                .get()
+                .await()
+
+            if (snap.isEmpty) {
+                Log.e("Firestore", "update order: no existe orden con id $orderId")
+                false
+            } else {
+                db.collection(COLLECTION_ORDERS)
+                    .document(snap.first().reference.id)
+                    .set(order)
+                    .await()
+                Log.i("Firestore", "update order success")
+                true
+            }
+        } catch (e: Exception) {
+            Log.e("Firestore", "update order: $e")
+            false
+        }
+
+    }
+
     suspend fun commitOrder(order: RemoteOrder): Boolean {
         return try {
             db.collection(COLLECTION_ORDERS)
