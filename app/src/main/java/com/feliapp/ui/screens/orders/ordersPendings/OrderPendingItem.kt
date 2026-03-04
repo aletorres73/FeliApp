@@ -96,7 +96,7 @@ fun OrderPendingItem(
 fun TextInfoRow(
     text: String,
     value: String,
-    color: Color = Color.Black,
+    color: Color = Color.Unspecified,
     textStyle: TextStyle = MaterialTheme.typography.titleSmall,
     valueStyle: TextStyle = MaterialTheme.typography.bodyMedium
 ) {
