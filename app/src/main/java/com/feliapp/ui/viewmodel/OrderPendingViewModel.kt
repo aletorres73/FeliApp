@@ -65,7 +65,7 @@ class OrderPendingViewModel @Inject constructor(
         }
     }
 
-    fun updatePayState(newState: OrderPayStatus, orderId: Int) {
+    private fun updatePayState(newState: OrderPayStatus, orderId: Int) {
         viewModelScope.launch {
             val updatedOrders = _state.value.orders.map { order ->
                 if (order.id == orderId) {
@@ -75,15 +75,29 @@ class OrderPendingViewModel @Inject constructor(
                 }
             }
             _state.update { it.copy(orders = updatedOrders) }
-            updateOrder(orderId, updatedOrders.first { it.id == orderId })
+            updateOrder(updatedOrders.first { it.id == orderId })
         }
     }
 
-    private fun updateOrder(id: Int, order: OrderModel) {
+    private fun updateOrder(order: OrderModel) {
         viewModelScope.launch {
-            val result = loadNextPage.updateOrder(id, order)
+            val result = loadNextPage.updateOrder(order.id, order)
             if (result)
                 _state.update { it.copy(message = "Estado de pago actualizado") }
         }
+    }
+
+    fun updateOrder(order: OrderModel, payed: Float, status: OrderPayStatus) {
+        viewModelScope.launch {
+            updatePayState(status, order.id)
+            val result =
+                loadNextPage.updateOrder(order.id, order.copy(payed = payed, payStatus = status))
+            if (result)
+                _state.update { it.copy(message = "Estado de pago actualizado") }
+        }
+    }
+
+    fun cleanMessage() {
+        _state.update { it.copy(message = null) }
     }
 }
