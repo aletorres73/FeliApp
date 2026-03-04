@@ -21,7 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.feliapp.domain.model.Product
+import com.feliapp.domain.model.product.Product
 import com.feliapp.ui.screens.common.ProductForm
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -136,5 +136,6 @@ fun EditProductBottomSheet(
                 }
             }
         }
+        Spacer(Modifier.height(20.dp))
     }
 }

@@ -1,8 +1,8 @@
 package com.feliapp.domain.usescases.order
 
-import com.feliapp.domain.entities.OrderDraft
 import com.feliapp.domain.entities.sumOf
 import com.feliapp.domain.interfaces.OrderDraftRepository
+import com.feliapp.domain.model.order.OrderDraft
 import javax.inject.Inject
 
 class RemoveProductFromOrderDraftUseCase @Inject constructor(

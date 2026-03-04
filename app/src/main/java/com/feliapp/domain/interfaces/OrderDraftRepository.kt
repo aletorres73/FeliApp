@@ -1,7 +1,7 @@
 package com.feliapp.domain.interfaces
 
-import com.feliapp.domain.entities.OrderDraft
-import com.feliapp.domain.model.OrderModel
+import com.feliapp.domain.model.order.OrderDraft
+import com.feliapp.domain.model.order.OrderModel
 import kotlinx.coroutines.flow.Flow
 
 interface OrderDraftRepository {

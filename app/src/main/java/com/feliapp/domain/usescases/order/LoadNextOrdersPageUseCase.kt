@@ -2,7 +2,7 @@ package com.feliapp.domain.usescases.order
 
 import com.feliapp.domain.entities.Page
 import com.feliapp.domain.interfaces.OrderRepositoryInterface
-import com.feliapp.domain.model.OrderModel
+import com.feliapp.domain.model.order.OrderModel
 import javax.inject.Inject
 
 class LoadNextOrdersPageUseCase @Inject constructor(

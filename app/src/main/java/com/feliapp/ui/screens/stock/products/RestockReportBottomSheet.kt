@@ -28,9 +28,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.feliapp.domain.model.Product
-import com.feliapp.domain.model.StockLevel
-import com.feliapp.domain.model.stockLevel
+import com.feliapp.domain.model.product.Product
+import com.feliapp.domain.model.product.StockLevel
+import com.feliapp.domain.model.product.stockLevel
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)

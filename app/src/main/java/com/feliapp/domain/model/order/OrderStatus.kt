@@ -1,4 +1,4 @@
-package com.feliapp.domain.entities
+package com.feliapp.domain.model.order
 
 enum class OrderStatus {
     DRAFT,

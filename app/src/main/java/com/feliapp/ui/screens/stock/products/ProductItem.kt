@@ -25,10 +25,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.feliapp.domain.entities.ProductAction
-import com.feliapp.domain.model.Product
-import com.feliapp.domain.model.StockLevel
-import com.feliapp.domain.model.stockLevel
+import com.feliapp.domain.model.product.Product
+import com.feliapp.domain.model.product.ProductAction
+import com.feliapp.domain.model.product.StockLevel
+import com.feliapp.domain.model.product.stockLevel
 
 @Composable
 fun ProductItem(

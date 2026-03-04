@@ -16,8 +16,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.feliapp.domain.entities.OrderDraft
-import com.feliapp.domain.entities.OrderPayStatus
+import com.feliapp.domain.model.order.OrderDraft
+import com.feliapp.domain.model.order.OrderPayStatus
 
 @Composable
 fun CurrentOrderBottomBar(

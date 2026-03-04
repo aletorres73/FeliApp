@@ -1,6 +1,4 @@
-package com.feliapp.domain.entities
-
-import com.feliapp.domain.model.OrderItem
+package com.feliapp.domain.model.order
 
 data class OrderDraft(
     val items: List<OrderItem> = emptyList(),

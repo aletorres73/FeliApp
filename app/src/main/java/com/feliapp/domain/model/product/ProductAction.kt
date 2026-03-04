@@ -1,4 +1,4 @@
-package com.feliapp.domain.entities
+package com.feliapp.domain.model.product
 
 sealed class ProductAction {
     data object Edit : ProductAction()

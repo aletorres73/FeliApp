@@ -4,7 +4,7 @@ import com.feliapp.data.remote.toDomain
 import com.feliapp.data.service.OrderService
 import com.feliapp.domain.entities.Page
 import com.feliapp.domain.interfaces.OrderRepositoryInterface
-import com.feliapp.domain.model.OrderModel
+import com.feliapp.domain.model.order.OrderModel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject

@@ -3,10 +3,10 @@ package com.feliapp.ui.viewmodel
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.feliapp.domain.entities.OrderDraft
-import com.feliapp.domain.entities.OrderPayStatus
-import com.feliapp.domain.entities.OrderStatus
-import com.feliapp.domain.model.Product
+import com.feliapp.domain.model.order.OrderDraft
+import com.feliapp.domain.model.order.OrderPayStatus
+import com.feliapp.domain.model.order.OrderStatus
+import com.feliapp.domain.model.product.Product
 import com.feliapp.domain.usescases.order.AddProductToOrderDraftUseCase
 import com.feliapp.domain.usescases.order.ClearOrderDraftUseCase
 import com.feliapp.domain.usescases.order.CommitOrderUseCase

@@ -1,7 +1,7 @@
 package com.feliapp.domain.interfaces
 
-import com.feliapp.domain.entities.AddProductResult
-import com.feliapp.domain.model.Product
+import com.feliapp.domain.model.product.AddProductResult
+import com.feliapp.domain.model.product.Product
 import kotlinx.coroutines.flow.Flow
 
 interface ProductRepositoryInterface {

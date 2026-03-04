@@ -2,10 +2,10 @@ package com.feliapp.data.repositories
 
 import android.util.Log
 import com.feliapp.data.service.OrderService
-import com.feliapp.domain.entities.OrderDraft
 import com.feliapp.domain.interfaces.OrderDraftRepository
-import com.feliapp.domain.model.OrderModel
-import com.feliapp.domain.model.toRemote
+import com.feliapp.domain.model.order.OrderDraft
+import com.feliapp.domain.model.order.OrderModel
+import com.feliapp.domain.model.order.toRemote
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import javax.inject.Inject

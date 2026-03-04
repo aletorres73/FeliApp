@@ -1,7 +1,7 @@
 package com.feliapp.domain.usescases.order
 
 import com.feliapp.domain.interfaces.OrderRepositoryInterface
-import com.feliapp.domain.model.OrderModel
+import com.feliapp.domain.model.order.OrderModel
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 

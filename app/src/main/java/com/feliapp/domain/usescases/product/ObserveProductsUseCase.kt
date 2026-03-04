@@ -1,7 +1,7 @@
 package com.feliapp.domain.usescases.product
 
 import com.feliapp.domain.interfaces.ProductRepositoryInterface
-import com.feliapp.domain.model.Product
+import com.feliapp.domain.model.product.Product
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 

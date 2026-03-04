@@ -1,4 +1,4 @@
-package com.feliapp.domain.model
+package com.feliapp.domain.model.order
 
 data class OrderItem(
     val productId: String = "",

@@ -11,7 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.feliapp.domain.model.OrderItem
+import com.feliapp.domain.model.order.OrderItem
 
 @Composable
 fun OrderItemRowDesign(item: OrderItem) {
@@ -44,7 +44,7 @@ fun OrderItemRowDesign(item: OrderItem) {
             )
 
             Text(
-                "$${item.subtotal}",
+                "$${"%.2f".format(item.subtotal)}",
                 fontWeight = FontWeight
                     .SemiBold,
                 modifier = Modifier.weight(0.2f),

@@ -2,7 +2,7 @@ package com.feliapp.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.feliapp.domain.model.OrderModel
+import com.feliapp.domain.model.order.OrderModel
 import com.feliapp.domain.usescases.order.LoadNextOrdersPageUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow

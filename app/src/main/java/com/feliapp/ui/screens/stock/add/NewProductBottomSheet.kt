@@ -24,7 +24,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.feliapp.CaptureActivityPortrait
-import com.feliapp.domain.model.Product
+import com.feliapp.domain.model.product.Product
+import com.feliapp.domain.model.product.isValidForCreate
 import com.feliapp.ui.screens.common.ProductForm
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
@@ -149,12 +150,7 @@ fun NewProductBottomSheet(
                 }
             }
         }
+        Spacer(Modifier.height(20.dp))
     }
-}
-
-fun Product.isValidForCreate(): Boolean {
-    return id.isNotBlank() &&
-            branch.isNotBlank() &&
-            article.isNotBlank()
 }
 

@@ -22,8 +22,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.feliapp.domain.model.Product
-import com.feliapp.domain.model.StockLevel
+import com.feliapp.domain.model.product.Product
+import com.feliapp.domain.model.product.StockLevel
 
 @Composable
 fun RestockRow(p: Product, level: StockLevel, onGoToProduct: (Product) -> Unit) {

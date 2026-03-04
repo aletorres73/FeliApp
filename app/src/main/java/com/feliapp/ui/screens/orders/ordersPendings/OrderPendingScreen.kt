@@ -1,6 +1,7 @@
 package com.feliapp.ui.screens.orders.ordersPendings
 
 import android.util.Log
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,11 +14,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
@@ -39,9 +42,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.feliapp.domain.entities.OrderPayStatus
-import com.feliapp.domain.entities.OrderPayStatusText
-import com.feliapp.domain.model.OrderModel
+import com.feliapp.domain.model.order.OrderModel
+import com.feliapp.domain.model.order.OrderPayStatus
+import com.feliapp.domain.model.order.OrderPayStatusText
 import com.feliapp.ui.screens.common.LoadingIndicator
 import com.feliapp.ui.viewmodel.OrderPendingViewModel
 
@@ -49,12 +52,17 @@ import com.feliapp.ui.viewmodel.OrderPendingViewModel
 @Composable
 fun OrderPendingScreen(
     vm: OrderPendingViewModel = hiltViewModel(),
-//    onOrderClick: (OrderModel) -> Unit
+    onBackPressed: () -> Unit = {}
 ) {
+
     val state by vm.state.collectAsState()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val snackBarHostState = remember { SnackbarHostState() }
     var selectedOrder by remember { mutableStateOf<OrderModel?>(null) }
+
+    BackHandler {
+        onBackPressed()
+    }
 
     LaunchedEffect(state.message) {
         state.message?.let {
@@ -67,7 +75,15 @@ fun OrderPendingScreen(
         topBar = {
             TopAppBar(
                 title = { Text("FeliApp - Ventas") },
-                scrollBehavior = scrollBehavior
+                scrollBehavior = scrollBehavior,
+                navigationIcon = {
+                    IconButton(onClick = onBackPressed) {
+                        Icon(
+                            imageVector = Icons.Default.ArrowBack,
+                            contentDescription = "back"
+                        )
+                    }
+                }
             )
         },
         modifier = Modifier

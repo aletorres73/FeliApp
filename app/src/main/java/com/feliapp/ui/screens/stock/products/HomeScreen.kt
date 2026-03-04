@@ -39,9 +39,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.feliapp.domain.entities.OrderDraft
-import com.feliapp.domain.entities.ProductAction
-import com.feliapp.domain.model.Product
+import com.feliapp.domain.model.order.OrderDraft
+import com.feliapp.domain.model.product.Product
+import com.feliapp.domain.model.product.ProductAction
+import com.feliapp.ui.navigation.NavOrder
 import com.feliapp.ui.screens.common.CurrentOrderBottomBar
 import com.feliapp.ui.screens.common.Fab
 import com.feliapp.ui.screens.common.LoadingIndicator
@@ -57,7 +58,7 @@ fun HomeScreen(
     isStockScreen: Boolean,
     draftIsNotEmpty: Boolean,
     orderDraft: OrderDraft,
-    navigateToOrderScreen: () -> Unit
+    navigateTo: (Any) -> Unit
 ) {
     val state by vm.state.collectAsState()
 
@@ -95,7 +96,7 @@ fun HomeScreen(
                 state = state,
                 vm = vm,
                 scrollBehavior = scrollBehavior,
-                onMenuIconClick = { }
+                onMenuIconClick = { nav -> navigateTo(nav) }
             )
         },
         bottomBar = {
@@ -104,7 +105,7 @@ fun HomeScreen(
                     confirmTextButton = "Ir al carrito ➡️",
                     onStockScreen = isStockScreen,
                     orderDraft = orderDraft,
-                    navigateToOrderScreen = navigateToOrderScreen
+                    navigateToOrderScreen = { navigateTo(NavOrder) }
                 )
             }
         },

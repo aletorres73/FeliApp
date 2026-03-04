@@ -2,10 +2,10 @@ package com.feliapp.data.repositories
 
 import com.feliapp.data.remote.toDomain
 import com.feliapp.data.service.ProductService
-import com.feliapp.domain.entities.AddProductResult
 import com.feliapp.domain.interfaces.ProductRepositoryInterface
-import com.feliapp.domain.model.Product
-import com.feliapp.domain.model.toRemote
+import com.feliapp.domain.model.product.AddProductResult
+import com.feliapp.domain.model.product.Product
+import com.feliapp.domain.model.product.toRemote
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject

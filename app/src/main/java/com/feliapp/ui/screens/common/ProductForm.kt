@@ -10,7 +10,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Scanner
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -18,14 +17,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import com.feliapp.domain.entities.toFloatSafe
-import com.feliapp.domain.model.Product
+import com.feliapp.domain.model.product.Product
+import com.feliapp.domain.model.product.ProductFormEvent
+import com.feliapp.domain.model.product.reduce
+import com.feliapp.domain.model.product.toFormState
+import com.feliapp.domain.model.product.toProductOrNull
 
 @Composable
 fun ProductForm(
@@ -35,76 +39,26 @@ fun ProductForm(
     onScan: ((String) -> Unit)? = null,
     onChange: (Product) -> Unit
 ) {
+    val focusManager = LocalFocusManager.current
 
-    var id by remember(product) { mutableStateOf(product.id) }
-    var branch by rememberSaveable { mutableStateOf(product.branch) }
-    var article by rememberSaveable { mutableStateOf(product.article) }
+    val branchFocus = remember { FocusRequester() }
+    val articleFocus = remember { FocusRequester() }
+    val costFocus = remember { FocusRequester() }
+    val gainsFocus = remember { FocusRequester() }
+    val priceFocus = remember { FocusRequester() }
+    val stockFocus = remember { FocusRequester() }
+    val weightFocus = remember { FocusRequester() }
 
-
-    var cost by remember(product) {
-        mutableStateOf(
-            if (product.cost == 0f) "0.00"
-            else "%.2f".format(product.cost)
-        )
+    var state by remember(product.id) {
+        mutableStateOf(product.toFormState())
     }
 
-    var gains by remember(product) {
-        mutableStateOf(
-            if (product.gains == 0f) "0"
-            else "%.0f".format(product.gains)
-        )
-    }
+    fun dispatch(event: ProductFormEvent) {
+        state = state.reduce(event)
 
-    var price by remember(product) {
-        mutableStateOf(
-            if (product.price == 0f) "0.00"
-            else "%.2f".format(product.price)
-        )
-    }
-
-    var stock by remember(product) {
-        mutableStateOf(product.stock.toString())
-    }
-
-    var weight by remember(product) {
-        mutableStateOf(product.weight.toString())
-    }
-
-    var saleWeight by remember(product) {
-        mutableStateOf(product.saleWeight)
-    }
-
-    // ---------------- CALCULOS ----------------
-
-    fun calculatePrice() {
-        val c = cost.toFloatSafe() ?: return
-        val g = gains.toFloatSafe() ?: return
-        val result = c + (c * g / 100f)
-        price = "%.2f".format(result)
-    }
-
-    fun calculateGain() {
-        val p = price.toFloatSafe() ?: return
-        val c = cost.toFloatSafe() ?: return
-        if (c == 0f) return
-        val result = ((p - c) / c) * 100f
-        gains = "%.0f".format(result)
-    }
-
-    fun emitChange() {
-        onChange(
-            product.copy(
-                id = id.trim(),
-                branch = branch.trim(),
-                article = article.trim(),
-                cost = cost.toFloatSafe() ?: 0f,
-                gains = gains.toFloatSafe() ?: 0f,
-                price = price.toFloatSafe() ?: 0f,
-                stock = if (saleWeight) 0 else stock.toIntOrNull() ?: 0,
-                weight = if (saleWeight) weight.toFloatSafe() ?: 0f else 0f,
-                saleWeight = saleWeight
-            )
-        )
+        state.toProductOrNull()?.let { validProduct ->
+            onChange(validProduct)
+        }
     }
 
     // ---------------- UI ----------------
@@ -114,11 +68,9 @@ fun ProductForm(
         if (showScanner) {
             OutlinedTextField(
                 modifier = modifier,
-                shape = MaterialTheme.shapes.large,
-                value = id,
+                value = state.id,
                 onValueChange = {
-                    id = it
-                    emitChange()
+                    dispatch(ProductFormEvent.IdChanged(it))
                 },
                 label = { Text("Código") },
                 singleLine = true,
@@ -127,7 +79,7 @@ fun ProductForm(
                         imageVector = Icons.Filled.Scanner,
                         contentDescription = null,
                         modifier = Modifier.clickable {
-                            onScan?.invoke(id)
+                            onScan?.invoke(state.id)
                         }
                     )
                 }
@@ -135,153 +87,148 @@ fun ProductForm(
         }
 
         OutlinedTextField(
-            value = branch,
-            modifier = modifier,
-            shape = MaterialTheme.shapes.large,
+            modifier = modifier
+                .focusRequester(branchFocus),
+            value = state.branch,
             onValueChange = {
-                branch = it
-                emitChange()
+                dispatch(ProductFormEvent.BranchChanged(it))
             },
             label = { Text("Marca") },
-            singleLine = true
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(
+                imeAction = ImeAction.Next
+            ),
+            keyboardActions = KeyboardActions(
+                onNext = { articleFocus.requestFocus() }
+            )
         )
 
         OutlinedTextField(
-            value = article,
-            modifier = modifier,
-            shape = MaterialTheme.shapes.large,
+            modifier = modifier
+                .focusRequester(articleFocus),
+            value = state.article,
             onValueChange = {
-                article = it
-                emitChange()
+                dispatch(ProductFormEvent.ArticleChanged(it))
             },
             label = { Text("Artículo") },
-            singleLine = true
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(
+                imeAction = ImeAction.Next
+            ),
+            keyboardActions = KeyboardActions(
+                onNext = { costFocus.requestFocus() }
+            )
         )
 
-        // COSTO
         OutlinedTextField(
-            value = if (cost == "0.00") "" else cost,
-            modifier = modifier,
-            shape = MaterialTheme.shapes.large,
+            modifier = modifier
+                .focusRequester(costFocus),
+            value = state.cost,
             onValueChange = {
-                cost = it
-                emitChange()
+                dispatch(ProductFormEvent.CostChanged(it))
             },
             label = { Text("Costo") },
             prefix = { Text("$") },
-            placeholder = { Text("0.00") },
-            singleLine = true,
             keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Number,
-                imeAction = ImeAction.Done
+                keyboardType = KeyboardType.Decimal,
+                imeAction = ImeAction.Next
             ),
             keyboardActions = KeyboardActions(
-                onDone = {
-                    calculatePrice()
-                    emitChange()
-                }
+                onNext = { gainsFocus.requestFocus() }
             )
         )
 
-        // GANANCIA
         OutlinedTextField(
-            value = if (gains == "0") "" else gains,
-            modifier = modifier,
-            shape = MaterialTheme.shapes.large,
+            modifier = modifier
+                .focusRequester(gainsFocus),
+            value = state.gains,
             onValueChange = {
-                gains = it
-                emitChange()
+                dispatch(ProductFormEvent.GainsChanged(it))
             },
             label = { Text("Ganancia") },
-            placeholder = { Text("0") },
             prefix = { Text("%") },
-            singleLine = true,
             keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Number,
-                imeAction = ImeAction.Done
+                keyboardType = KeyboardType.Decimal,
+                imeAction = ImeAction.Next
             ),
             keyboardActions = KeyboardActions(
-                onDone = {
-                    calculatePrice()
-                    emitChange()
-                }
+                onNext = { priceFocus.requestFocus() }
             )
         )
 
-        // PRECIO
         OutlinedTextField(
-            value = if (price == "0.00") "" else price,
-            modifier = modifier,
-            shape = MaterialTheme.shapes.large,
+            modifier = modifier
+                .focusRequester(priceFocus),
+            value = state.price,
             onValueChange = {
-                price = it
-                emitChange()
+                dispatch(ProductFormEvent.PriceChanged(it))
             },
             label = { Text("Precio") },
             prefix = { Text("$") },
-            placeholder = { Text("0.00") },
-            singleLine = true,
             keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Number,
-                imeAction = ImeAction.Done
+                keyboardType = KeyboardType.Decimal,
+                imeAction = ImeAction.Next
             ),
             keyboardActions = KeyboardActions(
-                onDone = {
-                    calculateGain()
-                    emitChange()
+                onNext = {
+                    if (state.saleWeight) {
+                        weightFocus.requestFocus()
+                    } else {
+                        stockFocus.requestFocus()
+                    }
                 }
             )
         )
 
+
         Row(
-            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxWidth()
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Text("Venta por peso")
             Switch(
-                checked = saleWeight,
+                checked = state.saleWeight,
                 onCheckedChange = {
-                    saleWeight = it
-                    emitChange()
+                    dispatch(ProductFormEvent.SaleWeightChanged(it))
                 }
             )
         }
 
-        if (saleWeight) {
+        if (state.saleWeight) {
             OutlinedTextField(
-                value = if (weight == 0f.toString()) "" else weight,
-                modifier = modifier,
-                shape = MaterialTheme.shapes.large,
+                modifier = modifier
+                    .focusRequester(weightFocus),
+                value = state.weight,
                 onValueChange = {
-                    weight = it
-                    emitChange()
+                    dispatch(ProductFormEvent.WeightChanged(it))
                 },
                 label = { Text("Peso disponible") },
-                placeholder = { Text("0") },
                 suffix = { Text("kg") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Decimal,
+                    imeAction = ImeAction.Done
+                ),
                 keyboardActions = KeyboardActions(
-                    onDone = { emitChange() }
+                    onDone = { focusManager.clearFocus() }
                 )
             )
         } else {
             OutlinedTextField(
-                value = if (stock == "0") "" else stock,
-                modifier = modifier,
-                shape = MaterialTheme.shapes.large,
+                modifier = modifier
+                    .focusRequester(stockFocus),
+                value = state.stock,
                 onValueChange = {
-                    stock = it
-                    emitChange()
+                    dispatch(ProductFormEvent.StockChanged(it))
                 },
                 label = { Text("Stock") },
                 suffix = { Text("unidades") },
-                placeholder = { Text("0") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Number,
+                    imeAction = ImeAction.Done
+                ),
                 keyboardActions = KeyboardActions(
-                    onDone = { emitChange() }
+                    onDone = { focusManager.clearFocus() }
                 )
             )
         }

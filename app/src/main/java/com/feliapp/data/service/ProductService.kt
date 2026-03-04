@@ -2,7 +2,7 @@ package com.feliapp.data.service
 
 import android.util.Log
 import com.feliapp.data.remote.RemoteProduct
-import com.feliapp.domain.entities.AddProductResult
+import com.feliapp.domain.model.product.AddProductResult
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow

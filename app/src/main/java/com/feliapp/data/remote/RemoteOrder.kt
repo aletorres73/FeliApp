@@ -1,9 +1,9 @@
 package com.feliapp.data.remote
 
-import com.feliapp.domain.entities.OrderPayStatus
-import com.feliapp.domain.entities.OrderStatus
-import com.feliapp.domain.model.OrderItem
-import com.feliapp.domain.model.OrderModel
+import com.feliapp.domain.model.order.OrderItem
+import com.feliapp.domain.model.order.OrderModel
+import com.feliapp.domain.model.order.OrderPayStatus
+import com.feliapp.domain.model.order.OrderStatus
 import com.google.firebase.firestore.PropertyName
 
 data class RemoteOrder(

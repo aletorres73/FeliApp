@@ -28,7 +28,7 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
     NavHost(
         modifier = Modifier.fillMaxWidth(),
         navController = navController,
-        startDestination = NavPending
+        startDestination = NavStock
     ) {
         composable<NavStock> {
             HomeScreen(
@@ -36,8 +36,8 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
                 isStockScreen = orderState.isStockScreen,
                 orderDraft = orderState.draft,
                 draftIsNotEmpty = orderState.draftIsNotEmpty
-            ) {
-                navController.navigate(NavOrder)
+            ) { nav ->
+                navController.navigate(nav)
             }
         }
         composable<NavOrder> {
@@ -48,7 +48,9 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
             }
         }
         composable<NavPending> {
-            OrderPendingScreen()
+            OrderPendingScreen {
+                navController.popBackStack()
+            }
         }
     }
 }

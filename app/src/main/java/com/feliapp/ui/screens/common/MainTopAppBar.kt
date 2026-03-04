@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.sp
 import com.feliapp.R
+import com.feliapp.ui.navigation.NavPending
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -27,7 +28,7 @@ fun MainTopAppBar(
     title: String = String(),
     scrollBehavior: TopAppBarScrollBehavior,
     onSearchIconClick: () -> Unit = {},
-    onMenuIconClick: () -> Unit = {}
+    onMenuIconClick: (Any) -> Unit = {}
 ) {
     TopAppBar(
         title = {
@@ -57,10 +58,10 @@ fun MainTopAppBar(
                     onDismissRequest = { expanded = false }
                 ) {
                     DropdownMenuItem(
-                        text = { Text("Cobros pendientes") },
+                        text = { Text(stringResource(R.string.PendingItemMenu)) },
                         onClick = {
                             expanded = false
-                            onMenuIconClick()
+                            onMenuIconClick(NavPending)
                         }
                     )
                 }

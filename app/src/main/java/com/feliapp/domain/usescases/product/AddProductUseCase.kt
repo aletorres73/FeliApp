@@ -1,8 +1,8 @@
 package com.feliapp.domain.usescases.product
 
-import com.feliapp.domain.entities.AddProductResult
 import com.feliapp.domain.interfaces.ProductRepositoryInterface
-import com.feliapp.domain.model.Product
+import com.feliapp.domain.model.product.AddProductResult
+import com.feliapp.domain.model.product.Product
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import javax.inject.Inject

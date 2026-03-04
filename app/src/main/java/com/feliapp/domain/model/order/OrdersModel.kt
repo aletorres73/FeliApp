@@ -1,8 +1,6 @@
-package com.feliapp.domain.model
+package com.feliapp.domain.model.order
 
 import com.feliapp.data.remote.RemoteOrder
-import com.feliapp.domain.entities.OrderPayStatus
-import com.feliapp.domain.entities.OrderStatus
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter

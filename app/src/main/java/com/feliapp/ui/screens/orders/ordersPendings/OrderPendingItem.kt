@@ -22,11 +22,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.feliapp.R
-import com.feliapp.domain.entities.OrderPayStatus
-import com.feliapp.domain.entities.OrderPayStatusText
-import com.feliapp.domain.entities.OrderStatus
-import com.feliapp.domain.model.OrderModel
-import com.feliapp.domain.model.toFormattedDate
+import com.feliapp.domain.model.order.OrderModel
+import com.feliapp.domain.model.order.OrderPayStatus
+import com.feliapp.domain.model.order.OrderPayStatusText
+import com.feliapp.domain.model.order.OrderStatus
+import com.feliapp.domain.model.order.toFormattedDate
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

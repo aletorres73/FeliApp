@@ -1,4 +1,4 @@
-package com.feliapp.domain.model
+package com.feliapp.domain.model.product
 
 import com.feliapp.data.remote.RemoteProduct
 
@@ -19,6 +19,11 @@ data class Product(
     val weightSold: Float = 0f
 )
 
+fun Product.isValidForCreate(): Boolean {
+    return id.isNotBlank() &&
+            branch.isNotBlank() &&
+            article.isNotBlank()
+}
 
 fun Product.isEmpty() =
     id.isEmpty() && branch.isEmpty() && article.isEmpty()

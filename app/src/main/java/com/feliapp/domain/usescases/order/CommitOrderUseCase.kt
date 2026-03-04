@@ -1,9 +1,9 @@
 package com.feliapp.domain.usescases.order
 
-import com.feliapp.domain.entities.OrderDraft
-import com.feliapp.domain.entities.OrderStatus
 import com.feliapp.domain.interfaces.OrderDraftRepository
-import com.feliapp.domain.model.OrderModel
+import com.feliapp.domain.model.order.OrderDraft
+import com.feliapp.domain.model.order.OrderModel
+import com.feliapp.domain.model.order.OrderStatus
 import javax.inject.Inject
 
 class CommitOrderUseCase @Inject constructor(private val repository: OrderDraftRepository) {
