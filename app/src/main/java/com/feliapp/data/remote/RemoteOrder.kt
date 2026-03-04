@@ -33,7 +33,10 @@ data class RemoteOrder(
     var confirmedAt: Long? = null,
     @get:PropertyName("cancelledAt")
     @set:PropertyName("cancelledAt")
-    var cancelledAt: Long? = null
+    var cancelledAt: Long? = null,
+    @get:PropertyName("client")
+    @set:PropertyName("client")
+    var client: String? = null
 )
 
 fun RemoteOrder.toDomain() = OrderModel(
@@ -46,4 +49,5 @@ fun RemoteOrder.toDomain() = OrderModel(
     createdAt = createdAt,
     confirmedAt = confirmedAt,
     cancelledAt = cancelledAt,
+    client = client
 )

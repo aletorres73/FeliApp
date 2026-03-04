@@ -1,13 +1,9 @@
 package com.feliapp.ui.screens.orders.ordersPendings
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AssistChip
@@ -21,8 +17,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.feliapp.domain.entities.OrderPayStatusFlag
+import com.feliapp.R
+import com.feliapp.domain.entities.OrderPayStatus
+import com.feliapp.domain.entities.OrderPayStatusText
+import com.feliapp.domain.entities.OrderStatus
 import com.feliapp.domain.model.OrderModel
 import com.feliapp.domain.model.toFormattedDate
 
@@ -34,66 +36,101 @@ fun OrderPendingItem(
 ) {
     ElevatedCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        onClick = onClick
+        shape = RoundedCornerShape(2.dp),
     ) {
         val rest = order.total - order.payed
         val restColor = if (rest == 0f) Color(0xFF148C14) else Color(0xFFC55B5B)
 
-        val label: OrderPayStatusFlag =
-            if (rest == 0f) OrderPayStatusFlag.Paid else OrderPayStatusFlag.PayPending
+        val label: OrderPayStatusText = when (order.payStatus) {
+            OrderPayStatus.PENDING -> OrderPayStatusText.PayPending
+            OrderPayStatus.PAID -> OrderPayStatusText.Paid
+        }
 
         val containerColor = when (label) {
-            OrderPayStatusFlag.PayPending -> MaterialTheme.colorScheme.tertiaryContainer
-            OrderPayStatusFlag.Paid -> MaterialTheme.colorScheme.surface
+            OrderPayStatusText.PayPending -> MaterialTheme.colorScheme.tertiaryContainer
+            OrderPayStatusText.Paid -> MaterialTheme.colorScheme.surface
         }
-        Box(Modifier.fillMaxSize()) {
-            AssistChip(
-                modifier = Modifier.align(Alignment.TopEnd),
-                onClick = {},
-                label = { Text(label.text, style = MaterialTheme.typography.labelMedium) },
-                colors = AssistChipDefaults.assistChipColors(containerColor = containerColor)
-            )
-            //todo agregar clientes al prcoceso de ordenes
-            //todo agregar estado de ordenes (confirm / pending)
-            Column(
-                Modifier.padding(vertical = 12.dp, horizontal = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp)
+        Column(
+            Modifier.padding(vertical = 12.dp, horizontal = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+            horizontalAlignment = Alignment.End
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(38.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Orden #${order.id}",
-                        style = MaterialTheme.typography.titleSmall
-                    )
-                    Text(
-                        text = order.createdAt.toFormattedDate(),
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-                Spacer(Modifier.height(2.dp))
-                Divider()
-
                 Text(
-                    text = "Total: $${order.total}",
-                    style = MaterialTheme.typography.bodyMedium
+                    text = "Orden #${order.id}",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Text(
+                    text = order.createdAt.toFormattedDate(),
+                    style = MaterialTheme.typography.bodySmall
                 )
 
-                Text(
-                    text = "Pagado: $${order.payed}",
-                    style = MaterialTheme.typography.bodyMedium
+                AssistChip(
+                    onClick = onClick,
+                    label = { Text(label.text, style = MaterialTheme.typography.labelMedium) },
+                    colors = AssistChipDefaults.assistChipColors(containerColor = containerColor)
                 )
-
-                if (rest > 0) {
-                    Text(
-                        text = "Saldo: $${rest}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = restColor
-                    )
-                }
             }
+            TextInfoRow(
+                value = order.client ?: stringResource(R.string.FinalClient),
+                text = "Cliente",
+            )
+            Divider()
+
+            TextInfoRow(text = "Total:", value = "$${order.total}")
+            TextInfoRow(text = "Pagado:", value = "$${order.payed}")
+
+            TextInfoRow(
+                text = "Pendiente:",
+                value = "$$rest", color = restColor
+            )
         }
     }
 }
+
+@Composable
+fun TextInfoRow(
+    text: String,
+    value: String,
+    color: Color = Color.Black,
+    textStyle: TextStyle = MaterialTheme.typography.titleSmall,
+    valueStyle: TextStyle = MaterialTheme.typography.bodyMedium
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = text,
+            style = textStyle,
+        )
+        Text(
+            text = value,
+            style = valueStyle,
+            color = color
+        )
+    }
+}
+
+@Preview
+@Composable
+fun OrderPendingScreenPreview() {
+    val order = OrderModel(
+        id = 1,
+        total = 100f,
+        payed = 50f,
+        createdAt = System.currentTimeMillis(),
+        confirmedAt = System.currentTimeMillis(),
+        cancelledAt = System.currentTimeMillis(),
+        items = emptyList(),
+        payStatus = OrderPayStatus.PAID,
+        status = OrderStatus.CONFIRMED,
+    )
+    OrderPendingItem(order) {}
+}
+

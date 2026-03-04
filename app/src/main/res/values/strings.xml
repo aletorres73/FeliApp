@@ -4,4 +4,10 @@
     <string name="iconContentBack">Back</string>
     <string name="TitleHomeScreen">Productos</string>
     <string name="PendingItemMenu">Cobrar pendientes</string>
+
+    <!--order pending screen-->
+    <string name="TitleOrderPendingScreen">Ventas Feli-APP"</string>
+    <string name="FinalClient">Consumidor final</string>
+
+
 </resources>

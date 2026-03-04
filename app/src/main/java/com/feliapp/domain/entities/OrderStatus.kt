@@ -12,7 +12,14 @@ enum class OrderPayStatus {
     PAID
 }
 
-sealed class OrderPayStatusFlag(val text: String) {
-    data object PayPending : OrderPayStatusFlag("A cobrar")
-    data object Paid : OrderPayStatusFlag("Pagado")
+sealed class OrderStatusText(val text: String) {
+    data object Draft : OrderStatusText("Borrador")
+    data object Confirmed : OrderStatusText("Confirmado")
+    data object Cancelled : OrderStatusText("Cancelado")
+    data object Pending : OrderStatusText("Pendiente")
+}
+
+sealed class OrderPayStatusText(val text: String) {
+    data object PayPending : OrderPayStatusText("A cobrar")
+    data object Paid : OrderPayStatusText("Pagado")
 }

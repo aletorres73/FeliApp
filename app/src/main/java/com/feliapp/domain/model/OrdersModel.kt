@@ -16,7 +16,8 @@ data class OrderModel(
     val payed: Float = 0f,
     val createdAt: Long = System.currentTimeMillis(),
     val confirmedAt: Long? = null,
-    val cancelledAt: Long? = null
+    val cancelledAt: Long? = null,
+    val client: String? = null,
 )
 
 fun OrderModel.toRemote() = RemoteOrder(
