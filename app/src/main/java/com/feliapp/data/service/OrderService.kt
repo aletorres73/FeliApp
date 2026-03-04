@@ -2,6 +2,8 @@ package com.feliapp.data.service
 
 import android.util.Log
 import com.feliapp.data.remote.RemoteOrder
+import com.feliapp.domain.entities.Page
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.Query
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -16,6 +18,7 @@ class OrderService @Inject constructor(
 ) {
     companion object {
         const val COLLECTION_ORDERS = "orders"
+        private const val PAGE_SIZE = 20
     }
 
     private val db = firebaseService.getFirebaseService()
@@ -67,4 +70,42 @@ class OrderService @Inject constructor(
 
         awaitClose { listener.remove() }
     }
+
+    private var lastDocument: DocumentSnapshot? = null
+
+    suspend fun loadNextPage(): Page<RemoteOrder> {
+
+        var query = db.collection(COLLECTION_ORDERS)
+            .orderBy("id", Query.Direction.DESCENDING)
+            .limit(PAGE_SIZE.toLong())
+
+        lastDocument?.let {
+            query = query.startAfter(it)
+        }
+
+        val snapshot = query.get().await()
+
+        val orders = snapshot.documents.mapNotNull { doc ->
+            try {
+                doc.toObject(RemoteOrder::class.java)
+            } catch (e: Exception) {
+                Log.e("Firestore", "Error en ${doc.id}", e)
+                null
+            }
+        }
+
+        lastDocument = snapshot.documents.lastOrNull()
+
+        val hasMore = snapshot.size() == PAGE_SIZE
+
+        return Page(
+            items = orders,
+            hasMore = hasMore
+        )
+    }
+
+    fun resetPagination() {
+        lastDocument = null
+    }
+
 }

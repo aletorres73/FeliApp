@@ -2,6 +2,7 @@ package com.feliapp.data.repositories
 
 import com.feliapp.data.remote.toDomain
 import com.feliapp.data.service.OrderService
+import com.feliapp.domain.entities.Page
 import com.feliapp.domain.interfaces.OrderRepositoryInterface
 import com.feliapp.domain.model.OrderModel
 import kotlinx.coroutines.flow.Flow
@@ -17,5 +18,17 @@ class OrderRepository @Inject constructor(
         return orderService.observeOrders().map { remoteOrders ->
             remoteOrders.map { it.toDomain() }
         }
+    }
+
+    override suspend fun loadNextPage(): Page<OrderModel> {
+        val result = orderService.loadNextPage()
+        return Page(
+            items = result.items.map { it.toDomain() },
+            hasMore = result.hasMore
+        )
+    }
+
+    override fun resetPagination() {
+        orderService.resetPagination()
     }
 }

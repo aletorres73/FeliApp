@@ -3,6 +3,9 @@ package com.feliapp.domain.model
 import com.feliapp.data.remote.RemoteOrder
 import com.feliapp.domain.entities.OrderPayStatus
 import com.feliapp.domain.entities.OrderStatus
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 data class OrderModel(
     val id: Int = 0,
@@ -27,3 +30,11 @@ fun OrderModel.toRemote() = RemoteOrder(
     confirmedAt = confirmedAt,
     cancelledAt = cancelledAt,
 )
+
+fun Long.toFormattedDate(): String {
+    val instant = Instant.ofEpochMilli(this)
+    val zone = ZoneId.of("America/Argentina/Buenos_Aires")
+    val dateTime = instant.atZone(zone)
+    val formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss")
+    return dateTime.format(formatter)
+}
