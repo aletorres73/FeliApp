@@ -102,7 +102,13 @@ class OrderViewModel @Inject constructor(
     ) {
         viewModelScope.launch {
             try {
-                val result = commit(_state.value.draft, OrderStatus.DRAFT, payed)
+                val result = commit(
+                    draft = _state.value.draft,
+                    status = OrderStatus.DRAFT,
+                    payStatus = payStatus,
+                    payed = payed
+                )
+
                 if (result) {
                     clearOrder()
                     _state.update {

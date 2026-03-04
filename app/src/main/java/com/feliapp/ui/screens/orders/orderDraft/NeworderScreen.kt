@@ -155,6 +155,7 @@ fun NewOrderScreen(
         }
 
         OrderViewModel.OrderOverlay.None -> {}
+
         is OrderViewModel.OrderOverlay.ConfirmOrder -> {
             if (overlay.payStatus == OrderPayStatus.PENDING)
                 vm.commitOrder(overlay.payStatus)
