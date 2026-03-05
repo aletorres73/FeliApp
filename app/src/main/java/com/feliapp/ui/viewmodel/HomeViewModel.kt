@@ -177,7 +177,6 @@ class HomeViewModel @Inject constructor(
     fun updateProduct(data: Product) {
         viewModelScope.launch {
             _state.value = _state.value.copy(loading = true)
-
             val result = updateItemUseCase(data)
 
             _state.value = _state.value.copy(
@@ -188,6 +187,8 @@ class HomeViewModel @Inject constructor(
                     "Error al actualizar el producto",
                 overlay = if (result) HomeOverlay.None else _state.value.overlay
             )
+            Log.i("FeliAppOnly", "HomeViewModel --- updateProduct: $result")
+            Log.i("FeliAppOnly", "HomeViewModel --- updateProduct: $data")
         }
     }
 

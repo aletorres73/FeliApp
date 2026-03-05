@@ -97,13 +97,14 @@ class ProductService @Inject constructor(firebaseService: FirebaseService) {
 
     suspend fun updateItem(toDomain: RemoteProduct): Boolean {
         return try {
+            Log.i("FeliAppOnly", "Firestore --- update item: $toDomain")
             db.collection(COLLECTION_PRODUCTS)
                 .document(toDomain.id.toString())
                 .set(toDomain)
                 .await()
             true
         } catch (e: Exception) {
-            Log.e("Firestore", "update item: $e")
+            Log.e("FeliAppOnly", "Firestore --- update item: $e")
             false
         }
 
@@ -117,9 +118,11 @@ class ProductService @Inject constructor(firebaseService: FirebaseService) {
                     return@addSnapshotListener
                 }
 
-                val products = snapshot?.documents
-                    ?.mapNotNull { it.toObject(RemoteProduct::class.java) }
-                    ?: emptyList()
+                val products = snapshot?.documents?.mapNotNull { doc ->
+                    doc.toObject(RemoteProduct::class.java)?.copy(
+                        id = doc.id
+                    )
+                } ?: emptyList()
 
                 trySend(products)
                 Log.i("Firestore", "observeProducts: $products")

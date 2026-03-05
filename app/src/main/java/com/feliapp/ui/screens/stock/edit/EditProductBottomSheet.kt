@@ -1,5 +1,6 @@
 package com.feliapp.ui.screens.stock.edit
 
+import android.util.Log
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -86,7 +87,10 @@ fun EditProductBottomSheet(
                 ProductForm(
                     modifier = Modifier.fillMaxWidth(),
                     product = editedProduct,
-                    onChange = { editedProduct = it },
+                    onChange = {
+                        editedProduct = it
+                        Log.i("FeliAppOnly", "EditProductBottomSheet --- onChange: $it")
+                    },
                     showScanner = false,
                 )
             }
@@ -114,7 +118,7 @@ fun EditProductBottomSheet(
 
                         // actualiza UI inmediatamente
                         editedProduct = updated
-
+                        Log.i("FeliAppOnly", "EditProductBottomSheet --- onClick: $updated")
                         onSubmit(updated)
                     }
                 ) {
