@@ -85,7 +85,7 @@ fun OrderPendingItem(
             TextInfoRow(text = "Pagado:", value = "$${order.payed}")
 
             TextInfoRow(
-                text = "Pendiente:",
+                text = "Saldo:",
                 value = "$$rest", color = restColor
             )
         }

@@ -32,14 +32,17 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.feliapp.domain.model.order.OrderPayStatus
 import com.feliapp.ui.viewmodel.OrderViewModel
 import kotlinx.coroutines.launch
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 fun AddPayedBottomSheet(
-    vm: OrderViewModel,
-    overlay: OrderViewModel.OrderOverlay.ConfirmOrder
+//    vm: OrderViewModel,
+    overlay: OrderViewModel.OrderOverlay.ConfirmOrder,
+    clearOverlay: () -> Unit,
+    commitOrder: (OrderPayStatus, Float) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     val scopeModal = rememberCoroutineScope()
@@ -49,7 +52,7 @@ fun AddPayedBottomSheet(
         onDismissRequest = {
             scopeModal.launch {
                 sheetState.hide()
-                vm.clearOverlay()
+                clearOverlay()
             }
         },
         sheetState = sheetState
@@ -127,11 +130,12 @@ fun AddPayedBottomSheet(
             FilledTonalButton(
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {
-                    val paidFloat = payed.toFloatOrNull()?.minus(change)
+                    val paidFloat = payed.toFloatOrNull()
+//                    val paidFloat = payed.toFloatOrNull()?.minus(change)
 
                     // Validación mínima antes de confirmar
                     if (paidFloat != null && paidFloat >= 0f) {
-                        vm.commitOrder(overlay.payStatus, paidFloat)
+                        commitOrder(overlay.payStatus, paidFloat)
                     }
                 },
                 enabled = payed.toFloatOrNull() != null

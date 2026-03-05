@@ -1,5 +1,6 @@
 package com.feliapp.ui.screens.orders.orderDraft
 
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -161,7 +162,10 @@ fun NewOrderScreen(
                 vm.commitOrder(overlay.payStatus)
 
             if (overlay.payStatus == OrderPayStatus.PAID) {
-                AddPayedBottomSheet(vm, overlay)
+                AddPayedBottomSheet(overlay, vm::clearOverlay) { status, payed ->
+                    Log.i("FeliAppOnly", "NewOrderScreen --- status: $status, payed: $payed")
+                    vm.commitOrder(status, payed)
+                }
             }
         }
 

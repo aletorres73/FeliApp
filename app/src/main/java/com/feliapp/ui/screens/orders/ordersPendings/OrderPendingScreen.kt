@@ -116,6 +116,7 @@ fun OrderPendingScreen(
                                 payed = payed,
                                 status = sheet.status
                             )
+                            Log.i("FeliAppOnly", "OrderPendingScreen --- payed: $payed")
                             bottomSheet = null
                         }
                     }
@@ -140,7 +141,10 @@ fun OrderPendingScreen(
                         order = order,
                         onClickChip = {
                             bottomSheet = OrderBottomSheet.PayStatus(order)
-                            Log.i("OrderPendingScreen", "order selected: ${order.id}")
+                            Log.i(
+                                "FeliAppOnly",
+                                "OrderPendingScreen --- order selected: ${order.id}"
+                            )
                         },
                         onClickCard = {
                             bottomSheet = OrderBottomSheet.Details(order)

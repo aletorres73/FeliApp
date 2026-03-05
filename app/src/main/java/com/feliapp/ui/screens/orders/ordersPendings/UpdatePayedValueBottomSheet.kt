@@ -108,7 +108,8 @@ fun UpdatePayedValueBottomSheet(
         FilledTonalButton(
             modifier = Modifier.fillMaxWidth(),
             onClick = {
-                val paidFloat = payed.toFloatOrNull()?.minus(change)
+                val paidFloat = payed.toFloatOrNull()
+//                val paidFloat = payed.toFloatOrNull()?.minus(change)
 
                 // Validación mínima antes de confirmar
                 if (paidFloat != null && paidFloat >= 0f) {

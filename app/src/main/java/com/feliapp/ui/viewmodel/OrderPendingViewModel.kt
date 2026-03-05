@@ -1,5 +1,6 @@
 package com.feliapp.ui.viewmodel
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.feliapp.domain.model.order.OrderModel
@@ -65,17 +66,18 @@ class OrderPendingViewModel @Inject constructor(
         }
     }
 
-    private fun updatePayState(newState: OrderPayStatus, orderId: Int) {
+    private fun updatePayState(newState: OrderPayStatus, orderId: Int, payed: Float) {
         viewModelScope.launch {
             val updatedOrders = _state.value.orders.map { order ->
                 if (order.id == orderId) {
-                    order.copy(payStatus = newState)
+                    order.copy(payStatus = newState, payed = payed)
                 } else {
                     order
                 }
             }
             _state.update { it.copy(orders = updatedOrders) }
-            updateOrder(updatedOrders.first { it.id == orderId })
+            Log.i("FeliAppOnly", "OrderPendingViewModel --- updatePayState: $updatedOrders")
+//            updateOrder(updatedOrders.first { it.id == orderId })
         }
     }
 
@@ -84,16 +86,18 @@ class OrderPendingViewModel @Inject constructor(
             val result = loadNextPage.updateOrder(order.id, order)
             if (result)
                 _state.update { it.copy(message = "Estado de pago actualizado") }
+            Log.i("FeliAppOnly", "OrderPendingViewModel --- updateOrder: $result")
         }
     }
 
     fun updateOrder(order: OrderModel, payed: Float, status: OrderPayStatus) {
         viewModelScope.launch {
-            updatePayState(status, order.id)
+            updatePayState(status, order.id, payed)
             val result =
                 loadNextPage.updateOrder(order.id, order.copy(payed = payed, payStatus = status))
             if (result)
                 _state.update { it.copy(message = "Estado de pago actualizado") }
+            Log.i("FeliAppOnly", "OrderPendingViewModel --- updateOrder: $result")
         }
     }
 

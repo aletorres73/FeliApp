@@ -58,8 +58,11 @@ class OrderViewModel @Inject constructor(
                         draftIsNotEmpty = draftFlow.items.isNotEmpty()
                     )
                 }
-                Log.i("OrderViewModel", "addProduct: ${_state.value.draft}")
-                Log.i("OrderViewModel", "draftIsNotEmpty: ${_state.value.draftIsNotEmpty}")
+                Log.i("FeliApp", "OrderViewModel--- addProduct: ${_state.value.draft}")
+                Log.i(
+                    "FeliApp",
+                    "OrderViewModel--- draftIsNotEmpty: ${_state.value.draftIsNotEmpty}"
+                )
             }
         }
     }
@@ -67,6 +70,7 @@ class OrderViewModel @Inject constructor(
     fun addProduct(product: Product, quantity: Float) {
         viewModelScope.launch {
             addItem(product, _state.value.draft, quantity)
+            Log.i("FeliApp", "OrderViewModel--- addProduct: ${_state.value.draft}")
         }
     }
 
@@ -74,6 +78,7 @@ class OrderViewModel @Inject constructor(
     fun removeProduct(productId: String) {
         viewModelScope.launch {
             removeItem(_state.value.draft, productId)
+            Log.i("FeliApp", "OrderViewModel--- removeProduct: ${_state.value.draft}")
         }
     }
 
@@ -88,12 +93,14 @@ class OrderViewModel @Inject constructor(
         _state.update {
             it.copy(overlay = OrderOverlay.ConfirmDelete(_state.value.draft))
         }
+        Log.i("FeliAppOnly", "OrderViewModel--- onDeleteOrder: ${_state.value.draft}")
     }
 
     fun onConfirmOrder(payStatus: OrderPayStatus) {
         _state.update {
             it.copy(overlay = OrderOverlay.ConfirmOrder(payStatus, _state.value.draft.total))
         }
+        Log.i("FeliAppOnly", "OrderViewModel--- onConfirmOrder: ${_state.value.draft}")
     }
 
     fun commitOrder(
@@ -108,6 +115,7 @@ class OrderViewModel @Inject constructor(
                     payStatus = payStatus,
                     payed = payed
                 )
+                Log.i("FeliAppOnly", "OrderViewModel--- result: $result")
 
                 if (result) {
                     clearOrder()
@@ -117,6 +125,7 @@ class OrderViewModel @Inject constructor(
                             overlay = OrderOverlay.BackToStock
                         )
                     }
+                    Log.i("FeliAppOnly", "OrderViewModel--- commitOrder: ${_state.value.draft}")
                 } else {
                     _state.update {
                         it.copy(
@@ -124,6 +133,10 @@ class OrderViewModel @Inject constructor(
                             overlay = OrderOverlay.Error
                         )
                     }
+                    Log.e(
+                        "FeliAppOnly",
+                        "OrderViewModel--- error on commitOrder: ${_state.value.draft}"
+                    )
                 }
             } catch (e: Exception) {
                 _state.update {
@@ -132,16 +145,18 @@ class OrderViewModel @Inject constructor(
                         overlay = OrderOverlay.Error
                     )
                 }
-                Log.e("OrderViewModel", "commitOrder: $e")
+                Log.e("FeliAppOnly", "commitOrder: $e")
             }
         }
     }
 
     fun clearOverlay() {
         _state.update { it.copy(overlay = OrderOverlay.None) }
+        Log.i("FeliAppOnly", "OrderViewModel--- clearOverlay: ${_state.value.overlay}")
     }
 
     fun clearMessage() {
         _state.update { it.copy(message = null) }
+        Log.i("FeliAppOnly", "OrderViewModel--- clearMessage: ${_state.value.message}")
     }
 }
