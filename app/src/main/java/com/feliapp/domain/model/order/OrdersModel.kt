@@ -16,6 +16,7 @@ data class OrderModel(
     val confirmedAt: Long? = null,
     val cancelledAt: Long? = null,
     val client: String? = null,
+    val comments: String? = null,
 )
 
 fun OrderModel.toRemote() = RemoteOrder(
@@ -28,6 +29,8 @@ fun OrderModel.toRemote() = RemoteOrder(
     createdAt = createdAt,
     confirmedAt = confirmedAt,
     cancelledAt = cancelledAt,
+    client = client,
+    comments = comments
 )
 
 fun Long.toFormattedDate(): String {

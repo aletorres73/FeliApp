@@ -3,9 +3,12 @@ package com.feliapp.ui.screens.orders.orderDraft
 import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -18,6 +21,7 @@ import androidx.compose.material3.Divider
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -69,12 +73,33 @@ fun NewOrderScreen(
             )
         },
         bottomBar = {
-            CurrentOrderBottomBar(
-                confirmTextButton = "Cobrar",
-                onStockScreen = false,
-                orderDraft = state.draft,
-                onConfirm = { orderStatus -> vm.onConfirmOrder(orderStatus) }
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+            ) {
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = state.comment,
+                        onValueChange = { vm.onCommentChange(it) },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("Agregar comentario al pedido...") },
+                        maxLines = 3,
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+
+                CurrentOrderBottomBar(
+                    confirmTextButton = "Cobrar",
+                    onStockScreen = false,
+                    orderDraft = state.draft,
+                    onConfirm = { orderStatus -> vm.onConfirmOrder(orderStatus) }
+                )
+            }
         },
     ) { padding ->
 

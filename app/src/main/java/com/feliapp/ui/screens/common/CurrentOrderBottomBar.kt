@@ -56,7 +56,7 @@ fun CurrentOrderBottomBar(
                         onClick = { onConfirm(OrderPayStatus.PENDING) },
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Guardar pendiente")
+                        Text("Pendiente")
                     }
 
                 Button(

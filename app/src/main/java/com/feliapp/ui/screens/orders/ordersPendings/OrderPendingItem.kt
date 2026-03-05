@@ -39,7 +39,7 @@ fun OrderPendingItem(
         onClick = onClickCard
     ) {
         val rest = order.total - order.payed
-        val restColor = if (rest == 0f) Color(0xFF148C14) else Color(0xFFC55B5B)
+        val restColor = if (rest <= 0f) Color(0xFF148C14) else Color(0xFFC55B5B)
 
         val label: OrderPayStatusText = when (order.payStatus) {
             OrderPayStatus.PENDING -> OrderPayStatusText.PayPending

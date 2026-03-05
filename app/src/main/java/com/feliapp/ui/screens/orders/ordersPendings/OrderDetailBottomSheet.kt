@@ -52,7 +52,18 @@ fun OrderDetailBottomSheet(
             text = "Total: $${"%.2f".format(order.total)}",
             style = MaterialTheme.typography.titleMedium
         )
-        Spacer(modifier = Modifier.height(30.dp))
+        order.comments.let {
+            if (it != null) {
+                Divider()
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Text(
+                    text = "Comentarios: \n$it"
+                )
+            }
+
+        }
+        Spacer(modifier = Modifier.height(40.dp))
     }
 }
 

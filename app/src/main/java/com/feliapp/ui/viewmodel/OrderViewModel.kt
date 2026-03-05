@@ -31,6 +31,7 @@ class OrderViewModel @Inject constructor(
 
     data class UiState(
         val draft: OrderDraft = OrderDraft(),
+        val comment: String = "",
         val loading: Boolean = false,
         val message: String? = null,
         val draftIsNotEmpty: Boolean = draft.items.isNotEmpty(),
@@ -65,6 +66,10 @@ class OrderViewModel @Inject constructor(
                 )
             }
         }
+    }
+
+    fun onCommentChange(value: String) {
+        _state.value = _state.value.copy(comment = value)
     }
 
     fun addProduct(product: Product, quantity: Float) {
@@ -113,7 +118,8 @@ class OrderViewModel @Inject constructor(
                     draft = _state.value.draft,
                     status = OrderStatus.DRAFT,
                     payStatus = payStatus,
-                    payed = payed
+                    payed = payed,
+                    comment = _state.value.comment
                 )
                 Log.i("FeliAppOnly", "OrderViewModel--- result: $result")
 
