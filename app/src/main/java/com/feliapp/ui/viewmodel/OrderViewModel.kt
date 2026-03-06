@@ -5,7 +5,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.feliapp.domain.model.order.OrderDraft
 import com.feliapp.domain.model.order.OrderPayStatus
-import com.feliapp.domain.model.order.OrderStatus
 import com.feliapp.domain.model.product.Product
 import com.feliapp.domain.usescases.order.AddProductToOrderDraftUseCase
 import com.feliapp.domain.usescases.order.ClearOrderDraftUseCase
@@ -31,7 +30,6 @@ class OrderViewModel @Inject constructor(
 
     data class UiState(
         val draft: OrderDraft = OrderDraft(),
-        val comment: String = "",
         val loading: Boolean = false,
         val message: String? = null,
         val draftIsNotEmpty: Boolean = draft.items.isNotEmpty(),
@@ -44,7 +42,7 @@ class OrderViewModel @Inject constructor(
         data class ConfirmDelete(val draft: OrderDraft) : OrderOverlay
         data object Error : OrderOverlay
         data object BackToStock : OrderOverlay
-        data class ConfirmOrder(val payStatus: OrderPayStatus, val total: Float = 0f) : OrderOverlay
+        data class ConfirmOrder(val payStatus: OrderPayStatus, val draft: OrderDraft) : OrderOverlay
     }
 
     private val _state = MutableStateFlow(UiState())
@@ -69,7 +67,7 @@ class OrderViewModel @Inject constructor(
     }
 
     fun onCommentChange(value: String) {
-        _state.value = _state.value.copy(comment = value)
+        _state.update { it.copy(draft = it.draft.copy(comments = value)) }
     }
 
     fun addProduct(product: Product, quantity: Float) {
@@ -103,7 +101,7 @@ class OrderViewModel @Inject constructor(
 
     fun onConfirmOrder(payStatus: OrderPayStatus) {
         _state.update {
-            it.copy(overlay = OrderOverlay.ConfirmOrder(payStatus, _state.value.draft.total))
+            it.copy(overlay = OrderOverlay.ConfirmOrder(payStatus, _state.value.draft))
         }
         Log.i("FeliAppOnly", "OrderViewModel--- onConfirmOrder: ${_state.value.draft}")
     }
@@ -116,10 +114,8 @@ class OrderViewModel @Inject constructor(
             try {
                 val result = commit(
                     draft = _state.value.draft,
-                    status = OrderStatus.DRAFT,
                     payStatus = payStatus,
-                    payed = payed,
-                    comment = _state.value.comment
+                    customerPayment = payed,
                 )
                 Log.i("FeliAppOnly", "OrderViewModel--- result: $result")
 

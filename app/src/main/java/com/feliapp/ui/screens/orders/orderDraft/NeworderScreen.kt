@@ -84,7 +84,7 @@ fun NewOrderScreen(
                         .padding(horizontal = 8.dp)
                 ) {
                     OutlinedTextField(
-                        value = state.comment,
+                        value = state.draft.comments,
                         onValueChange = { vm.onCommentChange(it) },
                         modifier = Modifier.fillMaxWidth(),
                         placeholder = { Text("Agregar comentario al pedido...") },
@@ -189,7 +189,10 @@ fun NewOrderScreen(
             if (overlay.payStatus == OrderPayStatus.PAID) {
                 AddPayedBottomSheet(overlay, vm::clearOverlay) { status, payed ->
                     Log.i("FeliAppOnly", "NewOrderScreen --- status: $status, payed: $payed")
-                    vm.commitOrder(status, payed)
+                    vm.commitOrder(
+                        payStatus = status,
+                        payed = payed
+                    )
                 }
             }
         }

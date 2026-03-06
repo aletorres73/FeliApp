@@ -29,7 +29,7 @@ fun CurrentOrderBottomBar(
 ) {
     BottomAppBar(
         modifier = Modifier
-            .heightIn(min = 95.dp)
+            .heightIn(min = 110.dp)
             .fillMaxWidth()
     ) {
         Column(
@@ -41,7 +41,9 @@ fun CurrentOrderBottomBar(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("Subtotal")
+                Text("Subtotal:")
+                Text("$ ${orderDraft.subtotal}", fontWeight = FontWeight.Bold)
+                Text("Total:")
                 Text("$ ${orderDraft.total}", fontWeight = FontWeight.Bold)
             }
 
@@ -71,6 +73,7 @@ fun CurrentOrderBottomBar(
                     Text(confirmTextButton)
                 }
             }
+            Spacer(Modifier.height(20.dp))
         }
     }
 }

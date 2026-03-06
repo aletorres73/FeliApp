@@ -42,7 +42,7 @@ fun AddPayedBottomSheet(
 //    vm: OrderViewModel,
     overlay: OrderViewModel.OrderOverlay.ConfirmOrder,
     clearOverlay: () -> Unit,
-    commitOrder: (OrderPayStatus, Float) -> Unit
+    commitOrder: (status: OrderPayStatus, amountPaid: Float) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     val scopeModal = rememberCoroutineScope()
@@ -69,7 +69,8 @@ fun AddPayedBottomSheet(
             var payed by remember { mutableStateOf("") }
             val focusRequester = remember { FocusRequester() }
 
-            val total = overlay.total
+            val subtotal = overlay.draft.subtotal
+            val total = overlay.draft.total
 
             // Estado derivado: cálculo automático del vuelto
             val change by remember(payed, total) {
@@ -130,12 +131,14 @@ fun AddPayedBottomSheet(
             FilledTonalButton(
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {
-                    val paidFloat = payed.toFloatOrNull()
-//                    val paidFloat = payed.toFloatOrNull()?.minus(change)
+                    val paid = payed.toFloatOrNull()
 
-                    // Validación mínima antes de confirmar
-                    if (paidFloat != null && paidFloat >= 0f) {
-                        commitOrder(overlay.payStatus, paidFloat)
+                    if (paid != null && paid >= 0f) {
+
+                        commitOrder(
+                            overlay.payStatus,
+                            paid,
+                        )
                     }
                 },
                 enabled = payed.toFloatOrNull() != null

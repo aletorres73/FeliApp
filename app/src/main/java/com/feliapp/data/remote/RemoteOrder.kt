@@ -39,7 +39,10 @@ data class RemoteOrder(
     var client: String? = null,
     @get:PropertyName("comments")
     @set:PropertyName("comments")
-    var comments: String? = null
+    var comments: String? = null,
+    @get:PropertyName("customerPayment")
+    @set:PropertyName("customerPayment")
+    var customerPayment: Float = 0f
 )
 
 fun RemoteOrder.toDomain() = OrderModel(
@@ -53,5 +56,6 @@ fun RemoteOrder.toDomain() = OrderModel(
     confirmedAt = confirmedAt,
     cancelledAt = cancelledAt,
     client = client,
-    comments = comments
+    comments = comments,
+    customerPayment = customerPayment
 )

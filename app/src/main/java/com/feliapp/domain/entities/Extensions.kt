@@ -12,3 +12,7 @@ fun List<OrderItem>.sumOf(selector: (OrderItem) -> Float): Float {
     }
     return sum
 }
+
+fun roundToNearest100(value: Int): Int {
+    return ((value + 50) / 100) * 100
+}
