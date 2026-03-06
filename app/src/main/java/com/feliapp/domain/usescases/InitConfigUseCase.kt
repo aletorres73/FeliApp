@@ -1,5 +1,9 @@
 package com.feliapp.domain.usescases
 
+import android.app.DownloadManager
+import android.content.Context
+import android.net.Uri
+import android.os.Environment
 import com.feliapp.BuildConfig
 import com.feliapp.data.remote.RemoteInitConfig
 import com.feliapp.data.service.InitService
@@ -42,5 +46,28 @@ class InitConfigUseCase @Inject constructor(private val initService: InitService
         }
 
         return 0
+    }
+
+    suspend fun downloadApk(context: Context) {
+
+        val url = initService.init().apkUrl
+
+        val request = DownloadManager.Request(Uri.parse(url)).apply {
+            setTitle("Actualizando aplicación")
+            setDescription("Descargando nueva versión")
+            setNotificationVisibility(
+                DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+            )
+
+            setDestinationInExternalPublicDir(
+                Environment.DIRECTORY_DOWNLOADS,
+                "feliapp_update.apk"
+            )
+
+            setMimeType("application/vnd.android.package-archive")
+        }
+
+        val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        manager.enqueue(request)
     }
 }

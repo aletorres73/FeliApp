@@ -1,5 +1,6 @@
 package com.feliapp.ui.viewmodel
 
+import android.content.Context
 import android.util.Log
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.ViewModel
@@ -237,5 +238,9 @@ class HomeViewModel @Inject constructor(
 
     fun cleanQuery() {
         _state.value = _state.value.copy(query = TextFieldValue())
+    }
+
+    fun updateApk(context: Context) {
+        viewModelScope.launch { initConfigUseCase.downloadApk(context) }
     }
 }

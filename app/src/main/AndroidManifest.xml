@@ -14,6 +14,7 @@
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="34"
         tools:ignore="ScopedStorage" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:name=".FeliApplication"
@@ -25,6 +26,13 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.FeliApp"
         tools:targetApi="31">
+        <receiver
+            android:name=".domain.entities.ApkDownloadReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.DOWNLOAD_COMPLETE" />
+            </intent-filter>
+        </receiver>
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -34,6 +42,7 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/files_paths" />
         </provider>
+
 
         <activity
             android:name=".CaptureActivityPortrait"
@@ -52,5 +61,6 @@
             </intent-filter>
         </activity>
     </application>
+
 
 </manifest>

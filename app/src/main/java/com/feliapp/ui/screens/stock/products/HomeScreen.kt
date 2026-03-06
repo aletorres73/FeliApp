@@ -38,6 +38,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.feliapp.domain.entities.UpdateState
@@ -252,10 +253,14 @@ fun HomeScreen(
             when (val updateState = overlay.state) {
                 UpdateState.OK -> {}
                 UpdateState.OPTIONAL_UPDATE -> {
+                    val context = LocalContext.current
                     UpdateDialog(
                         type = updateState,
                         releaseNotes = overlay.releasesNotes,
-                        onUpdate = { vm.closeOverlay() },
+                        onUpdate = {
+                            vm.updateApk(context)
+                            vm.closeOverlay()
+                        },
                         onDismiss = { vm.closeOverlay() }
                     )
                 }
