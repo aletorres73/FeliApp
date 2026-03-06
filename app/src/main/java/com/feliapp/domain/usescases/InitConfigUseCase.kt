@@ -1,0 +1,46 @@
+package com.feliapp.domain.usescases
+
+import com.feliapp.BuildConfig
+import com.feliapp.data.remote.RemoteInitConfig
+import com.feliapp.data.service.InitService
+import com.feliapp.domain.entities.UpdateState
+import javax.inject.Inject
+
+class InitConfigUseCase @Inject constructor(private val initService: InitService) {
+    suspend operator fun invoke(): Pair<UpdateState, String> {
+        val result = initService.init()
+        return checkUpdate(result)
+    }
+
+    private fun checkUpdate(
+        remote: RemoteInitConfig
+    ): Pair<UpdateState, String> {
+        val currentVersion = BuildConfig.VERSION_NAME
+
+        if (compareVersions(currentVersion, remote.minSupported) < 0) {
+            return UpdateState.FORCE_UPDATE to remote.releaseNotes
+        }
+
+        if (compareVersions(currentVersion, remote.versionName) < 0) {
+            return UpdateState.OPTIONAL_UPDATE to remote.releaseNotes
+        }
+
+        return UpdateState.OK to ""
+    }
+
+    private fun compareVersions(v1: String, v2: String): Int {
+        val parts1 = v1.split(".").map { it.toIntOrNull() ?: 0 }
+        val parts2 = v2.split(".").map { it.toIntOrNull() ?: 0 }
+
+        val maxLength = maxOf(parts1.size, parts2.size)
+
+        for (i in 0 until maxLength) {
+            val p1 = parts1.getOrElse(i) { 0 }
+            val p2 = parts2.getOrElse(i) { 0 }
+
+            if (p1 != p2) return p1.compareTo(p2)
+        }
+
+        return 0
+    }
+}

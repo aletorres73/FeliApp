@@ -4,10 +4,12 @@ import android.util.Log
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.feliapp.domain.entities.UpdateState
 import com.feliapp.domain.model.product.AddProductResult
 import com.feliapp.domain.model.product.Product
 import com.feliapp.domain.model.product.StockLevel
 import com.feliapp.domain.model.product.stockLevel
+import com.feliapp.domain.usescases.InitConfigUseCase
 import com.feliapp.domain.usescases.product.AddProductUseCase
 import com.feliapp.domain.usescases.product.DeleteProductUseCase
 import com.feliapp.domain.usescases.product.ObserveProductsUseCase
@@ -26,7 +28,8 @@ class HomeViewModel @Inject constructor(
     private val addProductUseCase: AddProductUseCase,
     private val removeProductUseCase: DeleteProductUseCase,
     private val updateItemUseCase: UpdateItemUseCase,
-    private val observeProductsUseCase: ObserveProductsUseCase
+    private val observeProductsUseCase: ObserveProductsUseCase,
+    private val initConfigUseCase: InitConfigUseCase
 ) : ViewModel() {
 
     // ----- Overlays -----
@@ -38,6 +41,7 @@ class HomeViewModel @Inject constructor(
         data class ConfirmDelete(val product: Product) : HomeOverlay
         data object NewProduct : HomeOverlay
         data class RestockReport(val items: List<Product>) : HomeOverlay
+        data class UpdateApp(val state: UpdateState, val releasesNotes: String) : HomeOverlay
     }
 
     data class UiState(
@@ -47,14 +51,28 @@ class HomeViewModel @Inject constructor(
         val overlay: HomeOverlay = HomeOverlay.None,
         val searchVisible: Boolean = false,
         val query: TextFieldValue = TextFieldValue(),
-        val error: String? = null
+        val error: String? = null,
+        val updateState: UpdateState = UpdateState.OK
     )
 
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     init {
+        initConfig()
         observeProducts()
+    }
+
+    private fun initConfig() {
+        viewModelScope.launch {
+            val (result, releaseNotes) = initConfigUseCase()
+            _state.value =
+                _state.value.copy(
+                    updateState = result,
+                    overlay = HomeOverlay.UpdateApp(result, releaseNotes)
+                )
+            Log.i("FeliAppOnly", "HomeViewModel --- initConfig: $result")
+        }
     }
 
     // ----- Observación reactiva -----

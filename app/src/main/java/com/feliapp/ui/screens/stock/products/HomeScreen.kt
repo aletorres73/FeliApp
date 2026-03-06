@@ -27,6 +27,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.feliapp.domain.entities.UpdateState
 import com.feliapp.domain.model.order.OrderDraft
 import com.feliapp.domain.model.product.Product
 import com.feliapp.domain.model.product.ProductAction
@@ -245,5 +247,77 @@ fun HomeScreen(
                 }
             )
         }
+
+        is HomeViewModel.HomeOverlay.UpdateApp -> {
+            when (val updateState = overlay.state) {
+                UpdateState.OK -> {}
+                UpdateState.OPTIONAL_UPDATE -> {
+                    UpdateDialog(
+                        type = updateState,
+                        releaseNotes = overlay.releasesNotes,
+                        onUpdate = { vm.closeOverlay() },
+                        onDismiss = { vm.closeOverlay() }
+                    )
+                }
+
+                UpdateState.FORCE_UPDATE -> {
+                    UpdateDialog(type = updateState,
+                        releaseNotes = overlay.releasesNotes,
+                        onUpdate = { vm.closeOverlay() },
+                        onDismiss = { vm.closeOverlay() }
+                    )
+                }
+            }
+        }
     }
+}
+
+@Composable
+fun UpdateDialog(
+    type: UpdateState,
+    releaseNotes: String,
+    onUpdate: () -> Unit,
+    onDismiss: () -> Unit
+) {
+
+    val force = type == UpdateState.FORCE_UPDATE
+
+    AlertDialog(
+        onDismissRequest = {
+            if (!force) onDismiss()
+        },
+        title = {
+            Text(
+                if (force) "Actualización requerida"
+                else "Nueva actualización disponible"
+            )
+        },
+        text = {
+            Column {
+                Text(
+                    if (force)
+                        "Debes actualizar la aplicación para continuar."
+                    else
+                        "Hay una nueva versión disponible."
+                )
+
+                if (releaseNotes.isNotBlank()) {
+                    Spacer(Modifier.height(12.dp))
+                    Text(releaseNotes)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onUpdate) {
+                Text("Actualizar")
+            }
+        },
+        dismissButton = {
+            if (!force) {
+                TextButton(onClick = onDismiss) {
+                    Text("Más tarde")
+                }
+            }
+        }
+    )
 }

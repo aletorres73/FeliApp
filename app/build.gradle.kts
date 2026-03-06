@@ -12,6 +12,11 @@ android {
     namespace = "com.feliapp"
     compileSdk = 34
 
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+
     defaultConfig {
         applicationId = "com.feliapp"
         minSdk = 30
