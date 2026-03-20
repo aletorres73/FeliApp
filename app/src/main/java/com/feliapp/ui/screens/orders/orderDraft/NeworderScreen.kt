@@ -84,7 +84,7 @@ fun NewOrderScreen(
                         .padding(horizontal = 8.dp)
                 ) {
                     OutlinedTextField(
-                        value = state.draft.comments,
+                        value = state.draft.comments ?: "",
                         onValueChange = { vm.onCommentChange(it) },
                         modifier = Modifier.fillMaxWidth(),
                         placeholder = { Text("Agregar comentario al pedido...") },
@@ -105,17 +105,17 @@ fun NewOrderScreen(
 
         Column(
             modifier = Modifier
-                .padding(padding)
-                .padding(horizontal = 4.dp),
+                .padding(padding),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // Encabezado
             Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp),
             ) {
-                Text("Artículo", modifier = Modifier.weight(0.4f))
-                Text("Cant.", modifier = Modifier.weight(0.2f))
+                Text("Artículo", modifier = Modifier.weight(0.45f))
+                Text("Cant.", modifier = Modifier.weight(0.15f))
                 Text("P.U", modifier = Modifier.weight(0.2f))
                 Text("Total", modifier = Modifier.weight(0.2f))
             }
@@ -124,7 +124,7 @@ fun NewOrderScreen(
 
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 items(state.draft.items, key = { it.productId }) { item ->
                     SwappableOrderItemRow(

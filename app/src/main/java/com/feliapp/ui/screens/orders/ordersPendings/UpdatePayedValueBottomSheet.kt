@@ -103,13 +103,10 @@ fun UpdatePayedValueBottomSheet(
             )
         }
 
-        Spacer(Modifier.height(16.dp))
-
         FilledTonalButton(
             modifier = Modifier.fillMaxWidth(),
             onClick = {
                 val paidFloat = payed.toFloatOrNull()
-//                val paidFloat = payed.toFloatOrNull()?.minus(change)
 
                 // Validación mínima antes de confirmar
                 if (paidFloat != null && paidFloat >= 0f) {
@@ -120,7 +117,7 @@ fun UpdatePayedValueBottomSheet(
         ) {
             Text("Aceptar")
         }
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(35.dp))
     }
 
 }

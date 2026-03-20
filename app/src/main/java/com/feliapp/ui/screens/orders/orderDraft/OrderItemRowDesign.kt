@@ -1,6 +1,6 @@
 package com.feliapp.ui.screens.orders.orderDraft
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -8,30 +8,42 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.feliapp.domain.model.order.OrderItem
 
 @Composable
 fun OrderItemRowDesign(item: OrderItem) {
-    Card {
+    Card(
+        shape = RectangleShape
+    ) {
         Row(
             Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
+            verticalAlignment = Alignment.Top
         ) {
             val style = MaterialTheme.typography.labelLarge
-            Text(
-                item.article,
-                modifier = Modifier.weight(0.4f),
-                style = style
-            )
+            Column(
+                modifier = Modifier.weight(0.45f)
+            ) {
+                Text(
+                    item.branch,
+                    style = MaterialTheme.typography.labelSmall
+                )
 
+                Text(
+                    item.article,
+                    style = style
+                )
+            }
             Text(
                 "${item.quantity}",
-                modifier = Modifier.weight(0.2f),
+                modifier = Modifier.weight(0.15f),
                 style = style
             )
 
@@ -53,3 +65,20 @@ fun OrderItemRowDesign(item: OrderItem) {
         }
     }
 }
+
+@Preview
+@Composable
+fun OrderItemRowDesignPreview() {
+    OrderItemRowDesign(
+        OrderItem(
+            productId = 77000145.toString(),
+            barcode = 77000145.toString(),
+            branch = "Coca Cola",
+            article = "Botella 3L",
+            unitPrice = 5200f,
+            quantity = 1f,
+            subtotal = 5200f
+        )
+    )
+}
+

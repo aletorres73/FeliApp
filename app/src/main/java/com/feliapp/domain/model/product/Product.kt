@@ -51,17 +51,24 @@ enum class StockLevel {
     OK,
 }
 
-fun Product.stockLevel(): StockLevel {
+data class StockLevelRemote(
+    val criticalWeight: Float = 0f,
+    val lowWeight: Float = 0.3f,
+    val criticalStock: Int = 0,
+    val lowStock: Int = 3
+)
+
+fun Product.stockLevel(remote: StockLevelRemote = StockLevelRemote()): StockLevel {
     return if (saleWeight) {
         when {
-            weight <= 0.5f -> StockLevel.CRITICAL
-            weight <= 1f -> StockLevel.LOW
+            weight <= remote.criticalWeight -> StockLevel.CRITICAL
+            weight <= remote.lowWeight -> StockLevel.LOW
             else -> StockLevel.OK
         }
     } else {
         when {
-            stock <= 1 -> StockLevel.CRITICAL
-            stock <= 4 -> StockLevel.LOW
+            stock <= remote.criticalStock -> StockLevel.CRITICAL
+            stock <= remote.lowStock -> StockLevel.LOW
             else -> StockLevel.OK
         }
     }

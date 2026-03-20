@@ -1,5 +1,6 @@
 package com.feliapp.domain.usescases.order
 
+import com.feliapp.domain.entities.roundToNearest100
 import com.feliapp.domain.entities.sumOf
 import com.feliapp.domain.interfaces.OrderDraftRepository
 import com.feliapp.domain.model.order.OrderDraft
@@ -18,10 +19,14 @@ class RemoveProductFromOrderDraftUseCase @Inject constructor(
             it.productId == productId
         }
 
+        val subtotal = updatedItems.sumOf { it.subtotal }
+        val total = roundToNearest100(subtotal.toInt())
+
         repository.update(
             draft.copy(
                 items = updatedItems,
-                total = updatedItems.sumOf { it.subtotal }
+                subtotal = subtotal,
+                total = total.toFloat()
             )
         )
     }

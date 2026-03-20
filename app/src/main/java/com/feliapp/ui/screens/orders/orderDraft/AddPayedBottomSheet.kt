@@ -126,8 +126,6 @@ fun AddPayedBottomSheet(
                 )
             }
 
-            Spacer(Modifier.height(16.dp))
-
             FilledTonalButton(
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {
@@ -145,6 +143,7 @@ fun AddPayedBottomSheet(
             ) {
                 Text("Aceptar")
             }
+            Spacer(Modifier.height(35.dp))
         }
     }
 }

@@ -7,18 +7,22 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Divider
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.feliapp.domain.model.order.OrderItem
 import com.feliapp.domain.model.order.OrderModel
+import com.feliapp.domain.model.order.OrderPayStatus
+import com.feliapp.domain.model.order.OrderStatus
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OrderDetailBottomSheet(
     order: OrderModel,
@@ -26,66 +30,144 @@ fun OrderDetailBottomSheet(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(16.dp)
+            .padding(horizontal = 16.dp)
     ) {
 
         Text(
-            modifier = Modifier.align(Alignment.End),
             text = "Orden #${order.id}",
             style = MaterialTheme.typography.titleMedium
         )
-        Divider()
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-        if (order.items.isEmpty()) {
-            Text("Sin productos")
-        } else {
-            order.items.forEach { item ->
-                OrderItemRow(item)
+        // CONTENIDO SCROLLEABLE
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false), // clave para que no rompa el layout
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+
+            if (order.items.isEmpty()) {
+                item {
+                    Text(
+                        "Sin productos",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            } else {
+                items(order.items) { item ->
+                    OrderItemRow(item)
+                }
+            }
+
+            // COMMENTS
+            order.comments?.let {
+                if (!it.isEmpty())
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+                            )
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text(
+                                    "Comentarios",
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    it,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                        }
+                    }
             }
         }
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        Text(
-            text = "Total: $${"%.2f".format(order.total)}",
-            style = MaterialTheme.typography.titleMedium
-        )
-        order.comments.let {
-            if (it != null) {
-                Divider()
-                Spacer(modifier = Modifier.height(12.dp))
+        // FOOTER (clave: siempre visible)
+        Divider()
 
-                Text(
-                    text = "Comentarios: \n$it"
-                )
-            }
-
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                "Total",
+                style = MaterialTheme.typography.titleMedium
+            )
+            Text(
+                "$${"%.2f".format(order.total)}",
+                style = MaterialTheme.typography.titleLarge
+            )
         }
-        Spacer(modifier = Modifier.height(40.dp))
+
+        Spacer(modifier = Modifier.height(45.dp))
     }
 }
 
 
 @Composable
 fun OrderItemRow(item: OrderItem) {
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceBetween
+            .padding(vertical = 4.dp)
     ) {
-        Column {
-            Text(item.article)
+        Row(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth()
+        ) {
             Text(
-                text = "${item.quantity} x $${"%.2f".format(item.unitPrice)}",
-                style = MaterialTheme.typography.bodySmall
+                item.article,
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Text(
+                "$${"%.2f".format(item.subtotal)}",
+                style = MaterialTheme.typography.bodyMedium
             )
         }
 
         Text(
-            text = "$${"%.2f".format(item.subtotal)}"
+            text = "${item.branch} • ${item.quantity} x $${"%.2f".format(item.unitPrice)}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
+}
+
+
+@Preview(backgroundColor = 0xFFFFFFFF, showBackground = true)
+@Composable
+fun OrderDetailBottomSheetPreview() {
+    val order = OrderModel(
+        id = 100,
+        status = OrderStatus.CONFIRMED,
+        payStatus = OrderPayStatus.PENDING,
+        items = listOf(
+            OrderItem(
+                productId = "123",
+                branch = "Coca Cola",
+                article = "Botella 2.25l",
+                quantity = 2f,
+                unitPrice = 10.0f,
+                subtotal = 20.0f,
+            )
+        ),
+        total = 4800f,
+        payed = 4500f,
+        createdAt = 7711154757,
+        confirmedAt = 7771115457856,
+        cancelledAt = 0,
+        client = null,
+        comments = null,
+        customerPayment = 4500f
+    )
+    OrderDetailBottomSheet(order)
 }
