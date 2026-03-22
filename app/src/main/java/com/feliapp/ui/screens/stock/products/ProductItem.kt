@@ -45,7 +45,7 @@ fun ProductItem(
 
     val label = when (level) {
         StockLevel.OK -> "Disponible"
-        StockLevel.LOW -> "Poco stock"
+        StockLevel.LOW -> "Bajo stock"
         StockLevel.CRITICAL -> "Sin stock"
     }
 
@@ -54,7 +54,6 @@ fun ProductItem(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onStockClick(ProductAction.Edit) },
-//        colors = CardDefaults.elevatedCardColors(containerColor = containerColor)
     ) {
         Column(Modifier.padding(8.dp)) {
 

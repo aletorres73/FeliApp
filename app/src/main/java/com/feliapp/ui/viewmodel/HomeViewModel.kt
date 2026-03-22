@@ -53,7 +53,7 @@ class HomeViewModel @Inject constructor(
         val searchVisible: Boolean = false,
         val query: TextFieldValue = TextFieldValue(),
         val error: String? = null,
-        val updateState: UpdateState = UpdateState.OK
+        val updateState: UpdateState = UpdateState.OK,
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -210,23 +210,6 @@ class HomeViewModel @Inject constructor(
             Log.i("FeliAppOnly", "HomeViewModel --- updateProduct: $data")
         }
     }
-
-    // ----- Búsqueda reactiva sobre state -----
-
-    val filteredProducts: List<Product>
-        get() {
-            val text = _state.value.query.text.trim()
-            val base = _state.value.products
-
-            if (text.isEmpty()) return base
-
-            return base.filter {
-                it.id.contains(text, true) ||
-                        it.article.contains(text, true) ||
-                        it.branch.contains(text, true) ||
-                        it.price.toString().contains(text)
-            }
-        }
 
     fun showSearch(show: Boolean) {
         _state.value = _state.value.copy(searchVisible = show)

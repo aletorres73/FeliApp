@@ -77,16 +77,6 @@ class OrderPendingViewModel @Inject constructor(
             }
             _state.update { it.copy(orders = updatedOrders) }
             Log.i("FeliAppOnly", "OrderPendingViewModel --- updatePayState: $updatedOrders")
-//            updateOrder(updatedOrders.first { it.id == orderId })
-        }
-    }
-
-    private fun updateOrder(order: OrderModel) {
-        viewModelScope.launch {
-            val result = loadNextPage.updateOrder(order.id, order)
-            if (result)
-                _state.update { it.copy(message = "Estado de pago actualizado") }
-            Log.i("FeliAppOnly", "OrderPendingViewModel --- updateOrder: $result")
         }
     }
 
@@ -94,7 +84,7 @@ class OrderPendingViewModel @Inject constructor(
         viewModelScope.launch {
             updatePayState(status, order.id, payed)
             val result =
-                loadNextPage.updateOrder(order.id, order.copy(payed = payed, payStatus = status))
+                loadNextPage.updateOrder(order.docId, order.copy(payed = payed, payStatus = status))
             if (result)
                 _state.update { it.copy(message = "Estado de pago actualizado") }
             Log.i("FeliAppOnly", "OrderPendingViewModel --- updateOrder: $result")

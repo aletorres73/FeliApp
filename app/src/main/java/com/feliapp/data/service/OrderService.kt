@@ -2,9 +2,12 @@ package com.feliapp.data.service
 
 import android.util.Log
 import com.feliapp.data.remote.RemoteOrder
+import com.feliapp.data.remote.toDomain
 import com.feliapp.domain.entities.Page
+import com.feliapp.domain.model.order.OrderModel
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -23,26 +26,17 @@ class OrderService @Inject constructor(
 
     private val db = firebaseService.getFirebaseService()
 
-    suspend fun updateOrder(orderId: Int, order: RemoteOrder): Boolean {
+    suspend fun updateOrder(docId: String, order: RemoteOrder): Boolean {
         return try {
-            val snap = db.collection(COLLECTION_ORDERS)
-                .whereEqualTo("id", orderId)
-                .get()
-                .await()
-
-            if (snap.isEmpty) {
-                Log.e("Firestore", "update order: no existe orden con id $orderId")
-                false
-            } else {
                 db.collection(COLLECTION_ORDERS)
-                    .document(snap.first().reference.id)
-                    .set(order)
+                    .document(docId)
+                    .set(order, SetOptions.merge())
                     .await()
-                Log.i("Firestore", "update order success")
+            Log.i("FeliAppOnly", "OrderService --- update order success")
                 true
-            }
+//            }
         } catch (e: Exception) {
-            Log.e("Firestore", "update order: $e")
+            Log.e("FeliAppOnly", "OrderService --- update order: $e")
             false
         }
 
@@ -54,17 +48,17 @@ class OrderService @Inject constructor(
                 .document()
                 .set(order)
                 .await()
-            Log.i("Firestore", "commit order success")
+            Log.i("FeliAppOnly", "Order Service --- commit order success")
             true
 
         } catch (e: Exception) {
-            Log.e("Firestore", "commit order: $e")
+            Log.e("FeliAppOnly", "Order Service ---  commit order: $e")
             false
         }
     }
 
 
-    fun observeOrders(): Flow<List<RemoteOrder>> = callbackFlow {
+    fun observeOrders(): Flow<List<OrderModel>> = callbackFlow {
         val listener = db.collection(COLLECTION_ORDERS)
             .orderBy("id", Query.Direction.DESCENDING)
             .addSnapshotListener { snapshot, error ->
@@ -73,18 +67,16 @@ class OrderService @Inject constructor(
                     return@addSnapshotListener
                 }
 
-                val orders = mutableListOf<RemoteOrder>()
+                val orders = mutableListOf<OrderModel>()
 
                 snapshot?.documents?.forEach { doc ->
                     try {
-                        val order = doc.toObject(RemoteOrder::class.java)
-                        if (order != null) {
-                            orders.add(order)
-                        }
+                        val order = doc.toDomain()
+                        orders.add(order)
                     } catch (e: Exception) {
                         Log.e(
-                            "Firestore",
-                            "Error deserializando docId=${doc.id}, data=${doc.data}",
+                            "FeliAppOnly",
+                            "OrderService --- Error deserializando docId=${doc.id}, data=${doc.data}",
                             e
                         )
                     }
@@ -98,7 +90,7 @@ class OrderService @Inject constructor(
 
     private var lastDocument: DocumentSnapshot? = null
 
-    suspend fun loadNextPage(): Page<RemoteOrder> {
+    suspend fun loadNextPage(): Page<OrderModel> {
 
         var query = db.collection(COLLECTION_ORDERS)
             .orderBy("id", Query.Direction.DESCENDING)
@@ -112,9 +104,9 @@ class OrderService @Inject constructor(
 
         val orders = snapshot.documents.mapNotNull { doc ->
             try {
-                doc.toObject(RemoteOrder::class.java)
+                doc.toDomain()
             } catch (e: Exception) {
-                Log.e("Firestore", "Error en ${doc.id}", e)
+                Log.e("FeliAppOnly", "OrderService --- Error en ${doc.id}", e)
                 null
             }
         }
@@ -133,4 +125,9 @@ class OrderService @Inject constructor(
         lastDocument = null
     }
 
+}
+
+fun DocumentSnapshot.toDomain(): OrderModel {
+    val remote = toObject(RemoteOrder::class.java) ?: return OrderModel()
+    return remote.toDomain().copy(docId = id)
 }

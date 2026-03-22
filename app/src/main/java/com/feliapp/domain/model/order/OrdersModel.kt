@@ -6,6 +6,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 data class OrderModel(
+    val docId: String = "",
     val id: Int = 0,
     val status: OrderStatus = OrderStatus.DRAFT,
     val payStatus: OrderPayStatus = OrderPayStatus.PENDING,

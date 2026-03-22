@@ -10,7 +10,7 @@ interface OrderRepositoryInterface {
 
     suspend fun loadNextPage(): Page<OrderModel>
 
-    suspend fun updateOrder(id: Int, orderModel: OrderModel): Boolean
+    suspend fun updateOrder(id: String, orderModel: OrderModel): Boolean
 
     fun resetPagination()
 

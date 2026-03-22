@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -60,7 +59,7 @@ fun RestockReportBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
 
             item {
@@ -128,14 +127,6 @@ fun RestockReportBottomSheet(
             }
 
             item {
-                Spacer(Modifier.height(12.dp))
-                FilledTonalButton(
-                    onClick = { /* posible acción: exportar o generar pedido */ },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Generar pedido (borrador)")
-                }
-
                 TextButton(
                     onClick = {
                         scope.launch {
@@ -149,6 +140,7 @@ fun RestockReportBottomSheet(
                 ) {
                     Text("Cerrar")
                 }
+                Spacer(Modifier.height(35.dp))
             }
         }
     }

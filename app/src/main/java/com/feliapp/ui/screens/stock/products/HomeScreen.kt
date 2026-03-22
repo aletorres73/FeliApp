@@ -112,9 +112,7 @@ fun HomeScreen(
                 )
             }
         },
-        floatingActionButton = {
-            Fab(onClick = vm::openNewProduct)
-        },
+        floatingActionButton = { Fab(onClick = vm::openNewProduct) },
         modifier = Modifier
             .nestedScroll(scrollBehavior.nestedScrollConnection)
     ) { padding ->
@@ -128,7 +126,8 @@ fun HomeScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 12.dp)
+                    .padding(horizontal = 12.dp),
+//                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -150,8 +149,6 @@ fun HomeScreen(
                         )
                     }
                 }
-
-                Spacer(Modifier.height(8.dp))
 
                 LazyColumn(
                     contentPadding = PaddingValues(vertical = 8.dp),
@@ -184,7 +181,7 @@ fun HomeScreen(
 
     when (val overlay = state.overlay) {
 
-        HomeViewModel.HomeOverlay.None -> Unit
+        is HomeViewModel.HomeOverlay.None -> Unit
 
         is HomeViewModel.HomeOverlay.RestockReport -> {
             RestockReportBottomSheet(
@@ -193,11 +190,11 @@ fun HomeScreen(
                 onGoToProduct = { product ->
                     vm.closeOverlay()
                     vm.openEdit(product)
-                }
+                },
             )
         }
 
-        HomeViewModel.HomeOverlay.NewProduct -> {
+        is HomeViewModel.HomeOverlay.NewProduct -> {
             NewProductBottomSheet(
                 onDismiss = vm::closeOverlay,
                 scope = scope,
@@ -251,7 +248,7 @@ fun HomeScreen(
 
         is HomeViewModel.HomeOverlay.UpdateApp -> {
             when (val updateState = overlay.state) {
-                UpdateState.OK -> {}
+                UpdateState.OK -> Unit
                 UpdateState.OPTIONAL_UPDATE -> {
                     val context = LocalContext.current
                     UpdateDialog(
@@ -266,9 +263,13 @@ fun HomeScreen(
                 }
 
                 UpdateState.FORCE_UPDATE -> {
+                    val context = LocalContext.current
                     UpdateDialog(type = updateState,
                         releaseNotes = overlay.releasesNotes,
-                        onUpdate = { vm.closeOverlay() },
+                        onUpdate = {
+                            vm.updateApk(context)
+                            vm.closeOverlay()
+                        },
                         onDismiss = { vm.closeOverlay() }
                     )
                 }

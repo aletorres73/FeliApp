@@ -98,6 +98,8 @@ class ProductService @Inject constructor(firebaseService: FirebaseService) {
     suspend fun updateItem(toDomain: RemoteProduct): Boolean {
         return try {
             Log.i("FeliAppOnly", "Firestore --- update item: $toDomain")
+            if (toDomain.id == null)
+                return false
             db.collection(COLLECTION_PRODUCTS)
                 .document(toDomain.id.toString())
                 .set(toDomain)
