@@ -6,42 +6,40 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.DismissDirection
-import androidx.compose.material3.DismissValue
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SwipeToDismiss
-import androidx.compose.material3.rememberDismissState
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.feliapp.domain.model.order.OrderItem
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SwappableOrderItemRow(
     item: OrderItem,
     onSwipeRight: (OrderItem) -> Unit
 ) {
-    val state = rememberDismissState(
-        confirmValueChange = { value ->
-            if (value == DismissValue.DismissedToEnd) {
-                onSwipeRight(item)
-                true
-            } else false
+    val state = rememberSwipeToDismissBoxState()
+
+    // 👇 Detectás el cambio de estado sin confirmValueChange
+    LaunchedEffect(state.currentValue) {
+        if (state.currentValue == SwipeToDismissBoxValue.StartToEnd) {
+            onSwipeRight(item)
         }
-    )
+    }
 
-    SwipeToDismiss(
+    SwipeToDismissBox(
         state = state,
-        directions = setOf(DismissDirection.StartToEnd),
+        enableDismissFromStartToEnd = true,
+        enableDismissFromEndToStart = false,
 
-        // 👇 Fondo que aparece mientras se arrastra
-        background = {
-            val color = if (state.dismissDirection == DismissDirection.StartToEnd)
+        backgroundContent = {
+            val color = if (state.targetValue == SwipeToDismissBoxValue.StartToEnd)
                 MaterialTheme.colorScheme.errorContainer
             else
                 Color.Transparent
@@ -58,10 +56,8 @@ fun SwappableOrderItemRow(
                     contentDescription = null
                 )
             }
-        },
-
-        dismissContent = {
-            OrderItemRowDesign(item)
         }
-    )
+    ) {
+        OrderItemRowDesign(item)
+    }
 }

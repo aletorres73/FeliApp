@@ -11,7 +11,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Divider
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -90,7 +90,7 @@ fun OrderDetailBottomSheet(
         Spacer(modifier = Modifier.height(12.dp))
 
         // FOOTER (clave: siempre visible)
-        Divider()
+        HorizontalDivider()
 
         Row(
             modifier = Modifier
