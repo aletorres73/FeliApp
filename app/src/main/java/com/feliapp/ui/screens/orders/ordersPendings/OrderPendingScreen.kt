@@ -5,15 +5,19 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.FilterAlt
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -36,7 +40,9 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.feliapp.domain.model.order.OrderBottomSheet
+import com.feliapp.domain.model.order.OrderFilter
 import com.feliapp.domain.model.order.OrderPayStatus
+import com.feliapp.domain.model.order.OrderPayStatusText
 import com.feliapp.ui.screens.common.LoadingIndicator
 import com.feliapp.ui.viewmodel.OrderPendingViewModel
 
@@ -50,7 +56,6 @@ fun OrderPendingScreen(
     val state by vm.state.collectAsState()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val snackBarHostState = remember { SnackbarHostState() }
-//    var selectedOrder by remember { mutableStateOf<OrderModel?>(null) }
     var bottomSheet by remember { mutableStateOf<OrderBottomSheet?>(null) }
 
     BackHandler {
@@ -73,15 +78,14 @@ fun OrderPendingScreen(
                 navigationIcon = {
                     IconButton(onClick = onBackPressed) {
                         Icon(
-                            imageVector = Icons.Default.ArrowBack,
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "back"
                         )
                     }
                 }
             )
         },
-        modifier = Modifier
-            .nestedScroll(scrollBehavior.nestedScrollConnection)
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
     ) { padding ->
 
         bottomSheet?.let { sheet ->
@@ -132,11 +136,46 @@ fun OrderPendingScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
 
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                var payStatusSelected by remember { mutableStateOf(false) }
+                Icon(
+                    imageVector = Icons.Default.FilterAlt,
+                    contentDescription = "pay status filter"
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    InputChip(
+                        selected = !payStatusSelected,
+                        onClick = {
+                            payStatusSelected = !payStatusSelected
+                            vm.updateOrderFilter(OrderFilter.PayStatusPayed)
+                        },
+                        label = { Text(OrderPayStatusText.Paid.text) }
+                    )
+                    InputChip(
+                        selected = payStatusSelected,
+                        onClick = {
+                            payStatusSelected = !payStatusSelected
+                            vm.updateOrderFilter(OrderFilter.PayStatusPending)
+                        },
+                        label = { Text(OrderPayStatusText.PayPending.text) }
+                    )
+                }
+            }
+
             LazyColumn(
                 contentPadding = PaddingValues(8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                itemsIndexed(state.orders) { index, order ->
+
+            itemsIndexed(state.orders) { index, order ->
                     OrderPendingItem(
                         order = order,
                         onClickChip = {

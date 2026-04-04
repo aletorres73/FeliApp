@@ -3,6 +3,7 @@ package com.feliapp.data.repositories
 import com.feliapp.data.service.OrderService
 import com.feliapp.domain.entities.Page
 import com.feliapp.domain.interfaces.OrderRepositoryInterface
+import com.feliapp.domain.model.order.OrderFilter
 import com.feliapp.domain.model.order.OrderModel
 import com.feliapp.domain.model.order.toRemote
 import kotlinx.coroutines.flow.Flow
@@ -17,8 +18,8 @@ class OrderRepository @Inject constructor(
         return orderService.observeOrders()
     }
 
-    override suspend fun loadNextPage(): Page<OrderModel> {
-        val result = orderService.loadNextPage()
+    override suspend fun loadNextPage(filter: OrderFilter): Page<OrderModel> {
+        val result = orderService.loadNextPage(filter)
         return Page(
             items = result.items,
             hasMore = result.hasMore

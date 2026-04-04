@@ -1,5 +1,6 @@
 package com.feliapp.domain.entities
 
+import android.util.Log
 import com.feliapp.domain.model.order.OrderItem
 
 fun String.toFloatSafe(): Float? =
@@ -10,6 +11,7 @@ fun List<OrderItem>.sumOf(selector: (OrderItem) -> Float): Float {
     for (element in this) {
         sum += selector(element)
     }
+    Log.i("FeliAppOnly", "sumOf --- sum: $sum")
     return sum
 }
 

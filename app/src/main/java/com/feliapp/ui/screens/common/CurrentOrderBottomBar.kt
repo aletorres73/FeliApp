@@ -21,6 +21,7 @@ import com.feliapp.domain.model.order.OrderPayStatus
 
 @Composable
 fun CurrentOrderBottomBar(
+    enable: Boolean,
     confirmTextButton: String,
     onStockScreen: Boolean = true,
     orderDraft: OrderDraft,
@@ -55,6 +56,7 @@ fun CurrentOrderBottomBar(
             ) {
                 if (!onStockScreen)
                     OutlinedButton(
+                        enabled = enable,
                         onClick = { onConfirm(OrderPayStatus.PENDING) },
                         modifier = Modifier.weight(1f)
                     ) {
@@ -62,6 +64,7 @@ fun CurrentOrderBottomBar(
                     }
 
                 Button(
+                    enabled = enable,
                     onClick = {
                         if (onStockScreen)
                             navigateToOrderScreen()

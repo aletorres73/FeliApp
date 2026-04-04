@@ -105,6 +105,7 @@ fun HomeScreen(
         bottomBar = {
             AnimatedVisibility(draftIsNotEmpty) {
                 CurrentOrderBottomBar(
+                    enable = orderDraft.items.isNotEmpty(),
                     confirmTextButton = "Ir al carrito ➡️",
                     onStockScreen = isStockScreen,
                     orderDraft = orderDraft,

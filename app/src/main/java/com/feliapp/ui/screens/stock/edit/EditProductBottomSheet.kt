@@ -85,7 +85,6 @@ fun EditProductBottomSheet(
             // ---------- form ----------
             item {
                 ProductForm(
-                    modifier = Modifier.fillMaxWidth(),
                     product = editedProduct,
                     onChange = {
                         editedProduct = it

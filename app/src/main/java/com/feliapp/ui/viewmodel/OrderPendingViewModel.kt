@@ -3,6 +3,7 @@ package com.feliapp.ui.viewmodel
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.feliapp.domain.model.order.OrderFilter
 import com.feliapp.domain.model.order.OrderModel
 import com.feliapp.domain.model.order.OrderPayStatus
 import com.feliapp.domain.usescases.order.LoadNextOrdersPageUseCase
@@ -20,9 +21,11 @@ class OrderPendingViewModel @Inject constructor(
 
     data class UiState(
         val orders: List<OrderModel> = emptyList(),
+        val cacheOrders: List<OrderModel> = emptyList(),
         val loading: Boolean = false,
         val hasMore: Boolean = true,
-        val message: String? = null
+        val message: String? = null,
+        val filter: OrderFilter = OrderFilter.PayStatusPayed
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -43,7 +46,7 @@ class OrderPendingViewModel @Inject constructor(
             _state.update { it.copy(loading = true) }
 
             try {
-                val page = loadNextPage()
+                val page = loadNextPage(_state.value.filter)
 
                 _state.update { current ->
                     current.copy(
@@ -93,5 +96,11 @@ class OrderPendingViewModel @Inject constructor(
 
     fun cleanMessage() {
         _state.update { it.copy(message = null) }
+    }
+
+    fun updateOrderFilter(filter: OrderFilter) {
+        loadNextPage.resetPagination()
+        _state.update { it.copy(filter = filter, orders = emptyList(), hasMore = true) }
+        loadMore()
     }
 }

@@ -4,6 +4,7 @@ import android.util.Log
 import com.feliapp.data.remote.RemoteOrder
 import com.feliapp.data.remote.toDomain
 import com.feliapp.domain.entities.Page
+import com.feliapp.domain.model.order.OrderFilter
 import com.feliapp.domain.model.order.OrderModel
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.Query
@@ -90,11 +91,14 @@ class OrderService @Inject constructor(
 
     private var lastDocument: DocumentSnapshot? = null
 
-    suspend fun loadNextPage(): Page<OrderModel> {
+    suspend fun loadNextPage(filter: OrderFilter): Page<OrderModel> {
+        Log.i("FeliAppOnly", "OrderService --- loadNextPage filter: $filter")
 
         var query = db.collection(COLLECTION_ORDERS)
+            .whereEqualTo(filter.field, filter.value)
             .orderBy("id", Query.Direction.DESCENDING)
             .limit(PAGE_SIZE.toLong())
+        Log.i("FeliAppOnly", "OrderService --- query: ${query.get()}")
 
         lastDocument?.let {
             query = query.startAfter(it)
@@ -114,6 +118,8 @@ class OrderService @Inject constructor(
         lastDocument = snapshot.documents.lastOrNull()
 
         val hasMore = snapshot.size() == PAGE_SIZE
+        Log.i("FeliAppOnly", "OrderService --- orders: $orders")
+        Log.i("FeliAppOnly", "OrderService --- hasMore: $hasMore")
 
         return Page(
             items = orders,

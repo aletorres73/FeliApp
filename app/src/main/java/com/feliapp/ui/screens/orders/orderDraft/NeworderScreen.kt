@@ -51,6 +51,7 @@ fun NewOrderScreen(
     BackHandler {
         onBackHandler()
     }
+
     val state by vm.state.collectAsState()
     val snackBarState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -97,6 +98,7 @@ fun NewOrderScreen(
                 Spacer(Modifier.height(8.dp))
 
                 CurrentOrderBottomBar(
+                    enable = state.draft.items.isNotEmpty(),
                     confirmTextButton = "Cobrar",
                     onStockScreen = false,
                     orderDraft = state.draft,
@@ -158,7 +160,10 @@ fun NewOrderScreen(
             AlertDialog(
                 onDismissRequest = vm::clearOverlay,
                 confirmButton = {
-                    Button(onClick = vm::clearOrder) { Text("Eliminar") }
+                    Button(onClick = {
+                        vm.clearOrder()
+                        onBackHandler()
+                    }) { Text("Eliminar") }
                 },
                 dismissButton = {
                     Button(onClick = vm::clearOverlay) { Text("Cancelar") }
