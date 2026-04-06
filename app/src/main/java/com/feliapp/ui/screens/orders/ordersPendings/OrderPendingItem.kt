@@ -8,9 +8,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.Divider
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -79,7 +79,7 @@ fun OrderPendingItem(
                 value = order.client ?: stringResource(R.string.FinalClient),
                 text = "Cliente",
             )
-            Divider()
+            HorizontalDivider()
 
             TextInfoRow(text = "Total:", value = "$${order.total}")
             TextInfoRow(text = "Pagado:", value = "$${order.payed}")

@@ -51,23 +51,26 @@ class InitConfigUseCase @Inject constructor(private val initService: InitService
     suspend fun downloadApk(context: Context) {
 
         val url = initService.init().apkUrl
+        val version = initService.init().versionName
 
-        val request = DownloadManager.Request(Uri.parse(url)).apply {
-            setTitle("Actualizando aplicación")
-            setDescription("Descargando nueva versión")
-            setNotificationVisibility(
-                DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
-            )
+        if (url.isNotEmpty()) {
+            val request = DownloadManager.Request(Uri.parse(url)).apply {
+                setTitle("Actualizando aplicación")
+                setDescription("Descargando nueva versión $version")
+                setNotificationVisibility(
+                    DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+                )
 
-            setDestinationInExternalPublicDir(
-                Environment.DIRECTORY_DOWNLOADS,
-                "feliapp_update.apk"
-            )
+                setDestinationInExternalPublicDir(
+                    Environment.DIRECTORY_DOWNLOADS,
+                    "feliapp_update_$version.apk"
+                )
 
-            setMimeType("application/vnd.android.package-archive")
+                setMimeType("application/vnd.android.package-archive")
+            }
+
+            val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            manager.enqueue(request)
         }
-
-        val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        manager.enqueue(request)
     }
 }
