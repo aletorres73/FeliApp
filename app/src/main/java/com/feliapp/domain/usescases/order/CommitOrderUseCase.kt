@@ -2,6 +2,7 @@ package com.feliapp.domain.usescases.order
 
 import android.util.Log
 import com.feliapp.domain.interfaces.OrderDraftRepository
+import com.feliapp.domain.model.customers.Customer
 import com.feliapp.domain.model.order.OrderDraft
 import com.feliapp.domain.model.order.OrderModel
 import com.feliapp.domain.model.order.OrderPayStatus
@@ -13,6 +14,7 @@ class CommitOrderUseCase @Inject constructor(private val repository: OrderDraftR
         draft: OrderDraft,
         payStatus: OrderPayStatus,
         customerPayment: Float,
+        customer: Customer
     ): Boolean {
 
         val order = OrderModel(
@@ -21,10 +23,13 @@ class CommitOrderUseCase @Inject constructor(private val repository: OrderDraftR
             comments = draft.comments,
             payStatus = payStatus,
             payed = if (customerPayment < draft.total) customerPayment else draft.total,
-            customerPayment = customerPayment
+            customerPayment = customerPayment,
+            client = customer.id
         )
+
         Log.i("FeliAppOnly", "CommitOrderUseCase--- order: $order")
         return repository.commitOrder(order)
+//        return true
     }
 }
 

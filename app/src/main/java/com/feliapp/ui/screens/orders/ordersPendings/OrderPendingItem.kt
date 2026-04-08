@@ -21,6 +21,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import com.feliapp.R
+import com.feliapp.domain.model.customers.Customer
 import com.feliapp.domain.model.order.OrderModel
 import com.feliapp.domain.model.order.OrderPayStatus
 import com.feliapp.domain.model.order.OrderPayStatusText
@@ -30,6 +31,7 @@ import com.feliapp.domain.model.order.toFormattedDate
 @Composable
 fun OrderPendingItem(
     order: OrderModel,
+    client: Customer,
     onClickChip: () -> Unit,
     onClickCard: () -> Unit
 ) {
@@ -75,8 +77,9 @@ fun OrderPendingItem(
                     colors = AssistChipDefaults.assistChipColors(containerColor = containerColor)
                 )
             }
+            val clientName = client.name + " " + client.lastname
             TextInfoRow(
-                value = order.client ?: stringResource(R.string.FinalClient),
+                value = (if (order.client == "0" || order.client == null) stringResource(R.string.FinalClient) else clientName),
                 text = "Cliente",
             )
             HorizontalDivider()

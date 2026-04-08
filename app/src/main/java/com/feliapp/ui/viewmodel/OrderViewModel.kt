@@ -3,14 +3,18 @@ package com.feliapp.ui.viewmodel
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.feliapp.domain.model.customers.AnonymousCustomer
+import com.feliapp.domain.model.customers.Customer
 import com.feliapp.domain.model.order.OrderDraft
 import com.feliapp.domain.model.order.OrderPayStatus
 import com.feliapp.domain.model.product.Product
 import com.feliapp.domain.usescases.order.AddProductToOrderDraftUseCase
 import com.feliapp.domain.usescases.order.ClearOrderDraftUseCase
 import com.feliapp.domain.usescases.order.CommitOrderUseCase
+import com.feliapp.domain.usescases.order.GetAllCustomers
 import com.feliapp.domain.usescases.order.ObserveOrderDraftUseCase
 import com.feliapp.domain.usescases.order.RemoveProductFromOrderDraftUseCase
+import com.feliapp.domain.usescases.order.SaveNewClientUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,7 +29,9 @@ class OrderViewModel @Inject constructor(
     private val removeItem: RemoveProductFromOrderDraftUseCase,
     private val observeDraft: ObserveOrderDraftUseCase,
     private val clearDraft: ClearOrderDraftUseCase,
-    private val commit: CommitOrderUseCase
+    private val commit: CommitOrderUseCase,
+    private val saveCustomerUseCase: SaveNewClientUseCase,
+    private val getAllCustomers: GetAllCustomers
 ) : ViewModel() {
 
     data class UiState(
@@ -34,7 +40,9 @@ class OrderViewModel @Inject constructor(
         val message: String? = null,
         val draftIsNotEmpty: Boolean = draft.items.isNotEmpty(),
         val isStockScreen: Boolean = true,
-        val overlay: OrderOverlay = OrderOverlay.None
+        val overlay: OrderOverlay = OrderOverlay.None,
+        val onCustomerSelected: Customer = AnonymousCustomer,
+        val customersList: List<Customer> = emptyList()
     )
 
     sealed interface OrderOverlay {
@@ -43,6 +51,8 @@ class OrderViewModel @Inject constructor(
         data object Error : OrderOverlay
         data object BackToStock : OrderOverlay
         data class ConfirmOrder(val payStatus: OrderPayStatus, val draft: OrderDraft) : OrderOverlay
+        data object SelectCustomer : OrderOverlay
+        data object CreateCustomer : OrderOverlay
     }
 
     private val _state = MutableStateFlow(UiState())
@@ -54,15 +64,35 @@ class OrderViewModel @Inject constructor(
                 _state.update {
                     it.copy(
                         draft = draftFlow,
-                        draftIsNotEmpty = draftFlow.items.isNotEmpty()
+                        draftIsNotEmpty = draftFlow.items.isNotEmpty(),
                     )
                 }
-                Log.i("FeliApp", "OrderViewModel--- addProduct: ${_state.value.draft}")
+                Log.i("FeliApp", "OrderViewModel--- init draft: ${_state.value.draft}")
                 Log.i(
                     "FeliApp",
                     "OrderViewModel--- draftIsNotEmpty: ${_state.value.draftIsNotEmpty}"
                 )
             }
+        }
+    }
+
+    fun onCustomerSelected(customer: Customer) {
+        _state.update {
+            it.copy(
+                draft = it.draft.copy(customer = customer),
+                onCustomerSelected = customer
+            )
+        }
+        Log.i("FeliApp", "OrderViewModel--- onCustomerSelected: ${_state.value.onCustomerSelected}")
+        clearOverlay()
+    }
+
+    private fun clearCustomer() {
+        _state.update {
+            it.copy(
+                draft = it.draft.copy(customer = AnonymousCustomer),
+                onCustomerSelected = AnonymousCustomer
+            )
         }
     }
 
@@ -77,17 +107,17 @@ class OrderViewModel @Inject constructor(
         }
     }
 
-
     fun removeProduct(productId: String) {
-        viewModelScope.launch {
-            removeItem(_state.value.draft, productId)
-            Log.i("FeliApp", "OrderViewModel--- removeProduct: ${_state.value.draft}")
-        }
+        removeItem(_state.value.draft, productId)
+        if (_state.value.draft.items.isEmpty()) clearCustomer()
+        Log.i("FeliAppOnly", "OrderViewModel--- removeProduct: ${_state.value.draft}")
+        Log.i("FeliAppOnly", "OrderViewModel--- removeProduct: ${_state.value.onCustomerSelected}")
     }
 
     fun clearOrder() {
         viewModelScope.launch {
             clearDraft()
+            clearCustomer()
             clearOverlay()
         }
     }
@@ -116,6 +146,7 @@ class OrderViewModel @Inject constructor(
                     draft = _state.value.draft,
                     payStatus = payStatus,
                     customerPayment = payed,
+                    customer = _state.value.onCustomerSelected,
                 )
                 Log.i("FeliAppOnly", "OrderViewModel--- result: $result")
 
@@ -160,5 +191,40 @@ class OrderViewModel @Inject constructor(
     fun clearMessage() {
         _state.update { it.copy(message = null) }
         Log.i("FeliAppOnly", "OrderViewModel--- clearMessage: ${_state.value.message}")
+    }
+
+    fun openCustomerBottomSheet() {
+        viewModelScope.launch {
+            _state.update {
+                it.copy(
+                    overlay = OrderOverlay.SelectCustomer,
+                    customersList = getAllCustomers()
+                )
+            }
+            Log.i("FeliAppOnly", "OrderViewModel--- customerList ${_state.value.customersList}")
+        }
+    }
+
+    fun openNewCustomerDialog() {
+        _state.update {
+            it.copy(
+                overlay = OrderOverlay.CreateCustomer,
+            )
+        }
+    }
+
+    fun saveCustomer(name: String, lastname: String, phone: String) {
+        viewModelScope.launch {
+            val customer = Customer(name = name, lastname = lastname, phone = phone)
+
+            val result = saveCustomerUseCase(customer)
+            Log.i("FeliAppOnly", "OrderViewModel--- saveCustomer: $result")
+            if (result != "0") {
+                _state.update {
+                    it.copy(message = "Cliente creado correctamente: id $result")
+                }
+                onCustomerSelected(customer)
+            }
+        }
     }
 }

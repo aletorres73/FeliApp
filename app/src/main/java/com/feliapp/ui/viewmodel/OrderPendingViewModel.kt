@@ -3,9 +3,11 @@ package com.feliapp.ui.viewmodel
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.feliapp.domain.model.customers.Customer
 import com.feliapp.domain.model.order.OrderFilter
 import com.feliapp.domain.model.order.OrderModel
 import com.feliapp.domain.model.order.OrderPayStatus
+import com.feliapp.domain.usescases.order.GetAllCustomers
 import com.feliapp.domain.usescases.order.LoadNextOrdersPageUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,7 +18,8 @@ import javax.inject.Inject
 
 @HiltViewModel
 class OrderPendingViewModel @Inject constructor(
-    private val loadNextPage: LoadNextOrdersPageUseCase
+    private val loadNextPage: LoadNextOrdersPageUseCase,
+    private val getAllCustomers: GetAllCustomers
 ) : ViewModel() {
 
     data class UiState(
@@ -25,7 +28,8 @@ class OrderPendingViewModel @Inject constructor(
         val loading: Boolean = false,
         val hasMore: Boolean = true,
         val message: String? = null,
-        val filter: OrderFilter = OrderFilter.PayStatusPayed
+        val filter: OrderFilter = OrderFilter.PayStatusPayed,
+        val customerList: List<Customer> = emptyList()
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -52,7 +56,8 @@ class OrderPendingViewModel @Inject constructor(
                     current.copy(
                         orders = current.orders + page.items,
                         hasMore = page.hasMore,
-                        loading = false
+                        loading = false,
+                        customerList = getAllCustomers()
                     )
                 }
 
@@ -103,4 +108,16 @@ class OrderPendingViewModel @Inject constructor(
         _state.update { it.copy(filter = filter, orders = emptyList(), hasMore = true) }
         loadMore()
     }
+
+    fun getCustomerName(id: String): Customer {
+        return try {
+            val result = _state.value.customerList.first { it.id == id }
+            Log.i("FeliAppOnly", "OrderPendingViewModel --- id: $id, getCustomerName: $result")
+            result
+        } catch (e: Exception) {
+            Log.e("FeliAppOnly", "for id $id, getCustomerName: $e")
+            Customer()
+        }
+    }
+
 }

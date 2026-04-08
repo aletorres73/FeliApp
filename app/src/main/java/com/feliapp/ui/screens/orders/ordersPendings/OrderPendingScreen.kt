@@ -175,9 +175,10 @@ fun OrderPendingScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
 
-            itemsIndexed(state.orders) { index, order ->
+                itemsIndexed(state.orders) { index, order ->
                     OrderPendingItem(
                         order = order,
+                        client = vm.getCustomerName(order.client ?: "0"),
                         onClickChip = {
                             bottomSheet = OrderBottomSheet.PayStatus(order)
                             Log.i(
