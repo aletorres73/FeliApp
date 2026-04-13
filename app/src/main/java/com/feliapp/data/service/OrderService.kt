@@ -4,8 +4,8 @@ import android.util.Log
 import com.feliapp.data.remote.RemoteOrder
 import com.feliapp.data.remote.toDomain
 import com.feliapp.domain.entities.Page
-import com.feliapp.domain.model.order.OrderFilter
 import com.feliapp.domain.model.order.OrderModel
+import com.feliapp.domain.model.order.OrderQueryConfig
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
@@ -29,12 +29,12 @@ class OrderService @Inject constructor(
 
     suspend fun updateOrder(docId: String, order: RemoteOrder): Boolean {
         return try {
-                db.collection(COLLECTION_ORDERS)
-                    .document(docId)
-                    .set(order, SetOptions.merge())
-                    .await()
+            db.collection(COLLECTION_ORDERS)
+                .document(docId)
+                .set(order, SetOptions.merge())
+                .await()
             Log.i("FeliAppOnly", "OrderService --- update order success")
-                true
+            true
 //            }
         } catch (e: Exception) {
             Log.e("FeliAppOnly", "OrderService --- update order: $e")
@@ -57,7 +57,6 @@ class OrderService @Inject constructor(
             false
         }
     }
-
 
     fun observeOrders(): Flow<List<OrderModel>> = callbackFlow {
         val listener = db.collection(COLLECTION_ORDERS)
@@ -91,46 +90,59 @@ class OrderService @Inject constructor(
 
     private var lastDocument: DocumentSnapshot? = null
 
-    suspend fun loadNextPage(filter: OrderFilter): Page<OrderModel> {
-        Log.i("FeliAppOnly", "OrderService --- loadNextPage filter: $filter")
+    suspend fun loadNextPage(config: OrderQueryConfig, isFirstPage: Boolean): Page<OrderModel> {
+        if (isFirstPage) lastDocument = null // Reset de paginación si es nueva búsqueda
 
-        var query = db.collection(COLLECTION_ORDERS)
-            .whereEqualTo(filter.field, filter.value)
-            .orderBy("id", Query.Direction.DESCENDING)
-            .limit(PAGE_SIZE.toLong())
-        Log.i("FeliAppOnly", "OrderService --- query: ${query.get()}")
+        // 1. Base de la consulta
+        var query: Query = db.collection(COLLECTION_ORDERS)
 
+        // 2. Filtros Opcionales Dinámicos
+        config.payStatus?.let {
+            query = query.whereEqualTo("payStatus", it)
+        }
+
+        config.clientId?.let {
+            query = query.whereEqualTo("client", it)
+        }
+
+        config.dateRange?.let { (start, end) ->
+            query = query.whereGreaterThanOrEqualTo("createdAt", start)
+                .whereLessThanOrEqualTo("createdAt", end)
+        }
+
+        // 3. Orden y Paginación
+        // IMPORTANTE: Si filtras por rango de fecha, el primer orderBy debe ser "createdAt"
+        query = if (config.dateRange != null) {
+            query.orderBy("createdAt", Query.Direction.DESCENDING)
+        } else {
+            query.orderBy("id", Query.Direction.DESCENDING)
+        }
+
+        query = query.limit(PAGE_SIZE.toLong())
+
+        // 4. Continuar paginación
         lastDocument?.let {
             query = query.startAfter(it)
         }
 
-        val snapshot = query.get().await()
+        // 5. Ejecución con .await()
+        return try {
+            val snapshot = query.get().await()
+            val orders = snapshot.documents.mapNotNull { it.toDomain() }
 
-        val orders = snapshot.documents.mapNotNull { doc ->
-            try {
-                doc.toDomain()
-            } catch (e: Exception) {
-                Log.e("FeliAppOnly", "OrderService --- Error en ${doc.id}", e)
-                null
-            }
+            lastDocument = snapshot.documents.lastOrNull()
+            val hasMore = snapshot.size() == PAGE_SIZE
+
+            Page(items = orders, hasMore = hasMore)
+        } catch (e: Exception) {
+            Log.e("FeliAppOnly", "Error en loadNextPage", e)
+            Page(items = emptyList(), hasMore = false)
         }
-
-        lastDocument = snapshot.documents.lastOrNull()
-
-        val hasMore = snapshot.size() == PAGE_SIZE
-        Log.i("FeliAppOnly", "OrderService --- orders: $orders")
-        Log.i("FeliAppOnly", "OrderService --- hasMore: $hasMore")
-
-        return Page(
-            items = orders,
-            hasMore = hasMore
-        )
     }
 
     fun resetPagination() {
         lastDocument = null
     }
-
 }
 
 fun DocumentSnapshot.toDomain(): OrderModel {

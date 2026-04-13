@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.feliapp.domain.model.order.OrderFilter
 import com.feliapp.domain.model.order.OrderModel
 import com.feliapp.domain.model.order.OrderPayStatus
+import com.feliapp.domain.model.order.OrderQueryConfig
 import com.feliapp.domain.usescases.order.LoadNextOrdersPageUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,7 +26,8 @@ class OrderPendingViewModel @Inject constructor(
         val loading: Boolean = false,
         val hasMore: Boolean = true,
         val message: String? = null,
-        val filter: OrderFilter = OrderFilter.PayStatusPayed
+//        val filter: OrderFilter = OrderFilter.PayStatusPayed,
+        val config: OrderQueryConfig = OrderQueryConfig()
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -46,7 +48,7 @@ class OrderPendingViewModel @Inject constructor(
             _state.update { it.copy(loading = true) }
 
             try {
-                val page = loadNextPage(_state.value.filter)
+                val page = loadNextPage(_state.value.config, _state.value.orders.isEmpty())
 
                 _state.update { current ->
                     current.copy(
@@ -100,7 +102,14 @@ class OrderPendingViewModel @Inject constructor(
 
     fun updateOrderFilter(filter: OrderFilter) {
         loadNextPage.resetPagination()
-        _state.update { it.copy(filter = filter, orders = emptyList(), hasMore = true) }
+        _state.update {
+            it.copy(
+//                filter = filter,
+                orders = emptyList(),
+                hasMore = true,
+                config = it.config.copy(payStatus = filter.value as OrderPayStatus)
+            )
+        }
         loadMore()
     }
 }
