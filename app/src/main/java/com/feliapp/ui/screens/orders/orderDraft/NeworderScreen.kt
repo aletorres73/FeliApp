@@ -113,6 +113,10 @@ fun NewOrderScreen(
                 .padding(padding),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            CustomerSelector(
+                selectedCustomer = state.onCustomerSelected,
+                onSelectClick = { vm.openCustomerBottomSheet() }
+            )
             // Encabezado
             Row(
                 Modifier
@@ -142,7 +146,7 @@ fun NewOrderScreen(
     }
 
     when (val overlay = state.overlay) {
-        OrderViewModel.OrderOverlay.BackToStock -> {
+        is OrderViewModel.OrderOverlay.BackToStock -> {
             LaunchedEffect(Unit) {
                 scope.launch {
                     if (state.message != null)
@@ -174,7 +178,7 @@ fun NewOrderScreen(
 
         }
 
-        OrderViewModel.OrderOverlay.Error -> {
+        is OrderViewModel.OrderOverlay.Error -> {
             LaunchedEffect(Unit) {
                 scope.launch {
                     if (state.message != null)
@@ -188,7 +192,7 @@ fun NewOrderScreen(
             }
         }
 
-        OrderViewModel.OrderOverlay.None -> {}
+        is OrderViewModel.OrderOverlay.None -> {}
 
         is OrderViewModel.OrderOverlay.ConfirmOrder -> {
             if (overlay.payStatus == OrderPayStatus.PENDING)
@@ -205,6 +209,28 @@ fun NewOrderScreen(
             }
         }
 
+        is OrderViewModel.OrderOverlay.SelectCustomer -> {
+            CustomerListBottomSheet(
+                customers = state.customersList,
+                onCustomerSelected = { vm.onCustomerSelected(it) },
+                onDismiss = vm::clearOverlay,
+                onAddNewCustomer = { vm.openNewCustomerDialog() }
+            )
+        }
+
+        is OrderViewModel.OrderOverlay.CreateCustomer -> {
+            LaunchedEffect(state.message) {
+                if (state.message != null)
+                    snackBarState.showSnackbar(state.message!!, duration = SnackbarDuration.Short)
+            }
+            NewCustomerDialog(
+                onDismiss = { vm.clearOverlay() },
+                onConfirm = { name, lastname, phone ->
+                    vm.saveCustomer(name, lastname, phone)
+                    vm.clearOverlay()
+                }
+            )
+        }
     }
 }
 
