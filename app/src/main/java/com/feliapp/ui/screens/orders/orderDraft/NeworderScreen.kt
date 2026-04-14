@@ -188,7 +188,6 @@ fun NewOrderScreen(
                             duration = SnackbarDuration.Short
                         )
                     vm.clearOverlay()
-                    vm.clearMessage()
                 }
             }
         }
@@ -220,10 +219,6 @@ fun NewOrderScreen(
         }
 
         is OrderViewModel.OrderOverlay.CreateCustomer -> {
-            LaunchedEffect(state.message) {
-                if (state.message != null)
-                    snackBarState.showSnackbar(state.message!!, duration = SnackbarDuration.Short)
-            }
             NewCustomerDialog(
                 onDismiss = { vm.clearOverlay() },
                 onConfirm = { name, lastname, phone ->

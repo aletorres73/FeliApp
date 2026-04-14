@@ -4,9 +4,11 @@ import android.util.Log
 import com.feliapp.data.remote.RemoteOrder
 import com.feliapp.data.remote.toDomain
 import com.feliapp.domain.entities.Page
+import com.feliapp.domain.model.customers.CustomerTransaction
 import com.feliapp.domain.model.order.OrderModel
 import com.feliapp.domain.model.order.OrderQueryConfig
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.channels.awaitClose
@@ -22,6 +24,8 @@ class OrderService @Inject constructor(
 ) {
     companion object {
         const val COLLECTION_ORDERS = "orders"
+        const val COLLECTION_TRANSACTIONS = "customers_transactions"
+        const val COLLECTION_CUSTOMERS = "customers"
         private const val PAGE_SIZE = 20
     }
 
@@ -54,6 +58,39 @@ class OrderService @Inject constructor(
 
         } catch (e: Exception) {
             Log.e("FeliAppOnly", "Order Service ---  commit order: $e")
+            false
+        }
+    }
+
+    suspend fun commitOrderWithTransaction(
+        order: OrderModel,
+        transaction: CustomerTransaction?
+    ): Boolean {
+        return try {
+            val batch = db.batch()
+
+            // Referencia para la nueva orden (generamos ID automático)
+            val orderRef = db.collection(COLLECTION_ORDERS).document()
+            batch.set(orderRef, order)
+
+            // Si hay transacción de cliente, la agregamos al mismo batch
+            transaction?.let {
+                val transRef = db.collection(COLLECTION_TRANSACTIONS).document()
+                batch.set(transRef, it.copy(orderId = orderRef.id))
+
+                // TAMBIÉN actualizamos el saldo en el perfil del cliente
+                val customerRef = db.collection("customers").document(it.clientId)
+                batch.update(
+                    customerRef,
+                    "currentBalance",
+                    FieldValue.increment(it.amount.toDouble())
+                )
+            }
+
+            batch.commit().await()
+            true
+        } catch (e: Exception) {
+            Log.e("FeliAppOnly", "Order Servixe --- Error en commit con transacción", e)
             false
         }
     }

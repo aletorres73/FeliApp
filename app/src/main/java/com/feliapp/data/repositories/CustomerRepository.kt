@@ -45,7 +45,7 @@ class CustomerRepository @Inject constructor(firebase: FirebaseService) :
                 } else 0L
 
                 val nextId = lastId + 1
-                val newDocRef = customersCol.document()
+                val newDocRef = customersCol.document(nextId.toString())
                 val customerWithId = customer.copy(id = nextId.toString())
 
                 // 1. Guardamos el cliente

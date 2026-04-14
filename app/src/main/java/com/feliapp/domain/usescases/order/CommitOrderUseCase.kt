@@ -1,8 +1,9 @@
 package com.feliapp.domain.usescases.order
 
-import android.util.Log
 import com.feliapp.domain.interfaces.OrderDraftRepository
 import com.feliapp.domain.model.customers.Customer
+import com.feliapp.domain.model.customers.CustomerTransaction
+import com.feliapp.domain.model.customers.TransactionType
 import com.feliapp.domain.model.order.OrderDraft
 import com.feliapp.domain.model.order.OrderModel
 import com.feliapp.domain.model.order.OrderPayStatus
@@ -17,6 +18,11 @@ class CommitOrderUseCase @Inject constructor(private val repository: OrderDraftR
         customer: Customer
     ): Boolean {
 
+        // 1. Calculamos cuánto le queda debiendo el cliente al negocio
+        val debtDelta = if (customerPayment < draft.total) {
+            draft.total - customerPayment
+        } else 0f
+
         val order = OrderModel(
             items = draft.items,
             total = draft.total,
@@ -27,10 +33,21 @@ class CommitOrderUseCase @Inject constructor(private val repository: OrderDraftR
             client = customer.id
         )
 
-        Log.i("FeliAppOnly", "CommitOrderUseCase--- order: $order")
-        return repository.commitOrder(order)
-//        return true
+
+        // 2. Preparamos el movimiento de CC solo si es un cliente real y hay deuda
+        val transaction =
+            if (customer.id != "0" && debtDelta > 0f && payStatus == OrderPayStatus.PENDING) {
+                CustomerTransaction(
+                    clientId = customer.id,
+                    orderId = "", // Se completará en el repositorio tras crear la orden
+                    amount = debtDelta,
+                    note = "Venta a cuenta corriente",
+                    type = TransactionType.SALE
+                )
+            } else null
+
+        // 3. Enviamos ambos al repositorio para que los guarde en un solo bloque (Batch)
+        return repository.commitWhitTransaction(order, transaction)
     }
 }
-
 

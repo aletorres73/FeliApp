@@ -185,6 +185,7 @@ class OrderViewModel @Inject constructor(
 
     fun clearOverlay() {
         _state.update { it.copy(overlay = OrderOverlay.None) }
+        clearMessage()
         Log.i("FeliAppOnly", "OrderViewModel--- clearOverlay: ${_state.value.overlay}")
     }
 
