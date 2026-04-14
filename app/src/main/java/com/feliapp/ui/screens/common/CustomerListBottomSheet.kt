@@ -1,4 +1,4 @@
-package com.feliapp.ui.screens.orders.orderDraft
+package com.feliapp.ui.screens.common
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -40,7 +40,8 @@ fun CustomerListBottomSheet(
     customers: List<Customer>,
     onCustomerSelected: (Customer) -> Unit,
     onDismiss: () -> Unit,
-    onAddNewCustomer: () -> Unit // Para abrir un diálogo de creación rápida
+    addCustomerEnable: Boolean = true,
+    onAddNewCustomer: () -> Unit = {}// Para abrir un diálogo de creación rápida
 ) {
     var query by remember { mutableStateOf("") }
     val filteredCustomers = remember(customers, query) {
@@ -85,14 +86,15 @@ fun CustomerListBottomSheet(
             Spacer(Modifier.height(8.dp))
 
             // Botón Crear Nuevo
-            TextButton(
-                onClick = onAddNewCustomer,
-                modifier = Modifier.padding(horizontal = 8.dp)
-            ) {
-                Icon(Icons.Default.Add, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Nuevo Cliente Rápido")
-            }
+            if (addCustomerEnable)
+                TextButton(
+                    onClick = onAddNewCustomer,
+                    modifier = Modifier.padding(horizontal = 8.dp)
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Nuevo Cliente Rápido")
+                }
 
             LazyColumn(modifier = Modifier.fillMaxWidth()) {
                 // Opción por defecto

@@ -92,6 +92,7 @@ class OrderService @Inject constructor(
 
     suspend fun loadNextPage(config: OrderQueryConfig, isFirstPage: Boolean): Page<OrderModel> {
         if (isFirstPage) lastDocument = null // Reset de paginación si es nueva búsqueda
+        Log.i("FeliAppOnly", "OrderService --- loadNextPage: $config")
 
         // 1. Base de la consulta
         var query: Query = db.collection(COLLECTION_ORDERS)
@@ -102,7 +103,7 @@ class OrderService @Inject constructor(
         }
 
         config.clientId?.let {
-            query = query.whereEqualTo("client", it)
+            query = query.whereEqualTo("client", if (it == "0") null else it)
         }
 
         config.dateRange?.let { (start, end) ->

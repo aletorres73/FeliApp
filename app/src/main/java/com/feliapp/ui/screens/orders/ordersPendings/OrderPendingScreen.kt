@@ -2,43 +2,64 @@ package com.feliapp.ui.screens.orders.ordersPendings
 
 import android.util.Log
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FilterAlt
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.feliapp.domain.model.customers.AnonymousCustomer
+import com.feliapp.domain.model.customers.Customer
 import com.feliapp.domain.model.order.OrderBottomSheet
 import com.feliapp.domain.model.order.OrderFilter
 import com.feliapp.domain.model.order.OrderPayStatus
@@ -57,6 +78,8 @@ fun OrderPendingScreen(
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val snackBarHostState = remember { SnackbarHostState() }
     var bottomSheet by remember { mutableStateOf<OrderBottomSheet?>(null) }
+    val customerSelected = state.customerSelected
+    val selectedDate = state.selectedDate
 
     BackHandler {
         onBackPressed()
@@ -88,116 +111,330 @@ fun OrderPendingScreen(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
     ) { padding ->
 
-        bottomSheet?.let { sheet ->
-            val sheetState = rememberModalBottomSheetState()
-
-            ModalBottomSheet(
-                onDismissRequest = { bottomSheet = null },
-                sheetState = sheetState
-            ) {
-                when (sheet) {
-                    is OrderBottomSheet.PayStatus -> {
-                        UpdatePayStateBottomSheet(
-                            order = sheet.order,
-                            onStatusChange = { state ->
-                                if (state == OrderPayStatus.PAID)
-                                    bottomSheet =
-                                        OrderBottomSheet.UpdatePayedValue(sheet.order, state)
-                            }
-                        )
-                    }
-
-                    is OrderBottomSheet.Details -> {
-                        OrderDetailBottomSheet(
-                            order = sheet.order,
-                        )
-                    }
-
-                    is OrderBottomSheet.UpdatePayedValue -> {
-                        UpdatePayedValueBottomSheet(sheet.order) { payed ->
-                            vm.updateOrder(
-                                order = sheet.order,
-                                payed = payed,
-                                status = sheet.status
-                            )
-                            Log.i("FeliAppOnly", "OrderPendingScreen --- payed: $payed")
-                            bottomSheet = null
-                        }
-                    }
-                }
-
-            }
-        }
+        OrderBottomSheetHandler(
+            currentSheet = bottomSheet,
+            onDismiss = { bottomSheet = null },
+            onSheetChange = { bottomSheet = it },
+            vm = vm
+        )
 
         Column(
             Modifier
                 .fillMaxSize()
                 .padding(padding),
-            horizontalAlignment = Alignment.CenterHorizontally
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(18.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                var payStatusSelected by remember { mutableStateOf(false) }
-                Icon(
-                    imageVector = Icons.Default.FilterAlt,
-                    contentDescription = "pay status filter"
-                )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    InputChip(
-                        selected = !payStatusSelected,
-                        onClick = {
-                            payStatusSelected = !payStatusSelected
-                            vm.updateOrderFilter(OrderFilter.PayStatusPayed)
-                        },
-                        label = { Text(OrderPayStatusText.Paid.text) }
-                    )
-                    InputChip(
-                        selected = payStatusSelected,
-                        onClick = {
-                            payStatusSelected = !payStatusSelected
-                            vm.updateOrderFilter(OrderFilter.PayStatusPending)
-                        },
-                        label = { Text(OrderPayStatusText.PayPending.text) }
-                    )
-                }
-            }
+            FilterPayStatusRow(vm)
 
-            LazyColumn(
-                contentPadding = PaddingValues(8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+            HorizontalDivider(Modifier.padding(horizontal = 12.dp))
 
-                itemsIndexed(state.orders) { index, order ->
-                    OrderPendingItem(
-                        order = order,
-                        client = vm.getCustomerName(order.client ?: "0"),
-                        onClickChip = {
-                            bottomSheet = OrderBottomSheet.PayStatus(order)
-                            Log.i(
-                                "FeliAppOnly",
-                                "OrderPendingScreen --- order selected: ${order.id}"
-                            )
-                        },
-                        onClickCard = {
-                            bottomSheet = OrderBottomSheet.Details(order)
-                        }
-                    )
-                    if (index == state.orders.size - 1 && state.hasMore) {
-                        vm.loadMore()
-                    }
-                }
-            }
+            FilterClientRow(
+                customerSelected,
+                onClear = { vm.clearConfig(customer = true) },
+                onClick = { bottomSheet = OrderBottomSheet.CustomerSelector(state.customerList) }
+            )
+
+            HorizontalDivider(Modifier.padding(horizontal = 12.dp))
+
+            FilterTimeStampRow(
+                selectedDate = selectedDate,
+                onClick = { bottomSheet = OrderBottomSheet.DatePicker },
+                onClear = { vm.clearConfig(date = true) },
+            )
+
+            OrderList(
+                state,
+                vm,
+                onClick = { bottomSheet = it }
+            )
+
             LoadingIndicator(
                 enabled = state.loading,
             )
         }
     }
 }
+
+
+@Composable
+fun FilterTimeStampRow(
+    selectedDate: String?,
+    onClear: () -> Unit,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(imageVector = Icons.Default.CalendarToday, contentDescription = null)
+        TextButton(onClick = onClick) {
+            Text(selectedDate ?: "Seleccionar fecha")
+        }
+        IconButton(onClick = onClear) {
+            Icon(Icons.Default.Clear, contentDescription = "clear filter")
+        }
+    }
+}
+
+@Composable
+fun FilterClientRow(
+    customerSelected: Customer?,
+    onClear: () -> Unit,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+//        horizontalArrangement = Arrangement.spacedBy(18.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(imageVector = Icons.Default.Person, contentDescription = "customer select icon")
+        if (customerSelected != null)
+            TextButton(
+                onClick = { onClick() }
+            ) {
+                Text(customerSelected.name + " " + customerSelected.lastname)
+            }
+        else
+            TextButton(
+                onClick = { onClick() }
+            ) { Text("Seleccionar cliente") }
+        IconButton(onClick = onClear) {
+            Icon(Icons.Default.Clear, contentDescription = "clear filter")
+        }
+    }
+
+}
+
+@Composable
+private fun OrderList(
+    state: OrderPendingViewModel.UiState,
+    vm: OrderPendingViewModel,
+    onClick: (OrderBottomSheet) -> Unit
+) {
+    LazyColumn(
+        contentPadding = PaddingValues(8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+
+        itemsIndexed(state.orders) { index, order ->
+            OrderPendingItem(
+                order = order,
+                client = vm.getCustomerName(order.client ?: "0"),
+                onClickChip = {
+                    onClick(OrderBottomSheet.PayStatus(order))
+                    Log.i(
+                        "FeliAppOnly",
+                        "OrderPendingScreen --- order selected: ${order.id}"
+                    )
+                },
+                onClickCard = { onClick(OrderBottomSheet.Details(order)) }
+            )
+            if (index == state.orders.size - 1 && state.hasMore) {
+                vm.loadMore()
+            }
+        }
+    }
+}
+
+@Composable
+@OptIn(ExperimentalMaterial3Api::class)
+private fun OrderBottomSheetHandler(
+    currentSheet: OrderBottomSheet?,
+    onDismiss: () -> Unit,
+    onSheetChange: (OrderBottomSheet?) -> Unit,
+    vm: OrderPendingViewModel
+) {
+    // Si es null, no renderizamos nada
+    val sheet = currentSheet ?: return
+
+    val sheetState = rememberModalBottomSheetState()
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState
+    ) {
+        when (sheet) {
+            is OrderBottomSheet.PayStatus -> {
+                UpdatePayStateBottomSheet(
+                    order = sheet.order,
+                    onStatusChange = { state ->
+                        if (state == OrderPayStatus.PAID)
+                            onSheetChange(OrderBottomSheet.UpdatePayedValue(sheet.order, state))
+                    }
+                )
+            }
+
+            is OrderBottomSheet.Details -> {
+                OrderDetailBottomSheet(
+                    order = sheet.order,
+                )
+            }
+
+            is OrderBottomSheet.UpdatePayedValue -> {
+                UpdatePayedValueBottomSheet(sheet.order) { payed ->
+                    vm.updateOrder(
+                        order = sheet.order,
+                        payed = payed,
+                        status = sheet.status
+                    )
+                    Log.i("FeliAppOnly", "OrderPendingScreen --- payed: $payed")
+                    onDismiss()
+                }
+            }
+
+            is OrderBottomSheet.CustomerSelector -> {
+                CustomerListSelector(
+                    customers = sheet.customerList,
+                    onCustomerSelected = { selected ->
+                        vm.updateCustomerSelected(selected)
+                        onDismiss()
+                    },
+                )
+
+            }
+
+            is OrderBottomSheet.DatePicker -> {
+                val datePickerState = rememberDatePickerState()
+                val confirmEnabled =
+                    remember { derivedStateOf { datePickerState.selectedDateMillis != null } }
+
+                DatePickerDialog(
+                    onDismissRequest = onDismiss,
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                datePickerState.selectedDateMillis?.let { vm.updateDateFilter(it) }
+                                onDismiss()
+                            },
+                            enabled = confirmEnabled.value
+                        ) { Text("Aceptar") }
+                    }
+                ) {
+                    DatePicker(state = datePickerState)
+                }
+            }
+        }
+
+    }
+}
+
+@Composable
+fun CustomerListSelector(
+    customers: List<Customer>,
+    onCustomerSelected: (Customer) -> Unit,
+) {
+
+    var query by remember { mutableStateOf("") }
+    val filteredCustomers = remember(customers, query) {
+        customers.filter {
+            it.name.contains(query, ignoreCase = true) || it.lastname.contains(
+                query,
+                ignoreCase = true
+            )
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 32.dp) // Espacio para navegación gestual
+    ) {
+        Text(
+            "Seleccionar Cliente",
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.padding(16.dp)
+        )
+
+        // Buscador
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            placeholder = { Text("Buscar cliente...") },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { query = "" }) {
+                        Icon(Icons.Default.Close, contentDescription = null)
+                    }
+                }
+            }
+        )
+
+        Spacer(Modifier.height(8.dp))
+
+
+        LazyColumn(modifier = Modifier.fillMaxWidth()) {
+            // Opción por defecto
+            item {
+                ListItem(
+                    headlineContent = { Text("Consumidor Final") },
+                    modifier = Modifier.clickable { onCustomerSelected(AnonymousCustomer) }
+                )
+            }
+
+            items(filteredCustomers) { customer ->
+                ListItem(
+                    headlineContent = { Text(customer.name + " " + customer.lastname) },
+                    supportingContent = {
+                        Text(
+                            "Saldo: $${customer.currentBalance}",
+                            color = if (customer.currentBalance > 0) Color.Red else Color.Unspecified
+                        )
+                    },
+                    leadingContent = { Icon(Icons.Default.Person, contentDescription = null) },
+                    modifier = Modifier.clickable { onCustomerSelected(customer) }
+                )
+            }
+        }
+    }
+
+}
+
+@Composable
+fun FilterPayStatusRow(vm: OrderPendingViewModel) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        var payStatusSelected by remember { mutableStateOf(false) }
+        Icon(
+            imageVector = Icons.Default.FilterAlt,
+            contentDescription = "pay status filter"
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            InputChip(
+                selected = !payStatusSelected,
+                onClick = {
+                    payStatusSelected = !payStatusSelected
+                    vm.updateOrderFilter(OrderFilter.PayStatusPayed)
+                },
+                label = { Text(OrderPayStatusText.Paid.text) }
+            )
+            InputChip(
+                selected = payStatusSelected,
+                onClick = {
+                    payStatusSelected = !payStatusSelected
+                    vm.updateOrderFilter(OrderFilter.PayStatusPending)
+                },
+                label = { Text(OrderPayStatusText.PayPending.text) }
+            )
+        }
+    }
+}
+
