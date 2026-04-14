@@ -46,7 +46,7 @@ fun CustomerSelector(
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = if (selectedCustomer.id == "0") "Consumidor final" else customerName,
+                    text = if (selectedCustomer.id == null) "Consumidor final" else customerName,
                     style = MaterialTheme.typography.titleMedium
                 )
                 if (selectedCustomer.id != "0") {

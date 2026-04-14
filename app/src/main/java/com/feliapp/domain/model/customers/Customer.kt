@@ -1,7 +1,7 @@
 package com.feliapp.domain.model.customers
 
 data class Customer(
-    val id: String = "",
+    val id: String? = "",
     val name: String = "",
     val lastname: String = "",
     val phone: String = "",
@@ -11,4 +11,4 @@ data class Customer(
 )
 
 // Constante para ventas rápidas
-val AnonymousCustomer = Customer(id = "0", name = "Consumidor Final", lastname = "")
+val AnonymousCustomer = Customer(id = null, name = "Consumidor Final", lastname = "")

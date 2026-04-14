@@ -36,12 +36,12 @@ class CommitOrderUseCase @Inject constructor(private val repository: OrderDraftR
 
         // 2. Preparamos el movimiento de CC solo si es un cliente real y hay deuda
         val transaction =
-            if (customer.id != "0" && debtDelta > 0f && payStatus == OrderPayStatus.PENDING) {
+            if (customer.id != null && debtDelta > 0f) {
                 CustomerTransaction(
                     clientId = customer.id,
                     orderId = "", // Se completará en el repositorio tras crear la orden
                     amount = debtDelta,
-                    note = "Venta a cuenta corriente",
+                    note = "A cuenta corriente",
                     type = TransactionType.SALE
                 )
             } else null

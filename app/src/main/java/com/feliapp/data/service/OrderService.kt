@@ -140,7 +140,7 @@ class OrderService @Inject constructor(
         }
 
         config.clientId?.let {
-            query = query.whereEqualTo("client", if (it == "0") null else it)
+            query = query.whereEqualTo("client", it)
         }
 
         config.dateRange?.let { (start, end) ->
