@@ -95,6 +95,40 @@ class OrderService @Inject constructor(
         }
     }
 
+    suspend fun payOrderWithTransaction(
+        order: RemoteOrder,
+        transaction: CustomerTransaction?
+    ): Boolean {
+        return try {
+            val batch = db.batch()
+
+            // 1. Actualizar la Orden
+            val orderRef = db.collection(COLLECTION_ORDERS).document(order.docId)
+            batch.set(orderRef, order, SetOptions.merge())
+
+            // 2. Si hay transacción (cliente real)
+            transaction?.let {
+                // Registrar el movimiento
+                val transRef = db.collection(COLLECTION_TRANSACTIONS).document()
+                batch.set(transRef, it)
+
+                // RESTAR del saldo del cliente (usamos increment con valor negativo)
+                val customerRef = db.collection(COLLECTION_CUSTOMERS).document(it.clientId)
+                batch.update(
+                    customerRef,
+                    "currentBalance",
+                    FieldValue.increment(it.amount.toDouble())
+                )
+            }
+
+            batch.commit().await()
+            true
+        } catch (e: Exception) {
+            Log.e("FeliAppOnly", "Error al procesar pago de orden", e)
+            false
+        }
+    }
+
     fun observeOrders(): Flow<List<OrderModel>> = callbackFlow {
         val listener = db.collection(COLLECTION_ORDERS)
             .orderBy("id", Query.Direction.DESCENDING)

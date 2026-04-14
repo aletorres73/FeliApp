@@ -3,6 +3,7 @@ package com.feliapp.data.repositories
 import com.feliapp.data.service.OrderService
 import com.feliapp.domain.entities.Page
 import com.feliapp.domain.interfaces.OrderRepositoryInterface
+import com.feliapp.domain.model.customers.CustomerTransaction
 import com.feliapp.domain.model.order.OrderModel
 import com.feliapp.domain.model.order.OrderQueryConfig
 import com.feliapp.domain.model.order.toRemote
@@ -35,5 +36,12 @@ class OrderRepository @Inject constructor(
 
     override fun resetPagination() {
         orderService.resetPagination()
+    }
+
+    override suspend fun payOrderWithTransaction(
+        updatedOrder: OrderModel,
+        transaction: CustomerTransaction?
+    ): Boolean {
+        return orderService.payOrderWithTransaction(updatedOrder.toRemote(), transaction)
     }
 }

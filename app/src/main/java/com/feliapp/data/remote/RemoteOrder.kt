@@ -7,6 +7,9 @@ import com.feliapp.domain.model.order.OrderStatus
 import com.google.firebase.firestore.PropertyName
 
 data class RemoteOrder(
+    @get:PropertyName("docId")
+    @set:PropertyName("docId")
+    var docId: String = "",
     @get:PropertyName("id")
     @set:PropertyName("id")
     var id: Int = 0,
@@ -46,6 +49,7 @@ data class RemoteOrder(
 )
 
 fun RemoteOrder.toDomain() = OrderModel(
+    docId = docId,
     id = id,
     status = status,
     payStatus = payStatus,

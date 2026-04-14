@@ -22,6 +22,7 @@ data class OrderModel(
 )
 
 fun OrderModel.toRemote() = RemoteOrder(
+    docId = docId,
     id = id,
     status = status,
     payStatus = payStatus,

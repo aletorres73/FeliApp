@@ -11,6 +11,7 @@ import com.feliapp.domain.model.order.OrderPayStatus
 import com.feliapp.domain.model.order.OrderQueryConfig
 import com.feliapp.domain.usescases.order.GetAllCustomers
 import com.feliapp.domain.usescases.order.LoadNextOrdersPageUseCase
+import com.feliapp.domain.usescases.order.PayOrderUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,6 +27,7 @@ import javax.inject.Inject
 @HiltViewModel
 class OrderPendingViewModel @Inject constructor(
     private val loadNextPage: LoadNextOrdersPageUseCase,
+    private val payOrderUseCase: PayOrderUseCase,
     private val getAllCustomers: GetAllCustomers
 ) : ViewModel() {
 
@@ -109,14 +111,30 @@ class OrderPendingViewModel @Inject constructor(
         }
     }
 
-    fun updateOrder(order: OrderModel, payed: Float, status: OrderPayStatus) {
+    fun updateOrder(order: OrderModel, amountPaid: Float) {
         viewModelScope.launch {
-            updatePayState(status, order.id, payed)
-            val result =
-                loadNextPage.updateOrder(order.docId, order.copy(payed = payed, payStatus = status))
-            if (result)
-                _state.update { it.copy(message = "Estado de pago actualizado") }
-            Log.i("FeliAppOnly", "OrderPendingViewModel --- updateOrder: $result")
+            _state.update { it.copy(loading = true) }
+
+            // Llamamos al nuevo flujo que descuenta deuda y crea transacción
+            val result = payOrderUseCase(order, amountPaid)
+
+            if (result) {
+                // Actualizamos la lista local para que la UI cambie al instante
+                val updatedOrders = _state.value.orders.map {
+                    if (it.docId == order.docId) {
+                        it.copy(payStatus = OrderPayStatus.PAID, payed = it.payed + amountPaid)
+                    } else it
+                }
+                _state.update {
+                    it.copy(
+                        orders = updatedOrders,
+                        message = "Pago registrado y deuda actualizada"
+                    )
+                }
+            } else {
+                _state.update { it.copy(message = "Error al procesar el pago") }
+            }
+            _state.update { it.copy(loading = false) }
         }
     }
 
