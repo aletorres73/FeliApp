@@ -63,7 +63,7 @@ class OrderService @Inject constructor(
     }
 
     suspend fun commitOrderWithTransaction(
-        order: OrderModel,
+        order: RemoteOrder,
         transaction: CustomerTransaction?
     ): Boolean {
         return try {

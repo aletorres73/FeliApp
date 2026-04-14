@@ -39,6 +39,6 @@ class InMemoryOrderDraftRepository @Inject constructor(
         order: OrderModel,
         transaction: CustomerTransaction?
     ): Boolean {
-        return service.commitOrderWithTransaction(order, transaction)
+        return service.commitOrderWithTransaction(order.toRemote(), transaction)
     }
 }
