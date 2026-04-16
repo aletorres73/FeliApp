@@ -60,7 +60,7 @@ class CustomerRepository @Inject constructor(firebase: FirebaseService) :
         } catch (e: Exception) {
             Firebase.crashlytics.recordException(e)
             Log.e("FeliAppOnly", "Error en saveClient: ${e.message}")
-            ""
+            "0"
         }
     }
 
