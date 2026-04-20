@@ -9,6 +9,7 @@ import com.feliapp.domain.model.order.OrderFilter
 import com.feliapp.domain.model.order.OrderModel
 import com.feliapp.domain.model.order.OrderPayStatus
 import com.feliapp.domain.model.order.OrderQueryConfig
+import com.feliapp.domain.model.order.PaymentMethod
 import com.feliapp.domain.usescases.order.GetAllCustomers
 import com.feliapp.domain.usescases.order.LoadNextOrdersPageUseCase
 import com.feliapp.domain.usescases.order.PayOrderUseCase
@@ -111,12 +112,12 @@ class OrderPendingViewModel @Inject constructor(
         }
     }
 
-    fun updateOrder(order: OrderModel, amountPaid: Float) {
+    fun updateOrder(order: OrderModel, amountPaid: Float, paymentMethod: PaymentMethod) {
         viewModelScope.launch {
             _state.update { it.copy(loading = true) }
 
             // Llamamos al nuevo flujo que descuenta deuda y crea transacción
-            val result = payOrderUseCase(order, amountPaid)
+            val result = payOrderUseCase(order, amountPaid, paymentMethod)
 
             if (result) {
                 // Actualizamos la lista local para que la UI cambie al instante

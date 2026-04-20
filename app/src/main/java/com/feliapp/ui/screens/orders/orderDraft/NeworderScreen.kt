@@ -199,11 +199,12 @@ fun NewOrderScreen(
                 vm.commitOrder(overlay.payStatus)
 
             if (overlay.payStatus == OrderPayStatus.PAID) {
-                AddPayedBottomSheet(overlay, vm::clearOverlay) { status, payed ->
+                AddPayedBottomSheet(overlay, vm::clearOverlay) { status, payed, paymentMethod ->
                     Log.i("FeliAppOnly", "NewOrderScreen --- status: $status, payed: $payed")
                     vm.commitOrder(
                         payStatus = status,
-                        payed = payed
+                        payed = payed,
+                        paymentMethod = paymentMethod
                     )
                 }
             }

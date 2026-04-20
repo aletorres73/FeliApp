@@ -4,6 +4,7 @@ import com.feliapp.domain.model.order.OrderItem
 import com.feliapp.domain.model.order.OrderModel
 import com.feliapp.domain.model.order.OrderPayStatus
 import com.feliapp.domain.model.order.OrderStatus
+import com.feliapp.domain.model.order.PaymentMethod
 import com.google.firebase.firestore.PropertyName
 
 data class RemoteOrder(
@@ -45,7 +46,10 @@ data class RemoteOrder(
     var comments: String? = null,
     @get:PropertyName("customerPayment")
     @set:PropertyName("customerPayment")
-    var customerPayment: Float = 0f
+    var customerPayment: Float = 0f,
+    @get:PropertyName("paymentMethod")
+    @set:PropertyName("paymentMethod")
+    var paymentMethod: PaymentMethod? = null
 )
 
 fun RemoteOrder.toDomain() = OrderModel(
@@ -61,5 +65,6 @@ fun RemoteOrder.toDomain() = OrderModel(
     cancelledAt = cancelledAt,
     client = client,
     comments = comments,
-    customerPayment = customerPayment
+    customerPayment = customerPayment,
+    paymentMethod = paymentMethod
 )

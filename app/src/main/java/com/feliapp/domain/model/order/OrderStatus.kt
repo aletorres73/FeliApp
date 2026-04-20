@@ -12,6 +12,11 @@ enum class OrderPayStatus {
     PAID
 }
 
+enum class PaymentMethod {
+    CASH,
+    TRANSFER
+}
+
 sealed class OrderStatusText(val text: String) {
     data object Draft : OrderStatusText("Borrador")
     data object Confirmed : OrderStatusText("Confirmado")

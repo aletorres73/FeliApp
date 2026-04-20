@@ -7,6 +7,7 @@ import com.feliapp.domain.model.customers.TransactionType
 import com.feliapp.domain.model.order.OrderDraft
 import com.feliapp.domain.model.order.OrderModel
 import com.feliapp.domain.model.order.OrderPayStatus
+import com.feliapp.domain.model.order.PaymentMethod
 import javax.inject.Inject
 
 class CommitOrderUseCase @Inject constructor(private val repository: OrderDraftRepository) {
@@ -15,7 +16,8 @@ class CommitOrderUseCase @Inject constructor(private val repository: OrderDraftR
         draft: OrderDraft,
         payStatus: OrderPayStatus,
         customerPayment: Float,
-        customer: Customer
+        customer: Customer,
+        paymentMethod: PaymentMethod?
     ): Boolean {
 
         // 1. Calculamos cuánto le queda debiendo el cliente al negocio
@@ -30,7 +32,8 @@ class CommitOrderUseCase @Inject constructor(private val repository: OrderDraftR
             payStatus = payStatus,
             payed = if (customerPayment < draft.total) customerPayment else draft.total,
             customerPayment = customerPayment,
-            client = customer.id
+            client = customer.id,
+            paymentMethod = paymentMethod
         )
 
 

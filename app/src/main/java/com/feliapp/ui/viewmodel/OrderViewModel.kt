@@ -7,6 +7,7 @@ import com.feliapp.domain.model.customers.AnonymousCustomer
 import com.feliapp.domain.model.customers.Customer
 import com.feliapp.domain.model.order.OrderDraft
 import com.feliapp.domain.model.order.OrderPayStatus
+import com.feliapp.domain.model.order.PaymentMethod
 import com.feliapp.domain.model.product.Product
 import com.feliapp.domain.usescases.order.AddProductToOrderDraftUseCase
 import com.feliapp.domain.usescases.order.ClearOrderDraftUseCase
@@ -138,7 +139,8 @@ class OrderViewModel @Inject constructor(
 
     fun commitOrder(
         payStatus: OrderPayStatus,
-        payed: Float = 0f
+        payed: Float = 0f,
+        paymentMethod: PaymentMethod? = null
     ) {
         viewModelScope.launch {
             try {
@@ -147,6 +149,7 @@ class OrderViewModel @Inject constructor(
                     payStatus = payStatus,
                     customerPayment = payed,
                     customer = _state.value.onCustomerSelected,
+                    paymentMethod = paymentMethod
                 )
                 Log.i("FeliAppOnly", "OrderViewModel--- result: $result")
 

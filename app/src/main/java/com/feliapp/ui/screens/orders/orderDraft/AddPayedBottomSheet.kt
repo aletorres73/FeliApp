@@ -3,6 +3,7 @@ package com.feliapp.ui.screens.orders.orderDraft
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -12,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -33,6 +35,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.feliapp.domain.model.order.OrderPayStatus
+import com.feliapp.domain.model.order.PaymentMethod
 import com.feliapp.ui.viewmodel.OrderViewModel
 import kotlinx.coroutines.launch
 
@@ -42,7 +45,7 @@ fun AddPayedBottomSheet(
 //    vm: OrderViewModel,
     overlay: OrderViewModel.OrderOverlay.ConfirmOrder,
     clearOverlay: () -> Unit,
-    commitOrder: (status: OrderPayStatus, amountPaid: Float) -> Unit
+    commitOrder: (status: OrderPayStatus, amountPaid: Float, paymentMethod: PaymentMethod?) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     val scopeModal = rememberCoroutineScope()
@@ -68,8 +71,9 @@ fun AddPayedBottomSheet(
 
             var payed by remember { mutableStateOf("") }
             val focusRequester = remember { FocusRequester() }
+            var paymentMethod by remember { mutableStateOf(PaymentMethod.CASH) }
 
-            val subtotal = overlay.draft.subtotal
+//            val subtotal = overlay.draft.subtotal
             val total = overlay.draft.total
 
             // Estado derivado: cálculo automático del vuelto
@@ -89,6 +93,22 @@ fun AddPayedBottomSheet(
                 text = "Total: $${"%.2f".format(total)}",
                 style = MaterialTheme.typography.bodyLarge
             )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                InputChip(
+                    onClick = { paymentMethod = PaymentMethod.CASH },
+                    label = { Text("Efectivo") },
+                    selected = paymentMethod == PaymentMethod.CASH
+                )
+                InputChip(
+                    onClick = { paymentMethod = PaymentMethod.TRANSFER },
+                    label = { Text("Transferencia") },
+                    selected = paymentMethod == PaymentMethod.TRANSFER
+                )
+            }
 
             OutlinedTextField(
                 value = payed,
@@ -136,6 +156,7 @@ fun AddPayedBottomSheet(
                         commitOrder(
                             overlay.payStatus,
                             paid,
+                            paymentMethod
                         )
                     }
                 },
@@ -143,7 +164,7 @@ fun AddPayedBottomSheet(
             ) {
                 Text("Aceptar")
             }
-            Spacer(Modifier.height(35.dp))
+            Spacer(Modifier.height(40.dp))
         }
     }
 }

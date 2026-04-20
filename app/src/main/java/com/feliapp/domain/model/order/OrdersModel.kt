@@ -18,7 +18,8 @@ data class OrderModel(
     val cancelledAt: Long? = null,
     val client: String? = null,
     val comments: String? = null,
-    val customerPayment: Float = 0f
+    val customerPayment: Float = 0f,
+    val paymentMethod: PaymentMethod? = null
 )
 
 fun OrderModel.toRemote() = RemoteOrder(
@@ -34,7 +35,8 @@ fun OrderModel.toRemote() = RemoteOrder(
     cancelledAt = cancelledAt,
     client = client,
     comments = comments,
-    customerPayment = customerPayment
+    customerPayment = customerPayment,
+    paymentMethod = paymentMethod
 )
 
 fun Long.toFormattedDate(): String {

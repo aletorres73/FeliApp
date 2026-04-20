@@ -2,6 +2,7 @@ package com.feliapp.ui.screens.orders.ordersPendings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -27,11 +29,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.feliapp.domain.model.order.OrderModel
+import com.feliapp.domain.model.order.PaymentMethod
 
 @Composable
 fun UpdatePayedValueBottomSheet(
     order: OrderModel,
-    updateOrder: (Float) -> Unit
+    updateOrder: (Float, PaymentMethod) -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -44,6 +47,7 @@ fun UpdatePayedValueBottomSheet(
         var payed by remember { mutableStateOf("") }
         val focusRequester = remember { FocusRequester() }
 
+        var paymentMethod by remember { mutableStateOf(PaymentMethod.CASH) }
         val total = order.total
 
         // Estado derivado: cálculo automático del vuelto
@@ -63,6 +67,23 @@ fun UpdatePayedValueBottomSheet(
             text = "Total: $${"%.2f".format(total)}",
             style = MaterialTheme.typography.bodyLarge
         )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            InputChip(
+                onClick = { paymentMethod = PaymentMethod.CASH },
+                label = { Text("Efectivo") },
+                selected = paymentMethod == PaymentMethod.CASH
+            )
+            InputChip(
+                onClick = { paymentMethod = PaymentMethod.TRANSFER },
+                label = { Text("Transferencia") },
+                selected = paymentMethod == PaymentMethod.TRANSFER
+            )
+        }
+
 
         OutlinedTextField(
             value = payed,
@@ -107,7 +128,7 @@ fun UpdatePayedValueBottomSheet(
 
                 // Validación mínima antes de confirmar
                 if (paidFloat != null && paidFloat >= 0f) {
-                    updateOrder(paidFloat)
+                    updateOrder(paidFloat, paymentMethod)
                 }
             },
             enabled = payed.toFloatOrNull() != null

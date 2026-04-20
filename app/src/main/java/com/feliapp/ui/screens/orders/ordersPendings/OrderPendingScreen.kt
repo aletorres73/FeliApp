@@ -279,10 +279,11 @@ private fun OrderBottomSheetHandler(
             }
 
             is OrderBottomSheet.UpdatePayedValue -> {
-                UpdatePayedValueBottomSheet(sheet.order) { payed ->
+                UpdatePayedValueBottomSheet(sheet.order) { payed, paymentMethod ->
                     vm.updateOrder(
                         order = sheet.order,
                         amountPaid = payed,
+                        paymentMethod = paymentMethod
                     )
                     Log.i("FeliAppOnly", "OrderPendingScreen --- payed: $payed")
                     onDismiss()

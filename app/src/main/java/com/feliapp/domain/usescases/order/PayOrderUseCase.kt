@@ -5,12 +5,17 @@ import com.feliapp.domain.model.customers.CustomerTransaction
 import com.feliapp.domain.model.customers.TransactionType
 import com.feliapp.domain.model.order.OrderModel
 import com.feliapp.domain.model.order.OrderPayStatus
+import com.feliapp.domain.model.order.PaymentMethod
 import javax.inject.Inject
 
 class PayOrderUseCase @Inject constructor(
     private val repository: OrderRepositoryInterface // El que tiene acceso al OrderService
 ) {
-    suspend operator fun invoke(order: OrderModel, amountPaid: Float): Boolean {
+    suspend operator fun invoke(
+        order: OrderModel,
+        amountPaid: Float,
+        paymentMethod: PaymentMethod?
+    ): Boolean {
         // 1. Si la orden ya estaba paga, no hacemos nada
         if (order.payStatus == OrderPayStatus.PAID) return false
 
@@ -29,7 +34,8 @@ class PayOrderUseCase @Inject constructor(
         // 3. Actualizamos el modelo de la orden
         val updatedOrder = order.copy(
             payed = order.payed + amountPaid,
-            payStatus = OrderPayStatus.PAID
+            payStatus = OrderPayStatus.PAID,
+            paymentMethod = paymentMethod
         )
 
         // 4. Llamamos a una nueva función en el repositorio/service
