@@ -19,7 +19,7 @@ data class OrderModel(
     val client: String? = null,
     val comments: String? = null,
     val customerPayment: Float = 0f,
-    val paymentMethod: PaymentMethod? = null
+    val paymentMethod: List<PaymentMethod>? = null
 )
 
 fun OrderModel.toRemote() = RemoteOrder(

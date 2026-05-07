@@ -9,19 +9,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imeNestedScroll
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.InputChip
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,142 +28,216 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.feliapp.domain.model.order.OrderPayStatus
 import com.feliapp.domain.model.order.PaymentMethod
+import com.feliapp.domain.model.order.PaymentType
 import com.feliapp.ui.viewmodel.OrderViewModel
 import kotlinx.coroutines.launch
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 fun AddPayedBottomSheet(
-//    vm: OrderViewModel,
     overlay: OrderViewModel.OrderOverlay.ConfirmOrder,
     clearOverlay: () -> Unit,
-    commitOrder: (status: OrderPayStatus, amountPaid: Float, paymentMethod: PaymentMethod?) -> Unit
+    commitOrder: (status: OrderPayStatus, amountPaid: Float, paymentMethod: List<PaymentMethod>?) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     val scopeModal = rememberCoroutineScope()
 
+    // 1. Estados de Interfaz (Basados en el CheckoutModal de React)
+    val total = overlay.draft.total
+    var activeMode by remember { mutableStateOf("CASH") } // "CASH", "TRANSFER", "MIXED"
+
+    var cashInput by remember { mutableStateOf(total.toString()) }
+    var transferInput by remember { mutableStateOf("0") }
+
+    // 2. Lógica de Reseteo (Equivalente al useEffect de React)
+    // Usamos LaunchedEffect para reaccionar al cambio de modo
+    LaunchedEffect(activeMode) {
+        when (activeMode) {
+            "CASH" -> {
+                cashInput = total.toString(); transferInput = "0"
+            }
+
+            "TRANSFER" -> {
+                cashInput = "0"; transferInput = total.toString()
+            }
+
+            "MIXED" -> {
+                cashInput = (total / 2).toString()
+                transferInput = (total / 2).toString()
+            }
+        }
+    }
+
+    // 3. Cálculos Dinámicos
+    val numCash = cashInput.toFloatOrNull() ?: 0f
+    val numTransfer = transferInput.toFloatOrNull() ?: 0f
+    val totalPayed = numCash + numTransfer
+    val remanente = total - totalPayed
+
+    // Vuelto: Solo sobre el excedente de efectivo tras cubrir lo que no pagó la transferencia
+    val vuelto = if (numCash > (total - numTransfer)) numCash - (total - numTransfer) else 0f
+
+    val finalStatus = if (totalPayed >= total) OrderPayStatus.PAID else OrderPayStatus.PENDING
+
     ModalBottomSheet(
         modifier = Modifier.imeNestedScroll(),
-        onDismissRequest = {
-            scopeModal.launch {
-                sheetState.hide()
-                clearOverlay()
-            }
-        },
-        sheetState = sheetState
+        onDismissRequest = { scopeModal.launch { sheetState.hide(); clearOverlay() } },
+        sheetState = sheetState,
     ) {
-
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            Text(text = "Finalizar Venta", style = MaterialTheme.typography.headlineSmall)
 
-            var payed by remember { mutableStateOf("") }
-            val focusRequester = remember { FocusRequester() }
-            var paymentMethod by remember { mutableStateOf(PaymentMethod.CASH) }
-
-//            val subtotal = overlay.draft.subtotal
-            val total = overlay.draft.total
-
-            // Estado derivado: cálculo automático del vuelto
-            val change by remember(payed, total) {
-                derivedStateOf {
-                    val paidFloat = payed.toFloatOrNull() ?: 0f
-                    paidFloat - total
+            // Selector de Modo de Pago (Tabs)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    "CASH" to "Efectivo",
+                    "TRANSFER" to "Transf.",
+                    "MIXED" to "Mixto"
+                ).forEach { (mode, label) ->
+                    InputChip(
+                        modifier = Modifier.weight(1f),
+                        selected = activeMode == mode,
+                        onClick = { activeMode = mode },
+                        label = {
+                            Text(
+                                label,
+                                modifier = Modifier.fillMaxWidth(),
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    )
                 }
             }
 
-            Text(
-                text = "Agregar monto a pagar",
-                style = MaterialTheme.typography.titleMedium
-            )
-
-            Text(
-                text = "Total: $${"%.2f".format(total)}",
-                style = MaterialTheme.typography.bodyLarge
-            )
-
+            // Inputs Dinámicos
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                InputChip(
-                    onClick = { paymentMethod = PaymentMethod.CASH },
-                    label = { Text("Efectivo") },
-                    selected = paymentMethod == PaymentMethod.CASH
-                )
-                InputChip(
-                    onClick = { paymentMethod = PaymentMethod.TRANSFER },
-                    label = { Text("Transferencia") },
-                    selected = paymentMethod == PaymentMethod.TRANSFER
-                )
+                if (activeMode == "CASH" || activeMode == "MIXED") {
+                    OutlinedTextField(
+                        value = cashInput,
+                        onValueChange = {
+                            if (it.isEmpty() || it.count { c -> c == '.' } <= 1) cashInput = it
+                        },
+                        modifier = Modifier.weight(1f),
+                        label = { Text("Efectivo") },
+                        prefix = { Text("$") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    )
+                }
+                if (activeMode == "TRANSFER" || activeMode == "MIXED") {
+                    OutlinedTextField(
+                        value = transferInput,
+                        onValueChange = {
+                            if (it.isEmpty() || it.count { c -> c == '.' } <= 1) transferInput = it
+                        },
+                        modifier = Modifier.weight(1f),
+                        label = { Text("Transf.") },
+                        prefix = { Text("$") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    )
+                }
             }
 
-            OutlinedTextField(
-                value = payed,
-                onValueChange = { newValue ->
-                    // Permite vacío o solo un punto decimal
-                    if (newValue.isEmpty() || newValue.count { it == '.' } <= 1) {
-                        payed = newValue
-                    }
-                },
+            // Resumen de Pago (Caja de Estilo React)
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .focusRequester(focusRequester),
-                prefix = { Text("$") },
-                singleLine = true,
-                textStyle = LocalTextStyle.current.copy(
-                    textAlign = TextAlign.Center,
-                    fontSize = MaterialTheme.typography.headlineSmall.fontSize
-                ),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                shape = RoundedCornerShape(12.dp)
-            )
-
-            // Mostrar vuelto o faltante solo si hay algo escrito
-            if (payed.isNotEmpty()) {
-                Text(
-                    text = if (change >= 0f)
-                        "Vuelto: $${"%.2f".format(change)}"
-                    else
-                        "Faltan: $${"%.2f".format(-change)}",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = if (change >= 0f)
-                        MaterialTheme.colorScheme.primary
-                    else
-                        MaterialTheme.colorScheme.error
+                    .padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                ResumeRow("Total Venta:", "$${"%.2f".format(total)}")
+                ResumeRow(
+                    "Total Abonado:",
+                    "$${"%.2f".format(totalPayed)}",
+                    color = Color(0xFF54C4F0)
                 )
+
+                if (remanente > 0) {
+                    ResumeRow(
+                        "Deuda Restante:",
+                        "$${"%.2f".format(remanente)}",
+                        color = Color(0xFFFF5252)
+                    )
+                } else {
+                    ResumeRow(
+                        "Vuelto (Efectivo):",
+                        "$${"%.2f".format(vuelto)}",
+                        color = Color(0xFF51CF66)
+                    )
+                }
             }
 
             FilledTonalButton(
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {
-                    val paid = payed.toFloatOrNull()
-
-                    if (paid != null && paid >= 0f) {
-
-                        commitOrder(
-                            overlay.payStatus,
-                            paid,
-                            paymentMethod
+                    val methods = mutableListOf<PaymentMethod>()
+                    if (numCash > 0) {
+                        // El monto en el método de pago no debe incluir el vuelto físico
+                        val actualCashAmount =
+                            if (numCash > (total - numTransfer)) (total - numTransfer) else numCash
+                        methods.add(
+                            PaymentMethod(
+                                type = PaymentType.CASH,
+                                amount = actualCashAmount
+                            )
                         )
                     }
+                    if (numTransfer > 0) {
+                        methods.add(
+                            PaymentMethod(
+                                type = PaymentType.TRANSFER,
+                                amount = numTransfer
+                            )
+                        )
+                    }
+
+                    commitOrder(finalStatus, totalPayed, methods)
                 },
-                enabled = payed.toFloatOrNull() != null
+                enabled = totalPayed > 0f || finalStatus == OrderPayStatus.PENDING,
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = if (remanente > 0) Color(0xFFFFAB40) else MaterialTheme.colorScheme.primaryContainer
+                )
             ) {
-                Text("Aceptar")
+                Text(
+                    when {
+                        remanente == total -> "Pendiente"
+                        remanente > 0 -> "Pago Parcial"
+                        else -> "Finalizar Venta"
+                    }
+                )
             }
-            Spacer(Modifier.height(40.dp))
+            Spacer(Modifier.height(32.dp))
         }
+    }
+}
+
+@Composable
+fun ResumeRow(label: String, value: String, color: Color = Color.Unspecified) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(text = label, style = MaterialTheme.typography.bodyMedium, color = Color.Gray)
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            color = color,
+            fontWeight = FontWeight.Bold
+        )
     }
 }

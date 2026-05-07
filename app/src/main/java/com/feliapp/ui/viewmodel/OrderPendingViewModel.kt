@@ -112,7 +112,7 @@ class OrderPendingViewModel @Inject constructor(
         }
     }
 
-    fun updateOrder(order: OrderModel, amountPaid: Float, paymentMethod: PaymentMethod) {
+    fun updateOrder(order: OrderModel, amountPaid: Float, paymentMethod: List<PaymentMethod>) {
         viewModelScope.launch {
             _state.update { it.copy(loading = true) }
 

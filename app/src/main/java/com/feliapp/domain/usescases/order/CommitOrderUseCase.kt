@@ -17,7 +17,7 @@ class CommitOrderUseCase @Inject constructor(private val repository: OrderDraftR
         payStatus: OrderPayStatus,
         customerPayment: Float,
         customer: Customer,
-        paymentMethod: PaymentMethod?
+        paymentMethod: List<PaymentMethod>?
     ): Boolean {
 
         // 1. Calculamos cuánto le queda debiendo el cliente al negocio

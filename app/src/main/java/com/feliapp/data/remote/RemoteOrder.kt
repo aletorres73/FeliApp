@@ -49,7 +49,7 @@ data class RemoteOrder(
     var customerPayment: Float = 0f,
     @get:PropertyName("paymentMethod")
     @set:PropertyName("paymentMethod")
-    var paymentMethod: PaymentMethod? = null
+    var paymentMethod: List<PaymentMethod>? = null
 )
 
 fun RemoteOrder.toDomain() = OrderModel(

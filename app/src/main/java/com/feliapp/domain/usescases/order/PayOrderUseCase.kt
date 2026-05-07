@@ -14,7 +14,7 @@ class PayOrderUseCase @Inject constructor(
     suspend operator fun invoke(
         order: OrderModel,
         amountPaid: Float,
-        paymentMethod: PaymentMethod?
+        paymentMethod: List<PaymentMethod>?
     ): Boolean {
         // 1. Si la orden ya estaba paga, no hacemos nada
         if (order.payStatus == OrderPayStatus.PAID) return false
@@ -27,7 +27,8 @@ class PayOrderUseCase @Inject constructor(
                 orderId = order.docId,
                 amount = -amountPaid, // NEGATIVO para restar de la deuda
                 note = "Pago de orden #${order.id}",
-                type = TransactionType.PAY
+                type = TransactionType.PAY,
+                paymentMethod = paymentMethod
             )
         } else null
 

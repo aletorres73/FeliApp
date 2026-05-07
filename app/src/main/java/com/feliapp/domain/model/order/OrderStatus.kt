@@ -12,10 +12,18 @@ enum class OrderPayStatus {
     PAID
 }
 
-enum class PaymentMethod {
+enum class PaymentType {
     CASH,
-    TRANSFER
+    TRANSFER,
+    MIXED,
+    QR,
+    CARD
 }
+
+data class PaymentMethod(
+    var type: PaymentType = PaymentType.CASH,
+    val amount: Float = 0f
+)
 
 sealed class OrderStatusText(val text: String) {
     data object Draft : OrderStatusText("Borrador")

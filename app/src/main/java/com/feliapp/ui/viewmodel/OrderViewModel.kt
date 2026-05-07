@@ -140,7 +140,7 @@ class OrderViewModel @Inject constructor(
     fun commitOrder(
         payStatus: OrderPayStatus,
         payed: Float = 0f,
-        paymentMethod: PaymentMethod? = null
+        paymentMethod: List<PaymentMethod>? = null
     ) {
         viewModelScope.launch {
             try {
