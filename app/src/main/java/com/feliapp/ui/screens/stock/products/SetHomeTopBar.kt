@@ -85,6 +85,7 @@ fun SetHomeTopBar(
                 onSearchIconClick = {
                     vm.showSearch(true)
                 },
+                onOpenRestockReport = vm::openRestockReport,
                 onMenuIconClick = { nav -> onMenuIconClick(nav) }
             )
         }

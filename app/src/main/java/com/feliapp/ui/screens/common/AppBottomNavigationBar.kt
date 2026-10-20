@@ -22,7 +22,7 @@ import com.feliapp.ui.navigation.NavStock
 
 sealed class BottomNavItem(val title: String, val icon: ImageVector, val route: Any) {
     object Stock : BottomNavItem("Stock", Icons.AutoMirrored.Filled.List, NavStock)
-    object Pending : BottomNavItem("Pendientes", Icons.AutoMirrored.Filled.ReceiptLong, NavPending)
+    object Pending : BottomNavItem("Ventas", Icons.AutoMirrored.Filled.ReceiptLong, NavPending)
     object Promotions : BottomNavItem("Ofertas", Icons.Default.LocalOffer, NavPromotions)
     object Finance : BottomNavItem("Finanzas", Icons.Default.AccountBalanceWallet, NavDashboard)
 }

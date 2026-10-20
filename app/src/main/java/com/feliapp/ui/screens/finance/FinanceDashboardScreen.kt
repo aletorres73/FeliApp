@@ -29,7 +29,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.feliapp.domain.model.finance.TopProductSales
-import com.feliapp.domain.model.product.Product
 import com.feliapp.ui.viewmodel.FinanceViewModel
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -148,29 +147,6 @@ fun FinanceDashboardScreen(
                     dashboard.topProducts,
                     key = { "top-${it.productId}" }
                 ) { item -> TopProductCard(item) }
-
-                item {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Alerta de stock bajo",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
-                if (dashboard.lowStockProducts.isEmpty()) {
-                    item {
-                        Text(
-                            text = "No hay productos con stock bajo.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-                items(
-                    dashboard.lowStockProducts,
-                    key = { "low-${it.id}" }
-                ) { product -> LowStockCard(product) }
             }
         }
     }
@@ -242,35 +218,6 @@ private fun TopProductCard(product: TopProductSales) {
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary
-            )
-        }
-    }
-}
-
-@Composable
-private fun LowStockCard(product: Product) {
-    val quantity = if (product.saleWeight) "${product.weight} kg" else product.stock.toString()
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.errorContainer
-        ),
-        shape = MaterialTheme.shapes.small,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(
-                text = product.article,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onErrorContainer
-            )
-            Text(
-                text = "Stock actual: $quantity",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onErrorContainer
             )
         }
     }

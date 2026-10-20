@@ -14,14 +14,9 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
-import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.LocalOffer
-import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.Card
@@ -39,14 +34,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.feliapp.ui.navigation.NavDashboard
 import com.feliapp.ui.navigation.NavExpenses
 import com.feliapp.ui.navigation.NavLedger
-import com.feliapp.ui.navigation.NavNotifications
-import com.feliapp.ui.navigation.NavPending
-import com.feliapp.ui.navigation.NavPromotions
 import com.feliapp.ui.navigation.NavPurchases
-import com.feliapp.ui.navigation.NavStock
 import com.feliapp.ui.theme.LocalThemeController
 
 private data class NavSheetOption(
@@ -68,24 +58,6 @@ fun AppNavigationBottomSheet(
 
     val options = listOf(
         NavSheetOption(
-            "Stock y Catálogo",
-            "Gestión de productos y precios",
-            Icons.AutoMirrored.Filled.List,
-            NavStock
-        ),
-        NavSheetOption(
-            "Pedidos Pendientes",
-            "Control de ventas y cobros",
-            Icons.AutoMirrored.Filled.ReceiptLong,
-            NavPending
-        ),
-        NavSheetOption(
-            "Promociones",
-            "Ofertas y descuentos activos",
-            Icons.Default.LocalOffer,
-            NavPromotions
-        ),
-        NavSheetOption(
             "Cuenta Corriente",
             "Saldos y libreta de clientes",
             Icons.Default.People,
@@ -102,18 +74,6 @@ fun AppNavigationBottomSheet(
             "Registro de costos operativos",
             Icons.AutoMirrored.Filled.TrendingDown,
             NavExpenses
-        ),
-        NavSheetOption(
-            "Dashboard",
-            "Resumen financiero general",
-            Icons.Default.AccountBalanceWallet,
-            NavDashboard
-        ),
-        NavSheetOption(
-            "Notificaciones",
-            "Alertas de stock y vencimiento",
-            Icons.Default.Notifications,
-            NavNotifications
         )
     )
 
