@@ -68,6 +68,18 @@ internal fun FinanceFeedback(state: com.feliapp.ui.viewmodel.FinanceViewModel.Ui
 internal fun money(value: Double): String =
     NumberFormat.getCurrencyInstance(Locale.forLanguageTag("es-AR")).format(value)
 
+internal fun formatQuantity(value: Double): String {
+    val rounded = (value * 100).let { Math.round(it) } / 100.0
+    if (rounded % 1.0 == 0.0) {
+        return rounded.toLong().toString()
+    }
+    val df = java.text.DecimalFormat(
+        "#,##0.##",
+        java.text.DecimalFormatSymbols(Locale.forLanguageTag("es-AR"))
+    )
+    return df.format(rounded)
+}
+
 internal fun dateTime(value: Long): String = if (value <= 0L) "Sin fecha" else
     SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.forLanguageTag("es-AR")).format(Date(value))
 

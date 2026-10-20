@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FilterAlt
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.DatePicker
@@ -71,7 +72,8 @@ import com.feliapp.ui.viewmodel.OrderPendingViewModel
 @Composable
 fun OrderPendingScreen(
     vm: OrderPendingViewModel = hiltViewModel(),
-    onBackPressed: () -> Unit = {}
+    onBackPressed: () -> Unit = {},
+    onNavigateToLedger: () -> Unit = {}
 ) {
 
     val state by vm.state.collectAsState()
@@ -110,6 +112,14 @@ fun OrderPendingScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Volver"
+                        )
+                    }
+                },
+                actions = {
+                    IconButton(onClick = onNavigateToLedger) {
+                        Icon(
+                            imageVector = Icons.Default.People,
+                            contentDescription = "Cuenta Corriente"
                         )
                     }
                 }

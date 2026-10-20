@@ -1,5 +1,6 @@
 package com.feliapp.ui.screens.finance
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -42,7 +43,9 @@ private val financeZone = ZoneId.of("America/Argentina/Buenos_Aires")
 @Composable
 fun FinanceDashboardScreen(
     viewModel: FinanceViewModel = hiltViewModel(),
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onNavigateToExpenses: () -> Unit = {},
+    onNavigateToLedger: () -> Unit = {}
 ) {
     val state by viewModel.state.collectAsState()
     var range by remember { mutableStateOf(DashboardRange.TODAY) }
@@ -104,7 +107,8 @@ fun FinanceDashboardScreen(
                     MetricCard(
                         title = "Pendiente de Cobro",
                         value = money(dashboard.pendingToCollect),
-                        subtitle = "Ventas a crédito / fiado"
+                        subtitle = "Ventas a crédito de clientes (Cuenta Corriente)",
+                        onClick = onNavigateToLedger
                     )
                 }
                 item {
@@ -115,7 +119,8 @@ fun FinanceDashboardScreen(
                             money(
                                 dashboard.transferExpenses
                             )
-                        }"
+                        }",
+                        onClick = onNavigateToExpenses
                     )
                 }
                 item {
@@ -153,13 +158,20 @@ fun FinanceDashboardScreen(
 }
 
 @Composable
-private fun MetricCard(title: String, value: String, subtitle: String) {
+private fun MetricCard(
+    title: String,
+    value: String,
+    subtitle: String,
+    onClick: (() -> Unit)? = null
+) {
     Card(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
         ),
         shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -208,7 +220,7 @@ private fun TopProductCard(product: TopProductSales) {
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "Unidades vendidas: ${product.quantity}",
+                    text = "Unidades vendidas: ${formatQuantity(product.quantity)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

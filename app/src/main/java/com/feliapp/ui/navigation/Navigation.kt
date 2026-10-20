@@ -142,9 +142,10 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
                 }
             }
             composable<NavPending> {
-                OrderPendingScreen {
-                    navController.popBackStack()
-                }
+                OrderPendingScreen(
+                    onBackPressed = { navController.popBackStack() },
+                    onNavigateToLedger = { navController.navigate(NavLedger) }
+                )
             }
             composable<NavPromotions> {
                 PromotionsScreen(onBack = {
@@ -161,7 +162,11 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
                 ExpensesScreen(onBack = { navController.popBackStack() })
             }
             composable<NavDashboard> {
-                FinanceDashboardScreen(onBack = { navController.popBackStack() })
+                FinanceDashboardScreen(
+                    onBack = { navController.popBackStack() },
+                    onNavigateToExpenses = { navController.navigate(NavExpenses) },
+                    onNavigateToLedger = { navController.navigate(NavLedger) }
+                )
             }
             composable<NavNotifications> {
                 NotificationsScreen(onBack = { navController.popBackStack() })
