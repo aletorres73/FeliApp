@@ -1,30 +1,41 @@
 package com.feliapp.ui.screens.stock.products
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ShoppingCart
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.feliapp.domain.model.product.ExpirationState
 import com.feliapp.domain.model.product.Product
@@ -33,10 +44,14 @@ import com.feliapp.domain.model.product.StockLevel
 import com.feliapp.domain.model.product.expirationState
 import com.feliapp.domain.model.product.isSlowMover
 import com.feliapp.domain.model.product.stockLevel
+import com.feliapp.ui.theme.StockEmptyColor
+import com.feliapp.ui.theme.StockLowColor
+import com.feliapp.ui.theme.StockOkColor
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProductItem(
     product: Product,
@@ -50,209 +65,268 @@ fun ProductItem(
 ) {
     val level = product.stockLevel()
 
-    val containerColor = when (level) {
-        StockLevel.OK -> MaterialTheme.colorScheme.surface
-        StockLevel.LOW -> MaterialTheme.colorScheme.tertiaryContainer
-        StockLevel.CRITICAL -> MaterialTheme.colorScheme.errorContainer
+    val (stockAccentColor, badgeBg, badgeFg, labelText) = when (level) {
+        StockLevel.OK -> Quadruple(
+            StockOkColor,
+            MaterialTheme.colorScheme.secondaryContainer,
+            MaterialTheme.colorScheme.onSecondaryContainer,
+            "Disponible"
+        )
+
+        StockLevel.LOW -> Quadruple(
+            StockLowColor,
+            MaterialTheme.colorScheme.tertiaryContainer,
+            MaterialTheme.colorScheme.onTertiaryContainer,
+            "Bajo stock"
+        )
+
+        StockLevel.CRITICAL -> Quadruple(
+            StockEmptyColor,
+            MaterialTheme.colorScheme.errorContainer,
+            MaterialTheme.colorScheme.onErrorContainer,
+            "Sin stock"
+        )
     }
 
-    val label = when (level) {
-        StockLevel.OK -> "Disponible"
-        StockLevel.LOW -> "Bajo stock"
-        StockLevel.CRITICAL -> "Sin stock"
-    }
-
-    ElevatedCard(
+    OutlinedCard(
         shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.outlinedCardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer
+        ),
+        border = CardDefaults.outlinedCardBorder(enabled = true),
         modifier = modifier
             .fillMaxWidth()
-            .clickable { onStockClick(ProductAction.Edit) },
+            .clickable { onStockClick(ProductAction.Edit) }
     ) {
-        Column(Modifier.padding(8.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+        ) {
+            // Left Stock Status Accent Line (5dp)
+            Box(
+                modifier = Modifier
+                    .width(5.dp)
+                    .fillMaxHeight()
+                    .background(stockAccentColor)
+            )
 
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top,
+            // Inner Content Column (Padding 14.dp)
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-
-                Column(
-                    horizontalAlignment = Alignment.Start,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                // Top Level: Product Identity & Commercial Module
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Top
                 ) {
-                    val inventoryText =
-                        if (product.saleWeight)
-                            "Peso: ${product.weight} kg"
-                        else
-                            "Stock: ${product.stock}"
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (onSelectionChange != null) {
-                            Checkbox(
-                                checked = selected,
-                                onCheckedChange = onSelectionChange,
-                                enabled = selectionEnabled
-                            )
-                        }
-                        Text(
-                            text = product.article,
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                    }
-
-                    val expirationState = product.expirationState()
-                    if (product.isCombo || isGroup || !product.parentId.isNullOrBlank() ||
-                        expirationState != null || product.isSlowMover() || product.pricingReviewPending
+                    // Left Column: Name & Metadata
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            if (isGroup) AssistChip(onClick = {}, label = { Text("Grupo") })
-                            if (!product.parentId.isNullOrBlank()) AssistChip(
-                                onClick = {},
-                                label = { Text("Hijo") })
-                            if (product.isCombo) AssistChip(
-                                onClick = {},
-                                label = { Text("Combo: ${product.comboComponents.size}") })
-                            when (expirationState) {
-                                ExpirationState.EXPIRED -> AssistChip(
-                                    onClick = {},
-                                    label = { Text("Vencido") },
-                                    colors = AssistChipDefaults.assistChipColors(
-                                        containerColor = MaterialTheme.colorScheme.errorContainer
-                                    )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            if (onSelectionChange != null) {
+                                Checkbox(
+                                    checked = selected,
+                                    onCheckedChange = onSelectionChange,
+                                    enabled = selectionEnabled
                                 )
-
-                                ExpirationState.EXPIRING_SOON -> AssistChip(
-                                    onClick = {},
-                                    label = { Text("Vence pronto") },
-                                    colors = AssistChipDefaults.assistChipColors(
-                                        containerColor = MaterialTheme.colorScheme.tertiaryContainer
-                                    )
-                                )
-
-                                null -> Unit
+                                Spacer(modifier = Modifier.width(4.dp))
                             }
-                            if (product.isSlowMover()) AssistChip(
-                                onClick = {},
-                                label = { Text("Baja rotacion") })
-                            if (product.pricingReviewPending) AssistChip(
-                                onClick = {},
-                                label = { Text("Revisar precio") },
-                                colors = AssistChipDefaults.assistChipColors(
-                                    containerColor = MaterialTheme.colorScheme.tertiaryContainer
-                                )
+                            Text(
+                                text = if (product.article.isBlank()) product.branch else product.article,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        val inventoryText =
+                            if (product.saleWeight) "Peso: ${product.weight} kg" else "Stock: ${product.stock} u"
+                        Text(
+                            text = "${product.branch} · $inventoryText",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+
+                        if (product.id.isNotBlank()) {
+                            Text(
+                                text = "Cód: ${product.id}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.outline,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
-                    product.expirationDate?.let {
-                        Text(
-                            "Vencimiento: ${
-                                SimpleDateFormat(
-                                    "dd/MM/yyyy",
-                                    Locale.getDefault()
-                                ).format(Date(it))
-                            }",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    if (product.isCombo && product.comboComponents.isNotEmpty()) {
-                        Text(
-                            "Componentes: ${product.comboComponents.joinToString { "${it.productId} x ${it.quantity}" }}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
 
-                    Text(
-                        text = "${product.branch} · $inventoryText",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Spacer(modifier = Modifier.width(12.dp))
 
-                    if (product.id.isNotBlank()) {
-                        Spacer(Modifier.height(2.dp))
+                    // Right Column: Price & Add Button
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val formattedPrice = if (product.price % 1f == 0f) {
+                            "$ ${product.price.toInt()}"
+                        } else {
+                            "$ ${"%.2f".format(product.price)}"
+                        }
+
                         Text(
-                            text = "Cod: ${product.id}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = formattedPrice,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1
                         )
-                    }
-                    if (product.unitsPerBulk != null || product.bulkCost != null || product.lastSupplierId != null) {
-                        Text(
-                            "Bulto: ${product.unitsPerBulk ?: "-"} un. - costo \$${product.bulkCost ?: 0.0} - proveedor ${product.lastSupplierId ?: "-"}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+
+                        FilledTonalButton(
+                            onClick = { onStockClick(ProductAction.AddToOrder) },
+                            enabled = product.stock > 0 || product.weight > 0.0,
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ShoppingCart,
+                                contentDescription = "Agregar al pedido",
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Agregar",
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
                     }
                 }
 
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally
+                // Section Divider
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    thickness = 1.dp
+                )
+
+                // Bottom Level: Footer with Status Tags & Secondary Actions
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    AssistChip(
-                        onClick = {},
-                        label = { Text(label) },
-                        colors = AssistChipDefaults.assistChipColors(containerColor = containerColor)
-                    )
-                    Text(
-                        text = "$${product.price}",
-                        style = MaterialTheme.typography.titleLarge
-                    )
-                }
+                    // Left: Attribute & Status Pills
+                    val expirationState = product.expirationState()
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        StatusTag(
+                            text = labelText,
+                            containerColor = badgeBg,
+                            contentColor = badgeFg
+                        )
 
-            }
+                        if (isGroup) StatusTag("Grupo")
+                        if (!product.parentId.isNullOrBlank()) StatusTag("Hijo")
+                        if (product.isCombo) StatusTag("Combo: ${product.comboComponents.size}")
 
-            Spacer(Modifier.height(10.dp))
+                        when (expirationState) {
+                            ExpirationState.EXPIRED -> StatusTag(
+                                text = "Vencido",
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer
+                            )
 
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                if (product.pricingReviewPending) {
-                    TextButton(onClick = { onStockClick(ProductAction.Edit) }) {
-                        Text("Revisar precio")
+                            ExpirationState.EXPIRING_SOON -> StatusTag(
+                                text = "Vence pronto",
+                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                            )
+
+                            null -> Unit
+                        }
+
+                        if (product.isSlowMover()) StatusTag("Baja rotación")
+                        if (product.pricingReviewPending) StatusTag(
+                            text = "Revisar precio",
+                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
+
+                        product.expirationDate?.let {
+                            StatusTag(
+                                text = "Vence: ${
+                                    SimpleDateFormat(
+                                        "dd/MM/yyyy",
+                                        Locale.forLanguageTag("es-AR")
+                                    ).format(Date(it))
+                                }"
+                            )
+                        }
                     }
-                } else {
-                    Spacer(Modifier)
-                }
-                TextButton(
-                    enabled = canDelete,
-                    onClick = { onStockClick(ProductAction.Delete) }
-                ) {
-                    Text(if (canDelete) "Eliminar" else "Disuelve el grupo primero")
-                }
-                Button(
-                    onClick = { onStockClick(ProductAction.AddToOrder) },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                    ),
-                    enabled = product.stock > 0 || product.weight > 0.0
-                ) {
-                    Icon(Icons.Default.ShoppingCart, contentDescription = "add to orderDraft")
-                    Text("Agregar")
+
+                    // Right: Secondary Actions
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (product.pricingReviewPending) {
+                            TextButton(onClick = { onStockClick(ProductAction.Edit) }) {
+                                Text(
+                                    text = "Revisar",
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                        }
+                        TextButton(
+                            enabled = canDelete,
+                            onClick = { onStockClick(ProductAction.Delete) }
+                        ) {
+                            Text(
+                                text = if (canDelete) "Eliminar" else "En grupo",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (canDelete) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline
+                            )
+                        }
+                    }
                 }
             }
         }
     }
 }
 
-@Preview
+private data class Quadruple<A, B, C, D>(
+    val first: A,
+    val second: B,
+    val third: C,
+    val fourth: D
+)
+
 @Composable
-fun ProductItemPreview() {
-    val product = Product(
-        id = "1",
-        branch = "Coca Cola",
-        article = "Coca Cola 2.25L",
-        cost = 1500f,
-        gains = 10f,
-        price = 1650f,
-        stock = 10,
-        active = true,
-        createdAt = System.currentTimeMillis(),
-        updatedAt = System.currentTimeMillis(),
-        quantitySold = 10
-    )
-    ProductItem(product = product, onStockClick = {})
+private fun StatusTag(
+    text: String,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    contentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant
+) {
+    Surface(
+        color = containerColor,
+        contentColor = contentColor,
+        shape = RoundedCornerShape(6.dp)
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+        )
+    }
 }

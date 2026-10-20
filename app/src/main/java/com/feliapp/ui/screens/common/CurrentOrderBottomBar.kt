@@ -6,14 +6,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -29,45 +29,73 @@ fun CurrentOrderBottomBar(
     navigateToOrderScreen: () -> Unit = {},
     onConfirm: (OrderPayStatus) -> Unit = {}
 ) {
-    BottomAppBar(
-        modifier = Modifier
-            .heightIn(min = 132.dp)
-            .fillMaxWidth()
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 6.dp,
+        shadowElevation = 8.dp,
+        modifier = Modifier.fillMaxWidth()
     ) {
         Column(
-            Modifier
-                .padding(horizontal = 16.dp),
+            modifier = Modifier
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .fillMaxWidth()
         ) {
-
             Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Subtotal:")
-                Text("$ ${"%.2f".format(orderDraft.subtotal)}", fontWeight = FontWeight.Bold)
-                Text("Total:")
-                Text("$ ${"%.2f".format(orderDraft.total)}", fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "Subtotal:",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "$${"%.2f".format(orderDraft.subtotal)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "Total:",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "$${"%.2f".format(orderDraft.total)}",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
+
             val pricing = orderDraft.pricing
             if (pricing != null && (pricing.volumeDiscount > 0.0 || pricing.promotionDiscount > 0.0 || pricing.manualDiscount > 0.0)) {
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    "Descuentos: volumen $${"%.2f".format(pricing.volumeDiscount)} - promociones $${
+                    text = "Descuentos: vol. $${"%.2f".format(pricing.volumeDiscount)} · promo $${
                         "%.2f".format(
                             pricing.promotionDiscount
                         )
-                    } - manual $${"%.2f".format(pricing.manualDiscount)}",
+                    } · man. $${"%.2f".format(pricing.manualDiscount)}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.secondary
                 )
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             Row(
-                Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                if (!onStockScreen)
+                if (!onStockScreen) {
                     OutlinedButton(
                         enabled = enable,
                         onClick = { onConfirm(OrderPayStatus.PENDING) },
@@ -75,6 +103,7 @@ fun CurrentOrderBottomBar(
                     ) {
                         Text("Pendiente")
                     }
+                }
 
                 Button(
                     enabled = enable,
@@ -86,10 +115,12 @@ fun CurrentOrderBottomBar(
                     },
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text(confirmTextButton)
+                    Text(
+                        text = confirmTextButton,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
-            Spacer(Modifier.height(20.dp))
         }
     }
 }

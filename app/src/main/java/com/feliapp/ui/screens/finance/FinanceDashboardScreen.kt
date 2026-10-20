@@ -3,11 +3,14 @@ package com.feliapp.ui.screens.finance
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -20,7 +23,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.feliapp.domain.model.finance.TopProductSales
@@ -47,29 +52,36 @@ fun FinanceDashboardScreen(
 
     LaunchedEffect(range, offset) { viewModel.loadDashboard(period.first, period.second) }
 
-    FinancePage("Dashboard", onBack) { modifier ->
+    FinancePage("Dashboard Financiero", onBack) { modifier ->
         LazyColumn(
-            modifier = modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
                 FinanceFeedback(state)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(bottom = 4.dp)
+                ) {
                     DashboardRange.entries.forEach { option ->
                         FilterChip(
                             selected = range == option,
                             onClick = { range = option; offset = 0 },
-                            label = { Text(option.label) })
+                            label = { Text(option.label) }
+                        )
                     }
                 }
                 Row(
                     horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     OutlinedButton(onClick = { offset -= 1 }) { Text("Anterior") }
                     Text(
-                        "${dateOnly(period.first)} - ${dateOnly(period.second)}",
-                        modifier = Modifier.padding(top = 14.dp)
+                        text = "${dateOnly(period.first)} - ${dateOnly(period.second)}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
                     )
                     OutlinedButton(onClick = { offset += 1 }) { Text("Siguiente") }
                 }
@@ -77,61 +89,88 @@ fun FinanceDashboardScreen(
             state.dashboard?.let { dashboard ->
                 item {
                     MetricCard(
-                        "Ventas",
-                        money(dashboard.salesTotal),
-                        "${dashboard.orderCount} ?rdenes confirmadas"
+                        title = "Ventas Totales",
+                        value = money(dashboard.salesTotal),
+                        subtitle = "${dashboard.orderCount} órdenes confirmadas"
                     )
                 }
                 item {
                     MetricCard(
-                        "Efectivo cobrado",
-                        money(dashboard.cashIncome),
-                        "Transferencias: ${money(dashboard.transferIncome)}"
+                        title = "Efectivo Cobrado",
+                        value = money(dashboard.cashIncome),
+                        subtitle = "Transferencias: ${money(dashboard.transferIncome)}"
                     )
                 }
                 item {
                     MetricCard(
-                        "Pendiente de cobro",
-                        money(dashboard.pendingToCollect),
-                        "Ventas del per?odo"
+                        title = "Pendiente de Cobro",
+                        value = money(dashboard.pendingToCollect),
+                        subtitle = "Ventas a crédito / fiado"
                     )
                 }
                 item {
                     MetricCard(
-                        "Gastos",
-                        money(dashboard.expensesTotal),
-                        "Efectivo ${money(dashboard.cashExpenses)} ? Transferencia ${money(dashboard.transferExpenses)}"
+                        title = "Gastos Operativos",
+                        value = money(dashboard.expensesTotal),
+                        subtitle = "Efectivo: ${money(dashboard.cashExpenses)} · Transferencia: ${
+                            money(
+                                dashboard.transferExpenses
+                            )
+                        }"
                     )
                 }
                 item {
                     MetricCard(
-                        "Flujo neto",
-                        money(dashboard.netCashFlow),
-                        "Ingresos cobrados menos gastos"
+                        title = "Flujo Neto de Caja",
+                        value = money(dashboard.netCashFlow),
+                        subtitle = "Ingresos cobrados menos gastos abonados"
                     )
                 }
                 item {
+                    Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        "Productos m?s vendidos",
-                        style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier.padding(top = 8.dp)
+                        text = "Productos más vendidos",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
-                if (dashboard.topProducts.isEmpty()) item { Text("Sin ventas en este per?odo.") }
+                if (dashboard.topProducts.isEmpty()) {
+                    item {
+                        Text(
+                            text = "Sin ventas en este período.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
                 items(
                     dashboard.topProducts,
-                    key = { "top-${it.productId}" }) { item -> TopProductCard(item) }
+                    key = { "top-${it.productId}" }
+                ) { item -> TopProductCard(item) }
+
                 item {
+                    Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        "Stock bajo",
-                        style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier.padding(top = 8.dp)
+                        text = "Alerta de stock bajo",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.error
                     )
                 }
-                if (dashboard.lowStockProducts.isEmpty()) item { Text("No hay productos con stock bajo.") }
+                if (dashboard.lowStockProducts.isEmpty()) {
+                    item {
+                        Text(
+                            text = "No hay productos con stock bajo.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
                 items(
                     dashboard.lowStockProducts,
-                    key = { "low-${it.id}" }) { product -> LowStockCard(product) }
+                    key = { "low-${it.id}" }
+                ) { product -> LowStockCard(product) }
             }
         }
     }
@@ -139,29 +178,71 @@ fun FinanceDashboardScreen(
 
 @Composable
 private fun MetricCard(title: String, value: String, subtitle: String) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(value, style = MaterialTheme.typography.headlineSmall)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall)
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        ),
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
 
 @Composable
 private fun TopProductCard(product: TopProductSales) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer
+        ),
+        shape = MaterialTheme.shapes.small,
+        modifier = Modifier.fillMaxWidth()
+    ) {
         Row(
-            Modifier
-                .padding(12.dp)
+            modifier = Modifier
+                .padding(14.dp)
                 .fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Column {
-                Text(product.article, style = MaterialTheme.typography.titleSmall)
-                Text("Cantidad: ${product.quantity}")
+                Text(
+                    text = product.article,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "Unidades vendidas: ${product.quantity}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
-            Text(money(product.total))
+            Text(
+                text = money(product.total),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
         }
     }
 }
@@ -169,10 +250,28 @@ private fun TopProductCard(product: TopProductSales) {
 @Composable
 private fun LowStockCard(product: Product) {
     val quantity = if (product.saleWeight) "${product.weight} kg" else product.stock.toString()
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(product.article, style = MaterialTheme.typography.titleSmall)
-            Text("Stock actual: $quantity")
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer
+        ),
+        shape = MaterialTheme.shapes.small,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = product.article,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onErrorContainer
+            )
+            Text(
+                text = "Stock actual: $quantity",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer
+            )
         }
     }
 }
