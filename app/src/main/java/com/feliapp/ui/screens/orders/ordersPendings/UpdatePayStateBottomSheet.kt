@@ -47,7 +47,7 @@ fun UpdatePayStateBottomSheet(
             )
 
             Text(
-                text = "Orden #${order.id}",
+                text = "Orden ${order.id}",
                 style = MaterialTheme.typography.bodyMedium
             )
         }

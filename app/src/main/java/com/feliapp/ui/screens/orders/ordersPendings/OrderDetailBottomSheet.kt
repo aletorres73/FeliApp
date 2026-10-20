@@ -7,52 +7,86 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.LocalOffer
+import androidx.compose.material.icons.filled.Receipt
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.feliapp.domain.model.order.OrderItem
 import com.feliapp.domain.model.order.OrderModel
-import com.feliapp.domain.model.order.OrderPayStatus
-import com.feliapp.domain.model.order.OrderStatus
+import com.feliapp.domain.model.order.toFormattedDate
+import com.feliapp.ui.screens.finance.money
 
 @Composable
 fun OrderDetailBottomSheet(
-    order: OrderModel,
+    order: OrderModel
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = 20.dp, vertical = 12.dp)
     ) {
+        // ENCABEZADO CON AIRE Y SIN NUMERAL #
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(
+                    text = "Orden ${order.id}",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = order.createdAt.toFormattedDate(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            AssistChip(
+                onClick = {},
+                label = { Text("${order.items.size} artículos") },
+                leadingIcon = {
+                    Icon(
+                        Icons.Default.Receipt,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            )
+        }
 
-        Text(
-            text = "Orden #${order.id}",
-            style = MaterialTheme.typography.titleMedium
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(16.dp))
 
         // CONTENIDO SCROLLEABLE
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false), // clave para que no rompa el layout
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .weight(1f, fill = false),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-
             if (order.items.isEmpty()) {
                 item {
                     Text(
-                        "Sin productos",
-                        style = MaterialTheme.typography.bodyMedium
+                        "Sin productos cargados en esta orden.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             } else {
@@ -61,150 +95,246 @@ fun OrderDetailBottomSheet(
                 }
             }
 
-            // COMMENTS
-            order.comments?.let {
-                if (!it.isEmpty())
+            // COMENTARIOS
+            order.comments?.let { comment ->
+                if (comment.isNotBlank()) {
                     item {
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-                            )
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                            ),
+                            shape = MaterialTheme.shapes.small
                         ) {
-                            Column(modifier = Modifier.padding(12.dp)) {
+                            Column(modifier = Modifier.padding(14.dp)) {
                                 Text(
-                                    "Comentarios",
-                                    style = MaterialTheme.typography.labelMedium
+                                    "Comentarios u Observaciones",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    it,
-                                    style = MaterialTheme.typography.bodyMedium
+                                    comment,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                         }
                     }
+                }
+            }
+
+            // DESGLOSE DE DESCUENTOS Y PROMOCIONES (DTOS)
+            val grossSubtotal = order.pricing?.grossSubtotal ?: order.items.sumOf { it.subtotal }
+            val volumeDiscount = order.pricing?.volumeDiscount ?: 0.0
+            val promoDiscount =
+                order.pricing?.promotionDiscount ?: (order.promotionDiscount ?: 0.0)
+            val manualDiscount = order.pricing?.manualDiscount ?: (order.discount)
+            val hasDiscounts =
+                volumeDiscount > 0 || promoDiscount > 0 || manualDiscount > 0 || !order.appliedPromotions.isNullOrEmpty()
+
+            if (hasDiscounts) {
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                        ),
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Default.LocalOffer,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    "Descuentos y Ofertas Aplicadas",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+
+                            ResumenDetailRow("Subtotal bruto:", money(grossSubtotal))
+
+                            if (volumeDiscount > 0.0) {
+                                ResumenDetailRow(
+                                    "Descuento por volumen:",
+                                    "-${money(volumeDiscount)}",
+                                    highlight = true
+                                )
+                            }
+
+                            if (promoDiscount > 0.0) {
+                                ResumenDetailRow(
+                                    "Descuento por promociones:",
+                                    "-${money(promoDiscount)}",
+                                    highlight = true
+                                )
+                            }
+
+                            if (manualDiscount > 0.0) {
+                                ResumenDetailRow(
+                                    "Descuento manual:",
+                                    "-${money(manualDiscount)}",
+                                    highlight = true
+                                )
+                            }
+
+                            order.appliedPromotions.orEmpty().forEach { promo ->
+                                ResumenDetailRow(
+                                    "Promo '${promo.name}':",
+                                    "-${money(promo.discount)}",
+                                    highlight = true
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(16.dp))
 
-        order.pricing?.let { pricing ->
-            Text(
-                "Subtotal: $${"%.2f".format(pricing.grossSubtotal)}",
-                style = MaterialTheme.typography.bodySmall
-            )
-            if (pricing.volumeDiscount > 0.0) Text(
-                "Descuento por volumen: -$${"%.2f".format(pricing.volumeDiscount)}",
-                style = MaterialTheme.typography.bodySmall
-            )
-            if (pricing.promotionDiscount > 0.0) Text(
-                "Promociones: -$${"%.2f".format(pricing.promotionDiscount)}",
-                style = MaterialTheme.typography.bodySmall
-            )
-            if (pricing.manualDiscount > 0.0) Text(
-                "Descuento manual: -$${"%.2f".format(pricing.manualDiscount)}",
-                style = MaterialTheme.typography.bodySmall
-            )
-            order.appliedPromotions.orEmpty().forEach { promotion ->
-                Text(
-                    "${promotion.name}: -$${"%.2f".format(promotion.discount)}",
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-        // FOOTER (clave: siempre visible)
-        HorizontalDivider()
-
-        Row(
+        // FOOTER TOTAL Y SALDOS
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text(
-                "Total",
-                style = MaterialTheme.typography.titleMedium
-            )
-            Text(
-                "$${"%.2f".format(order.total)}",
-                style = MaterialTheme.typography.titleLarge
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Total Final",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    money(order.total),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    "Monto cobrado: ${money(order.payed)}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                val rest = (order.total - order.payed).coerceAtLeast(0.0)
+                if (rest > 0) {
+                    Text(
+                        "Saldo pendiente: ${money(rest)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                } else {
+                    Text(
+                        "Saldado",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
         }
 
-        Spacer(modifier = Modifier.height(45.dp))
+        Spacer(modifier = Modifier.height(24.dp))
     }
 }
-
 
 @Composable
 fun OrderItemRow(item: OrderItem) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp)
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        ),
+        shape = MaterialTheme.shapes.small,
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxWidth()
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(
-                item.article,
-                style = MaterialTheme.typography.bodyMedium
-            )
-            Text(
-                "$${"%.2f".format(item.subtotal)}",
-                style = MaterialTheme.typography.bodyMedium
-            )
-        }
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    item.article,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    money(item.subtotal),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
 
-        Text(
-            text = "${item.branch} - ${item.quantity} x $${"%.2f".format(item.unitPrice)}",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        if (item.originalPrice != null && item.originalPrice != item.unitPrice) {
             Text(
-                "Precio original: $${"%.2f".format(item.originalPrice)}",
-                style = MaterialTheme.typography.labelSmall
+                text = "${item.branch} · ${item.quantity} x ${money(item.unitPrice)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-        }
-        item.promotionName?.let {
-            Text(
-                "Promocion: $it",
-                style = MaterialTheme.typography.labelSmall
-            )
+
+            if (item.originalPrice != null && item.originalPrice != item.unitPrice) {
+                Text(
+                    "Precio lista: ${money(item.originalPrice)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            item.promotionName?.let { promoName ->
+                Text(
+                    "Promoción aplicada: $promoName",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
         }
     }
 }
 
-
-@Preview(backgroundColor = 0xFFFFFFFF, showBackground = true)
 @Composable
-fun OrderDetailBottomSheetPreview() {
-    val order = OrderModel(
-        id = 100,
-        status = OrderStatus.CONFIRMED,
-        payStatus = OrderPayStatus.PENDING,
-        items = listOf(
-            OrderItem(
-                productId = "123",
-                branch = "Coca Cola",
-                article = "Botella 2.25l",
-                quantity = 2f,
-                unitPrice = 10.0,
-                subtotal = 20.0,
-            )
-        ),
-        total = 4800.0,
-        payed = 4500.0,
-        createdAt = 7711154757,
-        confirmedAt = 7771115457856,
-        cancelledAt = 0,
-        client = null,
-        comments = null,
-        customerPayment = 4500.0
-    )
-    OrderDetailBottomSheet(order)
+private fun ResumenDetailRow(label: String, value: String, highlight: Boolean = false) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (highlight) FontWeight.Bold else FontWeight.Normal,
+            color = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+        )
+    }
 }

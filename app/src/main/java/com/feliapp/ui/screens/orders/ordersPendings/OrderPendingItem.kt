@@ -16,7 +16,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -27,8 +26,7 @@ import com.feliapp.domain.model.order.OrderModel
 import com.feliapp.domain.model.order.OrderPayStatus
 import com.feliapp.domain.model.order.OrderPayStatusText
 import com.feliapp.domain.model.order.toFormattedDate
-import com.feliapp.ui.theme.PaidStatusColor
-import com.feliapp.ui.theme.PendingStatusColor
+import com.feliapp.ui.screens.finance.money
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -46,8 +44,7 @@ fun OrderPendingItem(
         shape = MaterialTheme.shapes.medium,
         onClick = onClickCard
     ) {
-        val rest = order.total - order.payed
-        val restColor = if (rest <= 0f) PaidStatusColor else PendingStatusColor
+        val rest = (order.total - order.payed).coerceAtLeast(0.0)
 
         val label: OrderPayStatusText = when (order.payStatus) {
             OrderPayStatus.PENDING -> OrderPayStatusText.PayPending
@@ -56,16 +53,16 @@ fun OrderPendingItem(
 
         val containerColor = when (label) {
             OrderPayStatusText.PayPending -> MaterialTheme.colorScheme.tertiaryContainer
-            OrderPayStatusText.Paid -> MaterialTheme.colorScheme.secondaryContainer
+            OrderPayStatusText.Paid -> MaterialTheme.colorScheme.primaryContainer
         }
 
         val contentColor = when (label) {
             OrderPayStatusText.PayPending -> MaterialTheme.colorScheme.onTertiaryContainer
-            OrderPayStatusText.Paid -> MaterialTheme.colorScheme.onSecondaryContainer
+            OrderPayStatusText.Paid -> MaterialTheme.colorScheme.onPrimaryContainer
         }
 
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
@@ -75,7 +72,7 @@ fun OrderPendingItem(
             ) {
                 Column {
                     Text(
-                        text = "Orden #${order.id}",
+                        text = "Orden ${order.id}",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
@@ -93,7 +90,7 @@ fun OrderPendingItem(
                         Text(
                             text = label.text,
                             style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Bold
                         )
                     },
                     colors = AssistChipDefaults.assistChipColors(
@@ -103,21 +100,33 @@ fun OrderPendingItem(
                 )
             }
 
-            val clientName = client.name + " " + client.lastname
+            val clientName =
+                listOf(client.name, client.lastname).filter(String::isNotBlank).joinToString(" ")
+            val displayClient =
+                if (order.client == "0" || order.client == null) stringResource(R.string.FinalClient) else clientName
+
             TextInfoRow(
                 text = "Cliente:",
-                value = (if (order.client == "0" || order.client == null) stringResource(R.string.FinalClient) else clientName)
+                value = displayClient
             )
+
+            if (client.id != "0" && client.currentBalance > 0) {
+                TextInfoRow(
+                    text = "Saldo en cuenta del cliente:",
+                    value = money(client.currentBalance),
+                    valueColor = MaterialTheme.colorScheme.error
+                )
+            }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-            TextInfoRow(text = "Total:", value = "$${"%.2f".format(order.total)}")
-            TextInfoRow(text = "Pagado:", value = "$${"%.2f".format(order.payed)}")
+            TextInfoRow(text = "Total de la orden:", value = money(order.total))
+            TextInfoRow(text = "Monto pagado:", value = money(order.payed))
 
             TextInfoRow(
-                text = "Saldo pendiente:",
-                value = "$${"%.2f".format(rest)}",
-                color = restColor,
+                text = "Saldo pendiente de orden:",
+                value = money(rest),
+                valueColor = if (rest > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                 valueStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
             )
         }
@@ -128,7 +137,7 @@ fun OrderPendingItem(
 fun TextInfoRow(
     text: String,
     value: String,
-    color: Color = Color.Unspecified,
+    valueColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface,
     textStyle: TextStyle = MaterialTheme.typography.bodyMedium,
     valueStyle: TextStyle = MaterialTheme.typography.titleSmall
 ) {
@@ -145,7 +154,7 @@ fun TextInfoRow(
         Text(
             text = value,
             style = valueStyle,
-            color = if (color == Color.Unspecified) MaterialTheme.colorScheme.onSurface else color
+            color = valueColor
         )
     }
 }

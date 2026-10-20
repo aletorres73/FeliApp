@@ -29,7 +29,7 @@ class PayOrderUseCase @Inject constructor(
                 clientId = order.client,
                 orderId = order.docId,
                 amount = amountPaid,
-                note = "Pago de orden #${order.id}",
+                note = "Pago de orden ${order.id}",
                 type = TransactionType.PAY,
                 paymentMethod = paymentMethod
             )

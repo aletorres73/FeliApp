@@ -55,8 +55,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.feliapp.domain.model.customers.AnonymousCustomer
@@ -66,6 +66,7 @@ import com.feliapp.domain.model.order.OrderFilter
 import com.feliapp.domain.model.order.OrderPayStatus
 import com.feliapp.domain.model.order.OrderPayStatusText
 import com.feliapp.ui.screens.common.LoadingIndicator
+import com.feliapp.ui.screens.finance.money
 import com.feliapp.ui.viewmodel.OrderPendingViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -75,7 +76,6 @@ fun OrderPendingScreen(
     onBackPressed: () -> Unit = {},
     onNavigateToLedger: () -> Unit = {}
 ) {
-
     val state by vm.state.collectAsState()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val snackBarHostState = remember { SnackbarHostState() }
@@ -102,7 +102,7 @@ fun OrderPendingScreen(
                     Text(
                         text = "Pedidos y Ventas",
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
                 },
@@ -174,7 +174,6 @@ fun OrderPendingScreen(
     }
 }
 
-
 @Composable
 fun FilterTimeStampRow(
     selectedDate: String?,
@@ -188,12 +187,20 @@ fun FilterTimeStampRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(imageVector = Icons.Default.CalendarToday, contentDescription = null)
+        Icon(
+            imageVector = Icons.Default.CalendarToday,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary
+        )
         TextButton(onClick = onClick) {
-            Text(selectedDate ?: "Seleccionar fecha")
+            Text(
+                selectedDate ?: "Seleccionar fecha",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold
+            )
         }
         IconButton(onClick = onClear) {
-            Icon(Icons.Default.Clear, contentDescription = "clear filter")
+            Icon(Icons.Default.Clear, contentDescription = "limpiar filtro")
         }
     }
 }
@@ -209,25 +216,42 @@ fun FilterClientRow(
             .fillMaxWidth()
             .padding(horizontal = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
-//        horizontalArrangement = Arrangement.spacedBy(18.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(imageVector = Icons.Default.Person, contentDescription = "customer select icon")
-        if (customerSelected != null)
-            TextButton(
-                onClick = { onClick() }
-            ) {
-                Text(customerSelected.name + " " + customerSelected.lastname)
+        Icon(
+            imageVector = Icons.Default.Person,
+            contentDescription = "cliente",
+            tint = MaterialTheme.colorScheme.primary
+        )
+        if (customerSelected != null) {
+            val name = listOf(
+                customerSelected.name,
+                customerSelected.lastname
+            ).filter(String::isNotBlank).joinToString(" ")
+            val balance = customerSelected.currentBalance
+            val balanceText = if (balance > 0) " · Saldo: ${money(balance)}" else " · Saldo al día"
+            val isDebtor = balance > 0
+
+            TextButton(onClick = onClick) {
+                Text(
+                    text = name + balanceText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isDebtor) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                )
             }
-        else
-            TextButton(
-                onClick = { onClick() }
-            ) { Text("Seleccionar cliente") }
+        } else {
+            TextButton(onClick = onClick) {
+                Text(
+                    "Seleccionar cliente",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        }
         IconButton(onClick = onClear) {
-            Icon(Icons.Default.Clear, contentDescription = "clear filter")
+            Icon(Icons.Default.Clear, contentDescription = "limpiar cliente")
         }
     }
-
 }
 
 @Composable
@@ -237,20 +261,16 @@ private fun OrderList(
     onClick: (OrderBottomSheet) -> Unit
 ) {
     LazyColumn(
-        contentPadding = PaddingValues(8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-
         itemsIndexed(state.orders) { index, order ->
             OrderPendingItem(
                 order = order,
                 client = vm.getCustomerName(order.client ?: "0"),
                 onClickChip = {
                     onClick(OrderBottomSheet.PayStatus(order))
-                    Log.i(
-                        "FeliAppOnly",
-                        "OrderPendingScreen --- order selected: ${order.id}"
-                    )
+                    Log.i("FeliAppOnly", "OrderPendingScreen --- order selected: ${order.id}")
                 },
                 onClickCard = { onClick(OrderBottomSheet.Details(order)) }
             )
@@ -269,9 +289,7 @@ private fun OrderBottomSheetHandler(
     onSheetChange: (OrderBottomSheet?) -> Unit,
     vm: OrderPendingViewModel
 ) {
-    // Si es null, no renderizamos nada
     val sheet = currentSheet ?: return
-
     val sheetState = rememberModalBottomSheetState()
 
     ModalBottomSheet(
@@ -302,7 +320,6 @@ private fun OrderBottomSheetHandler(
                         amountPaid = payed,
                         paymentMethod = paymentMethod
                     )
-
                     onDismiss()
                 }
             }
@@ -315,7 +332,6 @@ private fun OrderBottomSheetHandler(
                         onDismiss()
                     },
                 )
-
             }
 
             is OrderBottomSheet.DatePicker -> {
@@ -339,7 +355,6 @@ private fun OrderBottomSheetHandler(
                 }
             }
         }
-
     }
 }
 
@@ -348,7 +363,6 @@ fun CustomerListSelector(
     customers: List<Customer>,
     onCustomerSelected: (Customer) -> Unit,
 ) {
-
     var query by remember { mutableStateOf("") }
     val filteredCustomers = remember(customers, query) {
         customers.filter {
@@ -362,22 +376,23 @@ fun CustomerListSelector(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 32.dp) // Espacio para navegación gestual
+            .padding(bottom = 32.dp)
     ) {
         Text(
             "Seleccionar Cliente",
             style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(16.dp)
         )
 
-        // Buscador
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
-            placeholder = { Text("Buscar cliente...") },
+            placeholder = { Text("Buscar cliente por nombre...") },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             trailingIcon = {
                 if (query.isNotEmpty()) {
@@ -385,37 +400,68 @@ fun CustomerListSelector(
                         Icon(Icons.Default.Close, contentDescription = null)
                     }
                 }
-            }
+            },
+            singleLine = true
         )
 
         Spacer(Modifier.height(8.dp))
 
-
         LazyColumn(modifier = Modifier.fillMaxWidth()) {
-            // Opción por defecto
             item {
                 ListItem(
-                    headlineContent = { Text("Consumidor Final") },
+                    headlineContent = {
+                        Text(
+                            "Consumidor Final",
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    },
+                    leadingContent = {
+                        Icon(
+                            Icons.Default.Person,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    },
                     modifier = Modifier.clickable { onCustomerSelected(AnonymousCustomer) }
                 )
             }
 
             items(filteredCustomers) { customer ->
+                val fullName =
+                    listOf(customer.name, customer.lastname).filter(String::isNotBlank)
+                        .joinToString(" ")
+                val isDebtor = customer.currentBalance > 0
+
                 ListItem(
-                    headlineContent = { Text(customer.name + " " + customer.lastname) },
-                    supportingContent = {
+                    headlineContent = {
                         Text(
-                            "Saldo: $${customer.currentBalance}",
-                            color = if (customer.currentBalance > 0) Color.Red else Color.Unspecified
+                            fullName,
+                            fontWeight = FontWeight.SemiBold
                         )
                     },
-                    leadingContent = { Icon(Icons.Default.Person, contentDescription = null) },
+                    supportingContent = {
+                        Text(
+                            if (isDebtor) "Saldo a cobrar: ${money(customer.currentBalance)}" else "Saldo al día: ${
+                                money(
+                                    customer.currentBalance
+                                )
+                            }",
+                            color = if (isDebtor) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    },
+                    leadingContent = {
+                        Icon(
+                            Icons.Default.Person,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    },
                     modifier = Modifier.clickable { onCustomerSelected(customer) }
                 )
             }
         }
     }
-
 }
 
 @Composable
@@ -430,11 +476,10 @@ fun FilterPayStatusRow(vm: OrderPendingViewModel) {
         var payStatusSelected by remember { mutableStateOf(false) }
         Icon(
             imageVector = Icons.Default.FilterAlt,
-            contentDescription = "pay status filter"
+            contentDescription = "filtro pago",
+            tint = MaterialTheme.colorScheme.primary
         )
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             InputChip(
                 selected = !payStatusSelected,
                 onClick = {
@@ -454,4 +499,3 @@ fun FilterPayStatusRow(vm: OrderPendingViewModel) {
         }
     }
 }
-

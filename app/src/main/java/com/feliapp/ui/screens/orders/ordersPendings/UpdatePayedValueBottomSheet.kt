@@ -9,9 +9,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.InputChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -23,7 +24,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.feliapp.domain.model.order.OrderModel
 import com.feliapp.domain.model.order.PaymentMethod
 import com.feliapp.domain.model.order.PaymentType
+import com.feliapp.ui.screens.finance.money
 
 @Composable
 fun UpdatePayedValueBottomSheet(
@@ -38,40 +39,39 @@ fun UpdatePayedValueBottomSheet(
     updateOrder: (Double, List<PaymentMethod>) -> Unit
 ) {
     val total = order.total
-    val alreadyPayed = order.payed // Lo que ya se cobró previamente
-    val balanceRemaining = total - alreadyPayed // El saldo real que falta cobrar
+    val alreadyPayed = order.payed
+    val balanceRemaining = (total - alreadyPayed).coerceAtLeast(0.0)
 
     var activeMode by remember { mutableStateOf("CASH") }
 
-    // Inicializamos con el saldo restante (balanceRemaining) para facilitar el cobro del faltante
     var cashInput by remember { mutableStateOf(if (balanceRemaining > 0.0) balanceRemaining.toString() else "0") }
     var transferInput by remember { mutableStateOf("0") }
 
     LaunchedEffect(activeMode) {
         when (activeMode) {
             "CASH" -> {
-                cashInput = balanceRemaining.coerceAtLeast(0.0).toString(); transferInput = "0"
+                cashInput = balanceRemaining.toString(); transferInput = "0"
             }
 
             "TRANSFER" -> {
-                cashInput = "0"; transferInput = balanceRemaining.coerceAtLeast(0.0).toString()
+                cashInput = "0"; transferInput = balanceRemaining.toString()
             }
 
             "MIXED" -> {
-                cashInput = (balanceRemaining.coerceAtLeast(0.0) / 2).toString()
-                transferInput = (balanceRemaining.coerceAtLeast(0.0) / 2).toString()
+                cashInput = (balanceRemaining / 2).toString()
+                transferInput = (balanceRemaining / 2).toString()
             }
         }
     }
 
     val newCash = cashInput.toDoubleOrNull() ?: 0.0
     val newTransfer = transferInput.toDoubleOrNull() ?: 0.0
-    val transferToApply = newTransfer.coerceIn(0.0, balanceRemaining.coerceAtLeast(0.0))
+    val transferToApply = newTransfer.coerceIn(0.0, balanceRemaining)
     val cashToApply = newCash.coerceAtLeast(0.0)
         .coerceAtMost((balanceRemaining - transferToApply).coerceAtLeast(0.0))
     val amountToApply = cashToApply + transferToApply
     val finalTotalPayed = alreadyPayed + amountToApply
-    val remanenteFinal = total - finalTotalPayed
+    val remanenteFinal = (total - finalTotalPayed).coerceAtLeast(0.0)
     val vuelto = (newCash - cashToApply).coerceAtLeast(0.0)
 
     Column(
@@ -79,40 +79,50 @@ fun UpdatePayedValueBottomSheet(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text(text = "Registrar Pago Adicional", style = MaterialTheme.typography.titleMedium)
+        Text(
+            text = "Registrar Pago de Orden ${order.id}",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary
+        )
 
-        // Resumen de estado actual de la orden
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(8.dp)
+        Card(
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            ),
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth()
         ) {
-            ResumenRow("Total Orden:", total.toString())
-            ResumenRow(
-                "Ya cobrado:",
-                alreadyPayed.toString(),
-                color = Color(0xFF51CF66)
-            )
-            ResumenRow(
-                "Saldo pendiente:",
-                balanceRemaining.toString(),
-                color = Color(0xFFFF5252)
-            )
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                ResumenRow("Total Orden:", money(total))
+                ResumenRow(
+                    "Ya cobrado previamente:",
+                    money(alreadyPayed),
+                    valueColor = MaterialTheme.colorScheme.primary
+                )
+                ResumenRow(
+                    "Saldo pendiente a cobrar:",
+                    money(balanceRemaining),
+                    valueColor = if (balanceRemaining > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                )
+            }
         }
 
-        // Selector de Modo (Día, Semana, Mes style) [cite: 2026, 2028]
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             listOf(
                 "CASH" to "Efectivo",
-                "TRANSFER" to "Transf.",
+                "TRANSFER" to "Transferencia",
                 "MIXED" to "Mixto"
             ).forEach { (mode, label) ->
-                InputChip(
+                FilterChip(
                     modifier = Modifier.weight(1f),
                     selected = activeMode == mode,
                     onClick = { activeMode = mode },
@@ -127,7 +137,6 @@ fun UpdatePayedValueBottomSheet(
             }
         }
 
-        // Inputs para el NUEVO monto [cite: 149, 150]
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -139,9 +148,9 @@ fun UpdatePayedValueBottomSheet(
                         if (it.isEmpty() || it.count { c -> c == '.' } <= 1) cashInput = it
                     },
                     modifier = Modifier.weight(1f),
-                    label = { Text("Nuevo Efectivo") },
+                    label = { Text("Efectivo abonado") },
                     prefix = { Text("$") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     shape = RoundedCornerShape(12.dp),
                     singleLine = true
                 )
@@ -153,67 +162,84 @@ fun UpdatePayedValueBottomSheet(
                         if (it.isEmpty() || it.count { c -> c == '.' } <= 1) transferInput = it
                     },
                     modifier = Modifier.weight(1f),
-                    label = { Text("Nueva Transf.") },
+                    label = { Text("Transferencia") },
                     prefix = { Text("$") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     shape = RoundedCornerShape(12.dp),
                     singleLine = true
                 )
             }
         }
 
-        // Resumen Final tras la actualización [cite: 152, 153, 208]
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+        Card(
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+            ),
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth()
         ) {
-            // CAMBIO 1: Mostrar claramente cuánto se está cobrando AHORA
-            ResumenRow(
-                "Monto a cobrar ahora:",
-                amountToApply.toString(),
-                color = Color(0xFF54C4F0) // Celeste Feli App
-            )
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                ResumenRow(
+                    "Monto cobrado a esta orden:",
+                    money(amountToApply),
+                    valueColor = MaterialTheme.colorScheme.primary
+                )
 
-            // CAMBIO 2: Mostrar cómo quedará el total de la orden después de este pago
-            ResumenRow(
-                "Total acumulado final:",
-                finalTotalPayed.toString(),
-                color = Color.Gray
-            )
+                ResumenRow(
+                    "Total acumulado pagado:",
+                    money(finalTotalPayed),
+                    valueColor = MaterialTheme.colorScheme.onSurfaceVariant
+                )
 
-            if (remanenteFinal > 0) {
-                ResumenRow("Deuda Restante:", remanenteFinal.toString(), color = Color(0xFFFF5252))
-            } else {
-                // El vuelto ya está calculado correctamente sobre el excedente del nuevo efectivo [cite: 178]
-                ResumenRow("Vuelto a entregar:", vuelto.toString(), color = Color(0xFF51CF66))
+                if (remanenteFinal > 0) {
+                    ResumenRow(
+                        "Deuda pendiente restante:",
+                        money(remanenteFinal),
+                        valueColor = MaterialTheme.colorScheme.error
+                    )
+                }
+
+                if (vuelto > 0) {
+                    ResumenRow(
+                        "Vuelto en efectivo a entregar:",
+                        money(vuelto),
+                        valueColor = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                if (order.client != null && order.client != "0" && amountToApply > 0) {
+                    ResumenRow(
+                        "Reducción en cuenta de cliente:",
+                        "-${money(amountToApply)}",
+                        valueColor = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
         }
-        FilledTonalButton(
+
+        Button(
             modifier = Modifier.fillMaxWidth(),
             onClick = {
-                // LÓGICA ADITIVA: Clonamos la lista actual y sumamos los nuevos montos [cite: 204, 219]
                 val currentMethods = order.paymentMethod?.toMutableList() ?: mutableListOf()
 
-                // 1. Procesar nuevo Efectivo (restando el vuelto)
                 if (cashToApply > 0.0) {
-                    val actualNewCash = cashToApply
                     val existingCash = currentMethods.find { it.type == PaymentType.CASH }
                     if (existingCash != null) {
                         currentMethods[currentMethods.indexOf(existingCash)] =
-                            existingCash.copy(amount = existingCash.amount + actualNewCash)
+                            existingCash.copy(amount = existingCash.amount + cashToApply)
                     } else {
                         currentMethods.add(
                             PaymentMethod(
                                 type = PaymentType.CASH,
-                                amount = actualNewCash
+                                amount = cashToApply
                             )
                         )
                     }
                 }
 
-                // 2. Procesar nueva Transferencia
                 if (transferToApply > 0.0) {
                     val existingTrans = currentMethods.find { it.type == PaymentType.TRANSFER }
                     if (existingTrans != null) {
@@ -232,24 +258,34 @@ fun UpdatePayedValueBottomSheet(
                 updateOrder(amountToApply, currentMethods)
             },
             enabled = amountToApply > 0.0,
-            colors = ButtonDefaults.filledTonalButtonColors(
-                containerColor = if (remanenteFinal > 0) Color(0xFFFFAB40) else Color(0xFF54C4F0)
-            )
+            shape = MaterialTheme.shapes.medium
         ) {
             Text(if (remanenteFinal > 0) "Registrar Pago Parcial" else "Saldar Orden")
         }
-        Spacer(Modifier.height(32.dp))
+
+        Spacer(Modifier.height(20.dp))
     }
 }
 
 @Composable
-private fun ResumenRow(label: String, value: String, color: Color = Color.Unspecified) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(text = label, style = MaterialTheme.typography.bodyMedium, color = Color.Gray)
+private fun ResumenRow(
+    label: String,
+    value: String,
+    valueColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Text(
             text = value,
             style = MaterialTheme.typography.bodyMedium,
-            color = color,
+            color = valueColor,
             fontWeight = FontWeight.Bold
         )
     }

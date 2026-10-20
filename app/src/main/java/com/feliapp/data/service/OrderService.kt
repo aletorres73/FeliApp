@@ -2,6 +2,7 @@ package com.feliapp.data.service
 
 import android.util.Log
 import com.feliapp.data.remote.RemoteOrder
+import com.feliapp.data.remote.toDomain
 import com.feliapp.domain.entities.Page
 import com.feliapp.domain.model.customers.CustomerTransaction
 import com.feliapp.domain.model.customers.TransactionType
@@ -18,6 +19,7 @@ import com.feliapp.domain.model.order.PaymentMethod
 import com.feliapp.domain.model.order.PaymentType
 import com.feliapp.domain.model.order.PromotionComponent
 import com.feliapp.domain.model.order.PromotionSnapshot
+import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.Query
@@ -25,6 +27,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
+import java.util.Date
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -273,72 +276,139 @@ class OrderService @Inject constructor(
 }
 
 fun DocumentSnapshot.toDomain(): OrderModel {
-    return try {
-        val data = data ?: return OrderModel()
+    // 1. Intentar deserialización POJO de Firebase Firestore primero
+    try {
+        val remote = toObject(RemoteOrder::class.java)
+        if (remote != null) {
+            val domain = remote.toDomain().copy(docId = id)
+            val dataMap = data
+            val parsedId = if (domain.id == 0) (dataMap?.get("id").asInt(id) ?: 0) else domain.id
+            val parsedCreated = if (domain.createdAt <= 0L) (dataMap?.get("createdAt").asLong()
+                ?: System.currentTimeMillis()) else domain.createdAt
+            val parsedTotal =
+                if (domain.total == 0.0) (dataMap?.get("total").asDouble() ?: 0.0) else domain.total
+            val parsedPayed =
+                if (domain.payed == 0.0) (dataMap?.get("payed").asDouble() ?: 0.0) else domain.payed
+            val parsedPayStatus =
+                if (domain.payStatus == OrderPayStatus.PENDING && parsedPayed >= parsedTotal && parsedTotal > 0) OrderPayStatus.PAID else domain.payStatus
 
-        // 1. Montos básicos con Safe Cast (Evita fallos entre Double/Long de Firestore)
-        val totalAmount = (data["total"] as? Number)?.toDouble() ?: 0.0
-        val payedAmount = (data["payed"] as? Number)?.toDouble() ?: 0.0
+            return domain.copy(
+                id = parsedId,
+                createdAt = parsedCreated,
+                total = parsedTotal,
+                payed = parsedPayed,
+                payStatus = parsedPayStatus
+            )
+        }
+    } catch (e: Exception) {
+        Log.w("FeliAppOnly", "toObject(RemoteOrder) failed for doc $id, using manual fallback", e)
+    }
 
-        // 2. Normalización de paymentMethod (Manejo de Legacy Data)
-        val rawPayment = data["paymentMethod"]
-        val normalizedPayments: List<PaymentMethod>? = when (rawPayment) {
+    // 2. Deserialización manual ultra resiliente (sin que un fallo en un campo opcional invalide el resto)
+    val dataMap = data ?: return OrderModel(docId = id)
+
+    val totalAmount = dataMap["total"].asDouble() ?: 0.0
+    val payedAmount = dataMap["payed"].asDouble() ?: 0.0
+    val orderId = dataMap["id"].asInt(id) ?: 0
+    val createdAt = dataMap["createdAt"].asLong() ?: System.currentTimeMillis()
+
+    val rawStatus = dataMap["status"] as? String
+    val rawPayStatus = dataMap["payStatus"] as? String
+
+    val status = stringToOrderStatus(rawStatus)
+    var payStatus = stringToOrderPayStatus(rawPayStatus)
+    if (payStatus == OrderPayStatus.PENDING && payedAmount >= totalAmount && totalAmount > 0) {
+        payStatus = OrderPayStatus.PAID
+    }
+
+    // Normalización resiliente de paymentMethod
+    val normalizedPayments: List<PaymentMethod>? = try {
+        when (val rawPayment = dataMap["paymentMethod"]) {
             is String -> listOf(
                 PaymentMethod(
                     type = stringToPaymentType(rawPayment),
                     amount = payedAmount
                 )
             )
-
             is List<*> -> rawPayment.mapNotNull { item ->
-                val map = item as? Map<*, *>
-                if (map != null) {
-                    PaymentMethod(
-                        type = stringToPaymentType(map["type"] as? String),
-                        amount = (map["amount"] as? Number)?.toDouble() ?: 0.0
-                    )
-                } else null
+                val map = item as? Map<*, *> ?: return@mapNotNull null
+                PaymentMethod(
+                    type = stringToPaymentType(map["type"] as? String),
+                    amount = map["amount"].asDouble() ?: 0.0
+                )
             }
-
             else -> null
         }
-
-        // 3. Mapeo de Items (Productos de la orden)
-        val rawItems = data["items"] as? List<*>
-        val itemsList = rawItems?.mapNotNull {
-            mapToOrderItem(it as? Map<*, *>)
-        } ?: emptyList()
-
-        // 4. Construcción del modelo final alineado con OrderModel
-        OrderModel(
-            docId = id,
-            id = (data["id"] as? Number)?.toInt() ?: 0,
-            status = stringToOrderStatus(data["status"] as? String),
-            payStatus = stringToOrderPayStatus(data["payStatus"] as? String),
-            items = itemsList,
-            total = totalAmount,
-            payed = payedAmount,
-            createdAt = (data["createdAt"] as? Number)?.toLong() ?: System.currentTimeMillis(),
-            confirmedAt = (data["confirmedAt"] as? Number)?.toLong(),
-            cancelledAt = (data["cancelledAt"] as? Number)?.toLong(),
-            client = data["client"] as? String,
-            comments = data["comments"] as? String,
-            customerPayment = (data["customerPayment"] as? Number)?.toDouble() ?: 0.0,
-            paymentMethod = normalizedPayments,
-            discount = (data["discount"] as? Number)?.toDouble() ?: 0.0,
-            promotionIds = (data["promotionIds"] as? List<*>)?.mapNotNull { it as? String },
-            promotionDiscount = (data["promotionDiscount"] as? Number)?.toDouble(),
-            promotionSnapshot = (data["promotionSnapshot"] as? List<*>)
-                ?.mapNotNull { mapToPromotionSnapshot(it as? Map<*, *>) },
-            appliedPromotions = (data["appliedPromotions"] as? List<*>)
-                ?.mapNotNull { mapToAppliedPromotion(it as? Map<*, *>) },
-            pricing = mapToOrderPricingSummary(data["pricing"] as? Map<*, *>)
-        )
-
     } catch (e: Exception) {
-        Log.e("FeliAppOnly", "Error al deserializar orden", e)
-        OrderModel(docId = id) // Retornamos modelo base resiliente
+        null
     }
+
+    // Mapeo resiliente de Items
+    val itemsList: List<OrderItem> = try {
+        (dataMap["items"] as? List<*>)?.mapNotNull { mapToOrderItem(it as? Map<*, *>) }
+            ?: emptyList()
+    } catch (e: Exception) {
+        emptyList()
+    }
+
+    return OrderModel(
+        docId = id,
+        id = orderId,
+        status = status,
+        payStatus = payStatus,
+        items = itemsList,
+        total = totalAmount,
+        payed = payedAmount,
+        createdAt = createdAt,
+        confirmedAt = dataMap["confirmedAt"].asLong(),
+        cancelledAt = dataMap["cancelledAt"].asLong(),
+        client = dataMap["client"] as? String ?: dataMap["clientId"] as? String,
+        comments = dataMap["comments"] as? String ?: dataMap["note"] as? String,
+        customerPayment = dataMap["customerPayment"].asDouble() ?: 0.0,
+        paymentMethod = normalizedPayments,
+        discount = dataMap["discount"].asDouble() ?: 0.0,
+        promotionIds = try {
+            (dataMap["promotionIds"] as? List<*>)?.mapNotNull { it as? String }
+        } catch (e: Exception) {
+            null
+        },
+        promotionDiscount = dataMap["promotionDiscount"].asDouble(),
+        promotionSnapshot = try {
+            (dataMap["promotionSnapshot"] as? List<*>)?.mapNotNull { mapToPromotionSnapshot(it as? Map<*, *>) }
+        } catch (e: Exception) {
+            null
+        },
+        appliedPromotions = try {
+            (dataMap["appliedPromotions"] as? List<*>)?.mapNotNull { mapToAppliedPromotion(it as? Map<*, *>) }
+        } catch (e: Exception) {
+            null
+        },
+        pricing = try {
+            mapToOrderPricingSummary(dataMap["pricing"] as? Map<*, *>)
+        } catch (e: Exception) {
+            null
+        }
+    )
+}
+
+private fun Any?.asDouble(): Double? = when (this) {
+    is Number -> toDouble()
+    is String -> toDoubleOrNull()
+    else -> null
+}
+
+private fun Any?.asLong(): Long? = when (this) {
+    is Number -> toLong()
+    is String -> toLongOrNull()
+    is Timestamp -> toDate().time
+    is Date -> time
+    else -> null
+}
+
+private fun Any?.asInt(docId: String = ""): Int? = when (this) {
+    is Number -> toInt()
+    is String -> toIntOrNull() ?: docId.filter { it.isDigit() }.toIntOrNull()
+    else -> docId.filter { it.isDigit() }.toIntOrNull()
 }
 
 private fun stringToPaymentType(type: String?): PaymentType {
@@ -376,14 +446,18 @@ private fun mapToOrderItem(data: Map<*, *>?): OrderItem {
         barcode = data["barcode"] as? String ?: "",
         branch = data["branch"] as? String ?: "MAIN",
         article = data["article"] as? String ?: "Producto desconocido",
-        unitPrice = (data["unitPrice"] as? Number)?.toDouble() ?: 0.0,
-        quantity = (data["quantity"] as? Number)?.toFloat() ?: 0f,
-        subtotal = (data["subtotal"] as? Number)?.toDouble() ?: 0.0,
-        originalPrice = (data["originalPrice"] as? Number)?.toDouble(),
+        unitPrice = data["unitPrice"].asDouble() ?: data["price"].asDouble() ?: 0.0,
+        quantity = data["quantity"].asDouble()?.toFloat() ?: 1f,
+        subtotal = data["subtotal"].asDouble() ?: 0.0,
+        originalPrice = data["originalPrice"].asDouble(),
         promotionId = data["promotionId"] as? String,
         promotionName = data["promotionName"] as? String,
-        promotionDiscount = (data["promotionDiscount"] as? Number)?.toDouble(),
-        pricing = mapToOrderItemPricing(data["pricing"] as? Map<*, *>)
+        promotionDiscount = data["promotionDiscount"].asDouble(),
+        pricing = try {
+            mapToOrderItemPricing(data["pricing"] as? Map<*, *>)
+        } catch (e: Exception) {
+            null
+        }
     )
 }
 
