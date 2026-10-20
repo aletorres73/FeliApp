@@ -1,6 +1,7 @@
 package com.feliapp.ui.screens.stock.edit
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +18,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -26,9 +28,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.feliapp.domain.entities.toFloatSafe
+import com.feliapp.domain.model.finance.Supplier
 import com.feliapp.domain.model.product.Product
 import com.feliapp.ui.screens.common.ProductForm
 import kotlinx.coroutines.CoroutineScope
@@ -47,6 +51,7 @@ private fun reviewMargin(cost: Float, price: Float, fallback: Float): Float {
 fun EditProductBottomSheet(
     item: Product,
     availableProducts: List<Product>,
+    suppliers: List<Supplier> = emptyList(),
     onDismiss: () -> Unit,
     scope: CoroutineScope,
     onSubmit: (info: Product) -> Unit
@@ -73,89 +78,123 @@ fun EditProductBottomSheet(
         }
     ) {
 
-        LazyColumn(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 16.dp)
         ) {
-
-            // ---------- header ----------
-            item {
-                Spacer(Modifier.height(8.dp))
-
-                Text(
-                    text = editedProduct.article,
-                    style = MaterialTheme.typography.titleLarge
-                )
-
-                Text(
-                    text = "Cod: ${editedProduct.id}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                Spacer(Modifier.height(16.dp))
+            // ---------- Fixed Header ----------
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = MaterialTheme.shapes.medium
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                ) {
+                    Text(
+                        text = editedProduct.article.ifBlank { "Producto sin nombre" },
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "Cod: ${editedProduct.id.ifBlank { "Sin código" }}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
 
-            // ---------- form ----------
-            item {
-                ProductForm(
-                    product = editedProduct,
-                    availableProducts = availableProducts,
-                    onValidityChange = { isFormValid = it },
-                    onChange = { editedProduct = it },
-                    showScanner = false,
-                )
-            }
-
-            if (editedProduct.pricingReviewPending) {
+            // ---------- Scrollable Content ----------
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                // ---------- form ----------
                 item {
-                    Spacer(Modifier.height(12.dp))
-                    ElevatedCard(Modifier.fillMaxWidth()) {
-                        androidx.compose.foundation.layout.Column(Modifier.padding(16.dp)) {
-                            Text(
-                                "Costo actualizado ? revisar precio",
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Text("Costo anterior: \$${editedProduct.previousCost ?: 0.0}")
-                            Text("Costo actual: \$${editedProduct.cost}")
-                            Text("Precio actual: \$${editedProduct.price}")
-                            Text("Precio sugerido: \$${editedProduct.suggestedPrice ?: 0.0}")
-                            Spacer(Modifier.height(8.dp))
-                            OutlinedTextField(
-                                modifier = Modifier.fillMaxWidth(),
-                                value = manualReviewPrice,
-                                onValueChange = { manualReviewPrice = it },
-                                label = { Text("Precio manual") },
-                                prefix = { Text("$") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                singleLine = true
-                            )
-                            val suggestedPrice = editedProduct.suggestedPrice
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                TextButton(
-                                    modifier = Modifier.weight(1f),
-                                    onClick = {
-                                        onSubmit(
-                                            editedProduct.copy(
-                                                gains = reviewMargin(
-                                                    editedProduct.cost,
-                                                    editedProduct.price,
-                                                    editedProduct.gains
-                                                ),
-                                                pricingReviewPending = false
+                    ProductForm(
+                        product = editedProduct,
+                        availableProducts = availableProducts,
+                        suppliers = suppliers,
+                        onValidityChange = { isFormValid = it },
+                        onChange = { editedProduct = it },
+                        showScanner = false,
+                    )
+                }
+
+                if (editedProduct.pricingReviewPending) {
+                    item {
+                        Spacer(Modifier.height(12.dp))
+                        ElevatedCard(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp)) {
+                                Text(
+                                    "Costo actualizado · revisar precio",
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                Text("Costo anterior: \$${editedProduct.previousCost ?: 0.0}")
+                                Text("Costo actual: \$${editedProduct.cost}")
+                                Text("Precio actual: \$${editedProduct.price}")
+                                Text("Precio sugerido: \$${editedProduct.suggestedPrice ?: 0.0}")
+                                Spacer(Modifier.height(8.dp))
+                                OutlinedTextField(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    value = manualReviewPrice,
+                                    onValueChange = { manualReviewPrice = it },
+                                    label = { Text("Precio manual") },
+                                    prefix = { Text("$") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    singleLine = true
+                                )
+                                val suggestedPrice = editedProduct.suggestedPrice
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    TextButton(
+                                        modifier = Modifier.weight(1f),
+                                        onClick = {
+                                            onSubmit(
+                                                editedProduct.copy(
+                                                    gains = reviewMargin(
+                                                        editedProduct.cost,
+                                                        editedProduct.price,
+                                                        editedProduct.gains
+                                                    ),
+                                                    pricingReviewPending = false
+                                                )
                                             )
-                                        )
-                                    }
-                                ) { Text("Mantener") }
-                                TextButton(
-                                    modifier = Modifier.weight(1f),
-                                    enabled = suggestedPrice != null && suggestedPrice >= 0.0,
+                                        }
+                                    ) { Text("Mantener") }
+                                    TextButton(
+                                        modifier = Modifier.weight(1f),
+                                        enabled = suggestedPrice != null && suggestedPrice >= 0.0,
+                                        onClick = {
+                                            val price = requireNotNull(suggestedPrice).toFloat()
+                                            onSubmit(
+                                                editedProduct.copy(
+                                                    price = price,
+                                                    gains = reviewMargin(
+                                                        editedProduct.cost,
+                                                        price,
+                                                        editedProduct.gains
+                                                    ),
+                                                    pricingReviewPending = false
+                                                )
+                                            )
+                                        }
+                                    ) { Text("Aplicar sugerido") }
+                                }
+                                val customPrice = manualReviewPrice.toFloatSafe()
+                                Button(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    enabled = customPrice != null && customPrice >= 0f,
                                     onClick = {
-                                        val price = requireNotNull(suggestedPrice).toFloat()
+                                        val price = requireNotNull(customPrice)
                                         onSubmit(
                                             editedProduct.copy(
                                                 price = price,
@@ -168,74 +207,55 @@ fun EditProductBottomSheet(
                                             )
                                         )
                                     }
-                                ) { Text("Aplicar sugerido") }
+                                ) { Text("Guardar precio manual") }
                             }
-                            val customPrice = manualReviewPrice.toFloatSafe()
-                            Button(
-                                modifier = Modifier.fillMaxWidth(),
-                                enabled = customPrice != null && customPrice >= 0f,
-                                onClick = {
-                                    val price = requireNotNull(customPrice)
-                                    onSubmit(
-                                        editedProduct.copy(
-                                            price = price,
-                                            gains = reviewMargin(
-                                                editedProduct.cost,
-                                                price,
-                                                editedProduct.gains
-                                            ),
-                                            pricingReviewPending = false
-                                        )
-                                    )
-                                }
-                            ) { Text("Guardar precio manual") }
                         }
                     }
                 }
-            }
 
-            // ---------- timestamp ----------
-            item {
-                Spacer(Modifier.height(12.dp))
+                // ---------- timestamp ----------
+                item {
+                    Spacer(Modifier.height(12.dp))
 
-                Text(
-                    text = "Actualizado: $formattedDate",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            // ---------- actions ----------
-            item {
-                Spacer(Modifier.height(16.dp))
-
-                FilledTonalButton(
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = isFormValid,
-                    onClick = {
-                        val now = System.currentTimeMillis()
-                        val updated = editedProduct.copy(updatedAt = now)
-
-                        // actualiza UI inmediatamente
-                        editedProduct = updated
-                        onSubmit(updated)
-                    }
-                ) {
-                    Text("Guardar cambios")
+                    Text(
+                        text = "Actualizado: $formattedDate",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
 
-                TextButton(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 24.dp),
-                    onClick = {
-                        scope.launch {
-                            sheetState.hide()
-                            onDismiss()
+                // ---------- actions ----------
+                item {
+                    Spacer(Modifier.height(16.dp))
+
+                    FilledTonalButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = isFormValid,
+                        onClick = {
+                            val now = System.currentTimeMillis()
+                            val updated = editedProduct.copy(updatedAt = now)
+
+                            // actualiza UI inmediatamente
+                            editedProduct = updated
+                            onSubmit(updated)
                         }
+                    ) {
+                        Text("Guardar cambios")
                     }
-                ) {
-                    Text("Cancelar")
+
+                    TextButton(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 24.dp),
+                        onClick = {
+                            scope.launch {
+                                sheetState.hide()
+                                onDismiss()
+                            }
+                        }
+                    ) {
+                        Text("Cancelar")
+                    }
                 }
             }
         }

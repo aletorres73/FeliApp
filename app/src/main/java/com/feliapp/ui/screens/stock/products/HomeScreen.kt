@@ -419,6 +419,7 @@ fun HomeScreen(
                 onDismiss = vm::closeOverlay,
                 scope = scope,
                 availableProducts = state.products,
+                suppliers = state.suppliers,
                 onSubmit = { data, empty ->
                     if (!empty) vm.addProduct(data)
                 }
@@ -429,6 +430,7 @@ fun HomeScreen(
             EditProductBottomSheet(
                 item = overlay.product,
                 availableProducts = state.products,
+                suppliers = state.suppliers,
                 onDismiss = vm::closeOverlay,
                 scope = scope,
                 onSubmit = vm::updateProduct

@@ -5,7 +5,9 @@ import android.util.Log
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.feliapp.data.repositories.FinanceRepository
 import com.feliapp.domain.entities.UpdateState
+import com.feliapp.domain.model.finance.Supplier
 import com.feliapp.domain.model.product.AddProductResult
 import com.feliapp.domain.model.product.Product
 import com.feliapp.domain.model.product.StockLevel
@@ -23,6 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -34,7 +37,8 @@ class HomeViewModel @Inject constructor(
     private val destroyProductGroupUseCase: DestroyProductGroupUseCase,
     private val updateItemUseCase: UpdateItemUseCase,
     private val observeProductsUseCase: ObserveProductsUseCase,
-    private val initConfigUseCase: InitConfigUseCase
+    private val initConfigUseCase: InitConfigUseCase,
+    private val financeRepository: FinanceRepository
 ) : ViewModel() {
 
     // ----- Overlays -----
@@ -52,6 +56,7 @@ class HomeViewModel @Inject constructor(
     data class UiState(
         val loading: Boolean = false,
         val products: List<Product> = emptyList(),
+        val suppliers: List<Supplier> = emptyList(),
         val message: String? = null,
         val overlay: HomeOverlay = HomeOverlay.None,
         val searchVisible: Boolean = false,
@@ -66,6 +71,18 @@ class HomeViewModel @Inject constructor(
     init {
         initConfig()
         observeProducts()
+        loadSuppliers()
+    }
+
+    private fun loadSuppliers() {
+        viewModelScope.launch {
+            try {
+                val list = financeRepository.getSuppliers()
+                _state.update { it.copy(suppliers = list) }
+            } catch (e: Exception) {
+                Log.e("HomeViewModel", "Error loading suppliers: ${e.message}")
+            }
+        }
     }
 
     private fun initConfig() {
