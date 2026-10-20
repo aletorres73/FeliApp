@@ -1,6 +1,5 @@
 package com.feliapp.domain.model.product
 
-import android.util.Log
 import com.feliapp.domain.entities.toFloatSafe
 
 data class ProductFormState(
@@ -122,8 +121,6 @@ fun ProductFormState.reduce(event: ProductFormEvent): ProductFormState {
 }
 
 fun ProductFormState.toProductOrNull(): Product? {
-
-    Log.i("FeliAppOnly", "ProductFormState --- toProductOrNull: $this")
 
     val costValue = cost.toFloatSafe() ?: return null
     val priceValue = price.toFloatSafe() ?: return null

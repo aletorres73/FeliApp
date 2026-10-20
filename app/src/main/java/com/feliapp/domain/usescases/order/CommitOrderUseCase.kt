@@ -15,22 +15,21 @@ class CommitOrderUseCase @Inject constructor(private val repository: OrderDraftR
     suspend operator fun invoke(
         draft: OrderDraft,
         payStatus: OrderPayStatus,
-        customerPayment: Float,
+        customerPayment: Double,
         customer: Customer,
         paymentMethod: List<PaymentMethod>?
     ): Boolean {
 
         // 1. Calculamos cuánto le queda debiendo el cliente al negocio
-        val debtDelta = if (customerPayment < draft.total) {
-            draft.total - customerPayment
-        } else 0f
+        val paidAmount = customerPayment.coerceIn(0.0, draft.total.coerceAtLeast(0.0))
+        val debtDelta = (draft.total - paidAmount).coerceAtLeast(0.0)
 
         val order = OrderModel(
             items = draft.items,
             total = draft.total,
             comments = draft.comments,
             payStatus = payStatus,
-            payed = if (customerPayment < draft.total) customerPayment else draft.total,
+            payed = paidAmount,
             customerPayment = customerPayment,
             client = customer.id,
             paymentMethod = paymentMethod
@@ -39,13 +38,15 @@ class CommitOrderUseCase @Inject constructor(private val repository: OrderDraftR
 
         // 2. Preparamos el movimiento de CC solo si es un cliente real y hay deuda
         val transaction =
-            if (customer.id != null && debtDelta > 0f) {
+            if (customer.id != null && debtDelta > 0.0) {
                 CustomerTransaction(
                     clientId = customer.id,
                     orderId = "", // Se completará en el repositorio tras crear la orden
-                    amount = debtDelta,
+                    amount = paidAmount,
                     note = "A cuenta corriente",
-                    type = TransactionType.SALE
+                    type = TransactionType.SALE,
+                    paymentMethod = paymentMethod,
+                    debt = debtDelta
                 )
             } else null
 

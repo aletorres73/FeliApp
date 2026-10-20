@@ -98,7 +98,7 @@ class OrderPendingViewModel @Inject constructor(
         }
     }
 
-    private fun updatePayState(newState: OrderPayStatus, orderId: Int, payed: Float) {
+    private fun updatePayState(newState: OrderPayStatus, orderId: Int, payed: Double) {
         viewModelScope.launch {
             val updatedOrders = _state.value.orders.map { order ->
                 if (order.id == orderId) {
@@ -108,11 +108,11 @@ class OrderPendingViewModel @Inject constructor(
                 }
             }
             _state.update { it.copy(orders = updatedOrders) }
-            Log.i("FeliAppOnly", "OrderPendingViewModel --- updatePayState: $updatedOrders")
+
         }
     }
 
-    fun updateOrder(order: OrderModel, amountPaid: Float, paymentMethod: List<PaymentMethod>) {
+    fun updateOrder(order: OrderModel, amountPaid: Double, paymentMethod: List<PaymentMethod>) {
         viewModelScope.launch {
             _state.update { it.copy(loading = true) }
 
@@ -123,7 +123,11 @@ class OrderPendingViewModel @Inject constructor(
                 // Actualizamos la lista local para que la UI cambie al instante
                 val updatedOrders = _state.value.orders.map {
                     if (it.docId == order.docId) {
-                        it.copy(payStatus = OrderPayStatus.PAID, payed = it.payed + amountPaid)
+                        val newPayed = it.payed + amountPaid
+                        it.copy(
+                            payStatus = if (newPayed >= it.total) OrderPayStatus.PAID else OrderPayStatus.PENDING,
+                            payed = newPayed
+                        )
                     } else it
                 }
                 _state.update {
@@ -159,10 +163,10 @@ class OrderPendingViewModel @Inject constructor(
         return try {
             if (id == "0") return AnonymousCustomer
             val result = _state.value.customerList.first { it.id == id }
-            Log.i("FeliAppOnly", "OrderPendingViewModel --- id: $id, getCustomerName: $result")
+
             result
         } catch (e: Exception) {
-            Log.e("FeliAppOnly", "for id $id, getCustomerName: $e")
+            Log.e("FeliAppOnly", "Failed to load customer name", e)
             Customer()
         }
     }

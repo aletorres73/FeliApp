@@ -35,7 +35,7 @@ import com.feliapp.domain.model.order.PaymentType
 @Composable
 fun UpdatePayedValueBottomSheet(
     order: OrderModel,
-    updateOrder: (Float, List<PaymentMethod>) -> Unit
+    updateOrder: (Double, List<PaymentMethod>) -> Unit
 ) {
     val total = order.total
     val alreadyPayed = order.payed // Lo que ya se cobró previamente
@@ -44,37 +44,35 @@ fun UpdatePayedValueBottomSheet(
     var activeMode by remember { mutableStateOf("CASH") }
 
     // Inicializamos con el saldo restante (balanceRemaining) para facilitar el cobro del faltante
-    var cashInput by remember { mutableStateOf(if (balanceRemaining > 0) balanceRemaining.toString() else "0") }
+    var cashInput by remember { mutableStateOf(if (balanceRemaining > 0.0) balanceRemaining.toString() else "0") }
     var transferInput by remember { mutableStateOf("0") }
 
     LaunchedEffect(activeMode) {
         when (activeMode) {
             "CASH" -> {
-                cashInput = balanceRemaining.coerceAtLeast(0f).toString(); transferInput = "0"
+                cashInput = balanceRemaining.coerceAtLeast(0.0).toString(); transferInput = "0"
             }
 
             "TRANSFER" -> {
-                cashInput = "0"; transferInput = balanceRemaining.coerceAtLeast(0f).toString()
+                cashInput = "0"; transferInput = balanceRemaining.coerceAtLeast(0.0).toString()
             }
 
             "MIXED" -> {
-                cashInput = (balanceRemaining.coerceAtLeast(0f) / 2).toString()
-                transferInput = (balanceRemaining.coerceAtLeast(0f) / 2).toString()
+                cashInput = (balanceRemaining.coerceAtLeast(0.0) / 2).toString()
+                transferInput = (balanceRemaining.coerceAtLeast(0.0) / 2).toString()
             }
         }
     }
 
-    val newCash = cashInput.toFloatOrNull() ?: 0f
-    val newTransfer = transferInput.toFloatOrNull() ?: 0f
-
-    // Cálculos para la UI
-    val totalNewlyAdded = newCash + newTransfer
-    val finalTotalPayed = alreadyPayed + totalNewlyAdded
+    val newCash = cashInput.toDoubleOrNull() ?: 0.0
+    val newTransfer = transferInput.toDoubleOrNull() ?: 0.0
+    val transferToApply = newTransfer.coerceIn(0.0, balanceRemaining.coerceAtLeast(0.0))
+    val cashToApply = newCash.coerceAtLeast(0.0)
+        .coerceAtMost((balanceRemaining - transferToApply).coerceAtLeast(0.0))
+    val amountToApply = cashToApply + transferToApply
+    val finalTotalPayed = alreadyPayed + amountToApply
     val remanenteFinal = total - finalTotalPayed
-
-    // El vuelto se calcula sobre el excedente del nuevo efectivo respecto al saldo restante
-    val vuelto =
-        if (newCash > (balanceRemaining - newTransfer)) newCash - (balanceRemaining - newTransfer) else 0f
+    val vuelto = (newCash - cashToApply).coerceAtLeast(0.0)
 
     Column(
         modifier = Modifier
@@ -174,7 +172,7 @@ fun UpdatePayedValueBottomSheet(
             // CAMBIO 1: Mostrar claramente cuánto se está cobrando AHORA
             ResumenRow(
                 "Monto a cobrar ahora:",
-                totalNewlyAdded.toString(),
+                amountToApply.toString(),
                 color = Color(0xFF54C4F0) // Celeste Feli App
             )
 
@@ -199,9 +197,8 @@ fun UpdatePayedValueBottomSheet(
                 val currentMethods = order.paymentMethod?.toMutableList() ?: mutableListOf()
 
                 // 1. Procesar nuevo Efectivo (restando el vuelto)
-                if (newCash > 0) {
-                    val actualNewCash =
-                        if (newCash > (balanceRemaining - newTransfer)) (balanceRemaining - newTransfer) else newCash
+                if (cashToApply > 0.0) {
+                    val actualNewCash = cashToApply
                     val existingCash = currentMethods.find { it.type == PaymentType.CASH }
                     if (existingCash != null) {
                         currentMethods[currentMethods.indexOf(existingCash)] =
@@ -217,24 +214,24 @@ fun UpdatePayedValueBottomSheet(
                 }
 
                 // 2. Procesar nueva Transferencia
-                if (newTransfer > 0) {
+                if (transferToApply > 0.0) {
                     val existingTrans = currentMethods.find { it.type == PaymentType.TRANSFER }
                     if (existingTrans != null) {
                         currentMethods[currentMethods.indexOf(existingTrans)] =
-                            existingTrans.copy(amount = existingTrans.amount + newTransfer)
+                            existingTrans.copy(amount = existingTrans.amount + transferToApply)
                     } else {
                         currentMethods.add(
                             PaymentMethod(
                                 type = PaymentType.TRANSFER,
-                                amount = newTransfer
+                                amount = transferToApply
                             )
                         )
                     }
                 }
 
-                updateOrder(totalNewlyAdded.coerceAtMost(total), currentMethods)
+                updateOrder(amountToApply, currentMethods)
             },
-            enabled = totalNewlyAdded > 0f,
+            enabled = amountToApply > 0.0,
             colors = ButtonDefaults.filledTonalButtonColors(
                 containerColor = if (remanenteFinal > 0) Color(0xFFFFAB40) else Color(0xFF54C4F0)
             )

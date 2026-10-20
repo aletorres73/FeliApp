@@ -40,8 +40,13 @@ class OrderRepository @Inject constructor(
 
     override suspend fun payOrderWithTransaction(
         updatedOrder: OrderModel,
+        amountPaid: Double,
         transaction: CustomerTransaction?
     ): Boolean {
-        return orderService.payOrderWithTransaction(updatedOrder.toRemote(), transaction)
+        return orderService.payOrderWithTransaction(
+            updatedOrder.toRemote(),
+            amountPaid,
+            transaction
+        )
     }
 }

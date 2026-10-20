@@ -18,6 +18,7 @@ interface OrderRepositoryInterface {
 
     suspend fun payOrderWithTransaction(
         updatedOrder: OrderModel,
+        amountPaid: Double,
         transaction: CustomerTransaction?
     ): Boolean
 

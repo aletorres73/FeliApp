@@ -9,10 +9,12 @@ import dagger.hilt.android.HiltAndroidApp
 @HiltAndroidApp
 class FeliApplication: Application(), ImageLoaderFactory {
     override fun newImageLoader(): ImageLoader {
-        return ImageLoader.Builder(this)
+        val imageLoader = ImageLoader.Builder(this)
             .crossfade(true)
-            .logger(DebugLogger())
-            .build()
+        if (BuildConfig.DEBUG) {
+            imageLoader.logger(DebugLogger())
+        }
+        return imageLoader.build()
 
     }
 }

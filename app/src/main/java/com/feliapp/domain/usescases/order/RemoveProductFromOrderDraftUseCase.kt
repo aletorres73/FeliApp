@@ -26,7 +26,7 @@ class RemoveProductFromOrderDraftUseCase @Inject constructor(
             draft.copy(
                 items = updatedItems,
                 subtotal = subtotal,
-                total = total.toFloat()
+                total = total.toDouble()
             )
         )
     }

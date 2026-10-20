@@ -22,7 +22,7 @@ enum class PaymentType {
 
 data class PaymentMethod(
     var type: PaymentType = PaymentType.CASH,
-    val amount: Float = 0f
+    val amount: Double = 0.0
 )
 
 sealed class OrderStatusText(val text: String) {

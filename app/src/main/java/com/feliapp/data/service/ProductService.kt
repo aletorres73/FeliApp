@@ -30,7 +30,6 @@ class ProductService @Inject constructor(firebaseService: FirebaseService) {
                 .mapNotNull { documentSnapshot ->
                     documentSnapshot.toObject(OBJECT_PRODUCT)
                 }
-            Log.i("Firestore", "Data from firestore: $data")
             data
         } catch (e: Exception) {
             Log.e("Firestore", "firestore getCollections: ", e)
@@ -46,11 +45,10 @@ class ProductService @Inject constructor(firebaseService: FirebaseService) {
             val documentSnapshot = docRef.get().await()
 
             if (documentSnapshot.exists()) {
-                Log.e("Firestore", "addProduct: Ya existe un producto con id ${product.id}")
+                Log.e("Firestore", "addProduct: product already exists")
                 AddProductResult.AlreadyExists
             } else {
                 docRef.set(product).await()
-                Log.i("Firestore", "addProduct success")
                 AddProductResult.Success
             }
         } catch (e: Exception) {
@@ -65,7 +63,6 @@ class ProductService @Inject constructor(firebaseService: FirebaseService) {
                 .document(productId)
                 .delete()
                 .await()
-            Log.i("Firestore", "deleteProduct successes")
             true
         } catch (e: Exception) {
             Log.e("Firestore", "delete product: $e")
@@ -75,7 +72,6 @@ class ProductService @Inject constructor(firebaseService: FirebaseService) {
 
     suspend fun findProduct(query: String, field: String): List<RemoteProduct> {
         return try {
-            Log.i("Firestore", "query: $query, field: $field")
             val data = db
                 .collection(COLLECTION_PRODUCTS)
                 .whereIn(field, listOf(query))
@@ -85,7 +81,6 @@ class ProductService @Inject constructor(firebaseService: FirebaseService) {
                 .mapNotNull { documentSnapshot ->
                     documentSnapshot.toObject(OBJECT_PRODUCT)
                 }
-            Log.i("Firestore", "Data from firestore: $data")
             data
 
         } catch (e: Exception) {
@@ -97,12 +92,21 @@ class ProductService @Inject constructor(firebaseService: FirebaseService) {
 
     suspend fun updateItem(toDomain: RemoteProduct): Boolean {
         return try {
-            Log.i("FeliAppOnly", "Firestore --- update item: $toDomain")
-            if (toDomain.id == null)
-                return false
+            val productId = toDomain.id ?: return false
+            val editableFields = mapOf<String, Any>(
+                "articulo" to requireNotNull(toDomain.article),
+                "marca" to requireNotNull(toDomain.branch),
+                "precio" to requireNotNull(toDomain.price),
+                "costo" to requireNotNull(toDomain.cost),
+                "ganancia" to requireNotNull(toDomain.gains),
+                "peso" to requireNotNull(toDomain.weight),
+                "ventaPorPeso" to requireNotNull(toDomain.saleWeight),
+                "activo" to requireNotNull(toDomain.active),
+                "updatedAt" to System.currentTimeMillis()
+            )
             db.collection(COLLECTION_PRODUCTS)
-                .document(toDomain.id.toString())
-                .set(toDomain)
+                .document(productId)
+                .update(editableFields)
                 .await()
             true
         } catch (e: Exception) {
@@ -127,7 +131,6 @@ class ProductService @Inject constructor(firebaseService: FirebaseService) {
                 } ?: emptyList()
 
                 trySend(products)
-                Log.i("Firestore", "observeProducts: $products")
             }
 
         awaitClose { listener.remove() }

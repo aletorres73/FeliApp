@@ -6,7 +6,7 @@ data class Customer(
     val lastname: String = "",
     val phone: String = "",
     val address: String = "",
-    val currentBalance: Float = 0f, // Deuda acumulada
+    val currentBalance: Double = 0.0, // Deuda acumulada
     val lastPurchaseDate: Long? = null
 )
 

@@ -11,15 +11,21 @@ data class OrderModel(
     val status: OrderStatus = OrderStatus.DRAFT,
     val payStatus: OrderPayStatus = OrderPayStatus.PENDING,
     val items: List<OrderItem> = emptyList(),
-    val total: Float = 0f,
-    val payed: Float = 0f,
+    val total: Double = 0.0,
+    val payed: Double = 0.0,
     val createdAt: Long = System.currentTimeMillis(),
     val confirmedAt: Long? = null,
     val cancelledAt: Long? = null,
     val client: String? = null,
     val comments: String? = null,
-    val customerPayment: Float = 0f,
-    val paymentMethod: List<PaymentMethod>? = null
+    val customerPayment: Double = 0.0,
+    val paymentMethod: List<PaymentMethod>? = null,
+    val discount: Double = 0.0,
+    val promotionIds: List<String>? = null,
+    val promotionDiscount: Double? = null,
+    val promotionSnapshot: List<PromotionSnapshot>? = null,
+    val appliedPromotions: List<AppliedPromotion>? = null,
+    val pricing: OrderPricingSummary? = null
 )
 
 fun OrderModel.toRemote() = RemoteOrder(
@@ -36,7 +42,13 @@ fun OrderModel.toRemote() = RemoteOrder(
     client = client,
     comments = comments,
     customerPayment = customerPayment,
-    paymentMethod = paymentMethod
+    paymentMethod = paymentMethod,
+    discount = discount,
+    promotionIds = promotionIds,
+    promotionDiscount = promotionDiscount,
+    promotionSnapshot = promotionSnapshot,
+    appliedPromotions = appliedPromotions,
+    pricing = pricing
 )
 
 fun Long.toFormattedDate(): String {

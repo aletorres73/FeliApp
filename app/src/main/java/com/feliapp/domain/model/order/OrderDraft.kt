@@ -5,8 +5,8 @@ import com.feliapp.domain.model.customers.Customer
 
 data class OrderDraft(
     val items: List<OrderItem> = emptyList(),
-    val total: Float = 0f,
-    val subtotal: Float = 0f,
+    val total: Double = 0.0,
+    val subtotal: Double = 0.0,
     val comments: String? = null,
     val customer: Customer = AnonymousCustomer
 )

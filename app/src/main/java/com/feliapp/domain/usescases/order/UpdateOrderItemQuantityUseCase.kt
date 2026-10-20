@@ -18,7 +18,7 @@ class UpdateOrderItemQuantityUseCase {
                     newQuantity <= 0 -> null
                     else -> item.copy(
                         quantity = newQuantity,
-                        subtotal = newQuantity * item.unitPrice
+                        subtotal = newQuantity.toDouble() * item.unitPrice
                     )
                 }
             }

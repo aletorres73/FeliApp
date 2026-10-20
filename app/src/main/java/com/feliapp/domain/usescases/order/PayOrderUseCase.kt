@@ -13,11 +13,14 @@ class PayOrderUseCase @Inject constructor(
 ) {
     suspend operator fun invoke(
         order: OrderModel,
-        amountPaid: Float,
+        amountPaid: Double,
         paymentMethod: List<PaymentMethod>?
     ): Boolean {
         // 1. Si la orden ya estaba paga, no hacemos nada
-        if (order.payStatus == OrderPayStatus.PAID) return false
+        val remaining = (order.total - order.payed).coerceAtLeast(0.0)
+        if (order.payStatus == OrderPayStatus.PAID || amountPaid <= 0.0 || amountPaid > remaining) {
+            return false
+        }
 
         // 2. Preparamos la transacción de cobro (resta saldo)
         // Solo si no es consumidor final (id "0")
@@ -25,7 +28,7 @@ class PayOrderUseCase @Inject constructor(
             CustomerTransaction(
                 clientId = order.client,
                 orderId = order.docId,
-                amount = -amountPaid, // NEGATIVO para restar de la deuda
+                amount = amountPaid,
                 note = "Pago de orden #${order.id}",
                 type = TransactionType.PAY,
                 paymentMethod = paymentMethod
@@ -35,11 +38,15 @@ class PayOrderUseCase @Inject constructor(
         // 3. Actualizamos el modelo de la orden
         val updatedOrder = order.copy(
             payed = order.payed + amountPaid,
-            payStatus = OrderPayStatus.PAID,
+            payStatus = if (order.payed + amountPaid >= order.total) {
+                OrderPayStatus.PAID
+            } else {
+                OrderPayStatus.PENDING
+            },
             paymentMethod = paymentMethod
         )
 
         // 4. Llamamos a una nueva función en el repositorio/service
-        return repository.payOrderWithTransaction(updatedOrder, transaction)
+        return repository.payOrderWithTransaction(updatedOrder, amountPaid, transaction)
     }
 }

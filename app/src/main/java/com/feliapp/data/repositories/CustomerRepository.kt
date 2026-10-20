@@ -68,7 +68,6 @@ class CustomerRepository @Inject constructor(firebase: FirebaseService) :
         return try {
             val querySnapshot = db.collection(CUSTOMER_COLLECTION).get().await()
             val data = querySnapshot.documents.mapNotNull { it.toDomain() }
-            Log.i("FeliAppOnly", "CustomerRepository --- getCustomers: $data")
             data
 
         } catch (e: Exception) {
@@ -92,8 +91,6 @@ class CustomerRepository @Inject constructor(firebase: FirebaseService) :
 
                 // 3. Actualizamos
                 docRef.set(customer, SetOptions.merge()).await()
-
-                Log.i("FeliAppOnly", "Cliente ${customer.id} actualizado con éxito")
             }
         } catch (e: Exception) {
             Firebase.crashlytics.recordException(e)

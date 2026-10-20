@@ -50,8 +50,9 @@ class InitConfigUseCase @Inject constructor(private val initService: InitService
 
     suspend fun downloadApk(context: Context) {
 
-        val url = initService.init().apkUrl
-        val version = initService.init().versionName
+        val config = initService.init()
+        val url = config.apkUrl
+        val version = config.versionName
 
         if (url.isNotEmpty()) {
             val request = DownloadManager.Request(Uri.parse(url)).apply {

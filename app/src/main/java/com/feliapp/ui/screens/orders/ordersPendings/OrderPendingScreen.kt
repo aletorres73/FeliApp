@@ -285,7 +285,7 @@ private fun OrderBottomSheetHandler(
                         amountPaid = payed,
                         paymentMethod = paymentMethod
                     )
-                    Log.i("FeliAppOnly", "OrderPendingScreen --- payed: $payed")
+
                     onDismiss()
                 }
             }

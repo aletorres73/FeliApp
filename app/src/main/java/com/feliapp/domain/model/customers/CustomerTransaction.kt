@@ -5,11 +5,13 @@ import com.feliapp.domain.model.order.PaymentMethod
 data class CustomerTransaction(
     val clientId: String?,
     val orderId: String,       // El docId de la orden
-    val amount: Float,         // El saldo que se suma a la deuda
+    val amount: Double,
     val type: TransactionType, // Tipo: Venta
     val createdAt: Long = System.currentTimeMillis(),
     val note: String = "",
-    val paymentMethod: List<PaymentMethod>? = null
+    val paymentMethod: List<PaymentMethod>? = null,
+    val debt: Double? = null,
+    val balanceAfter: Double? = null
 )
 
 enum class TransactionType {

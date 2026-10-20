@@ -75,9 +75,9 @@ fun OrderItemRowDesignPreview() {
             barcode = 77000145.toString(),
             branch = "Coca Cola",
             article = "Botella 3L",
-            unitPrice = 5200f,
+            unitPrice = 5200.0,
             quantity = 1f,
-            subtotal = 5200f
+            subtotal = 5200.0
         )
     )
 }

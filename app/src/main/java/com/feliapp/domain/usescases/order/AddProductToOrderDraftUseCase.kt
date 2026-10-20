@@ -24,7 +24,7 @@ class AddProductToOrderDraftUseCase @Inject constructor(
             current.items.map { item ->
                 if (item.productId == product.id) {
                     val newQty = item.quantity + quantity
-                    val newTotal = newQty * item.unitPrice * normalizerPrice
+                    val newTotal = newQty.toDouble() * item.unitPrice * normalizerPrice
                     item.copy(
                         quantity = newQty,
                         subtotal = newTotal
@@ -36,9 +36,9 @@ class AddProductToOrderDraftUseCase @Inject constructor(
                 productId = product.id,
                 branch = product.branch,
                 article = product.article,
-                unitPrice = product.price,
+                unitPrice = product.price.toDouble(),
                 quantity = quantity,
-                subtotal = product.price * quantity * normalizerPrice
+                subtotal = product.price.toDouble() * quantity.toDouble() * normalizerPrice
             )
         }
 
@@ -49,7 +49,7 @@ class AddProductToOrderDraftUseCase @Inject constructor(
             current.copy(
                 items = updatedItems,
                 subtotal = subtotal,
-                total = total.toFloat()
+                total = total.toDouble()
             )
         )
     }

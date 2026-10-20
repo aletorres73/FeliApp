@@ -1,6 +1,5 @@
 package com.feliapp.data.repositories
 
-import android.util.Log
 import com.feliapp.data.service.OrderService
 import com.feliapp.domain.interfaces.OrderDraftRepository
 import com.feliapp.domain.model.customers.CustomerTransaction
@@ -31,7 +30,6 @@ class InMemoryOrderDraftRepository @Inject constructor(
     }
 
     override suspend fun commitOrder(order: OrderModel): Boolean {
-        Log.i("InMemoryOrderDraftRepository", "commitOrder: $order")
         return service.commitOrder(order.toRemote())
     }
 

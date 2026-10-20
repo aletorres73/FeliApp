@@ -92,7 +92,6 @@ class HomeViewModel @Inject constructor(
                     Log.e("HomeViewModel", "Error ${e.message}")
                 }
                 .collect { products ->
-                    Log.d("HomeViewModel", "Lista recibida: ${products.map { it.stock }}")
                     _state.value = _state.value.copy(
                         loading = false,
                         products = products.toList() // fuerza nueva referencia
@@ -207,7 +206,6 @@ class HomeViewModel @Inject constructor(
                 overlay = if (result) HomeOverlay.None else _state.value.overlay
             )
             Log.i("FeliAppOnly", "HomeViewModel --- updateProduct: $result")
-            Log.i("FeliAppOnly", "HomeViewModel --- updateProduct: $data")
         }
     }
 

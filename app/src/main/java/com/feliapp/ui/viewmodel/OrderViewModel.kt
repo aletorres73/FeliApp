@@ -68,7 +68,6 @@ class OrderViewModel @Inject constructor(
                         draftIsNotEmpty = draftFlow.items.isNotEmpty(),
                     )
                 }
-                Log.i("FeliApp", "OrderViewModel--- init draft: ${_state.value.draft}")
                 Log.i(
                     "FeliApp",
                     "OrderViewModel--- draftIsNotEmpty: ${_state.value.draftIsNotEmpty}"
@@ -84,7 +83,6 @@ class OrderViewModel @Inject constructor(
                 onCustomerSelected = customer
             )
         }
-        Log.i("FeliApp", "OrderViewModel--- onCustomerSelected: ${_state.value.onCustomerSelected}")
         clearOverlay()
     }
 
@@ -104,15 +102,12 @@ class OrderViewModel @Inject constructor(
     fun addProduct(product: Product, quantity: Float) {
         viewModelScope.launch {
             addItem(product, _state.value.draft, quantity)
-            Log.i("FeliApp", "OrderViewModel--- addProduct: ${_state.value.draft}")
         }
     }
 
     fun removeProduct(productId: String) {
         removeItem(_state.value.draft, productId)
         if (_state.value.draft.items.isEmpty()) clearCustomer()
-        Log.i("FeliAppOnly", "OrderViewModel--- removeProduct: ${_state.value.draft}")
-        Log.i("FeliAppOnly", "OrderViewModel--- removeProduct: ${_state.value.onCustomerSelected}")
     }
 
     fun clearOrder() {
@@ -127,19 +122,17 @@ class OrderViewModel @Inject constructor(
         _state.update {
             it.copy(overlay = OrderOverlay.ConfirmDelete(_state.value.draft))
         }
-        Log.i("FeliAppOnly", "OrderViewModel--- onDeleteOrder: ${_state.value.draft}")
     }
 
     fun onConfirmOrder(payStatus: OrderPayStatus) {
         _state.update {
             it.copy(overlay = OrderOverlay.ConfirmOrder(payStatus, _state.value.draft))
         }
-        Log.i("FeliAppOnly", "OrderViewModel--- onConfirmOrder: ${_state.value.draft}")
     }
 
     fun commitOrder(
         payStatus: OrderPayStatus,
-        payed: Float = 0f,
+        payed: Double = 0.0,
         paymentMethod: List<PaymentMethod>? = null
     ) {
         viewModelScope.launch {
@@ -151,8 +144,6 @@ class OrderViewModel @Inject constructor(
                     customer = _state.value.onCustomerSelected,
                     paymentMethod = paymentMethod
                 )
-                Log.i("FeliAppOnly", "OrderViewModel--- result: $result")
-
                 if (result) {
                     clearOrder()
                     _state.update {
@@ -161,7 +152,6 @@ class OrderViewModel @Inject constructor(
                             overlay = OrderOverlay.BackToStock
                         )
                     }
-                    Log.i("FeliAppOnly", "OrderViewModel--- commitOrder: ${_state.value.draft}")
                 } else {
                     _state.update {
                         it.copy(
@@ -189,12 +179,10 @@ class OrderViewModel @Inject constructor(
     fun clearOverlay() {
         _state.update { it.copy(overlay = OrderOverlay.None) }
         clearMessage()
-        Log.i("FeliAppOnly", "OrderViewModel--- clearOverlay: ${_state.value.overlay}")
     }
 
     fun clearMessage() {
         _state.update { it.copy(message = null) }
-        Log.i("FeliAppOnly", "OrderViewModel--- clearMessage: ${_state.value.message}")
     }
 
     fun openCustomerBottomSheet() {
@@ -205,7 +193,6 @@ class OrderViewModel @Inject constructor(
                     customersList = getAllCustomers()
                 )
             }
-            Log.i("FeliAppOnly", "OrderViewModel--- customerList ${_state.value.customersList}")
         }
     }
 
@@ -222,7 +209,6 @@ class OrderViewModel @Inject constructor(
             val customer = Customer(name = name, lastname = lastname, phone = phone)
 
             val result = saveCustomerUseCase(customer)
-            Log.i("FeliAppOnly", "OrderViewModel--- saveCustomer: $result")
             if (result != "0") {
                 _state.update {
                     it.copy(message = "Cliente creado correctamente: id $result")

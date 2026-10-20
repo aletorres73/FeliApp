@@ -44,7 +44,7 @@ import kotlinx.coroutines.launch
 fun AddPayedBottomSheet(
     overlay: OrderViewModel.OrderOverlay.ConfirmOrder,
     clearOverlay: () -> Unit,
-    commitOrder: (status: OrderPayStatus, amountPaid: Float, paymentMethod: List<PaymentMethod>?) -> Unit
+    commitOrder: (status: OrderPayStatus, amountPaid: Double, paymentMethod: List<PaymentMethod>?) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     val scopeModal = rememberCoroutineScope()
@@ -76,13 +76,16 @@ fun AddPayedBottomSheet(
     }
 
     // 3. Cálculos Dinámicos
-    val numCash = cashInput.toFloatOrNull() ?: 0f
-    val numTransfer = transferInput.toFloatOrNull() ?: 0f
-    val totalPayed = numCash + numTransfer
+    val numCash = cashInput.toDoubleOrNull() ?: 0.0
+    val numTransfer = transferInput.toDoubleOrNull() ?: 0.0
+    val appliedTransfer = numTransfer.coerceIn(0.0, total.coerceAtLeast(0.0))
+    val appliedCash = numCash.coerceAtLeast(0.0)
+        .coerceAtMost((total - appliedTransfer).coerceAtLeast(0.0))
+    val totalPayed = appliedCash + appliedTransfer
     val remanente = total - totalPayed
 
     // Vuelto: Solo sobre el excedente de efectivo tras cubrir lo que no pagó la transferencia
-    val vuelto = if (numCash > (total - numTransfer)) numCash - (total - numTransfer) else 0f
+    val vuelto = (numCash - appliedCash).coerceAtLeast(0.0)
 
     val finalStatus = if (totalPayed >= total) OrderPayStatus.PAID else OrderPayStatus.PENDING
 
@@ -191,8 +194,7 @@ fun AddPayedBottomSheet(
                     val methods = mutableListOf<PaymentMethod>()
                     if (numCash > 0) {
                         // El monto en el método de pago no debe incluir el vuelto físico
-                        val actualCashAmount =
-                            if (numCash > (total - numTransfer)) (total - numTransfer) else numCash
+                        val actualCashAmount = appliedCash
                         methods.add(
                             PaymentMethod(
                                 type = PaymentType.CASH,
@@ -204,14 +206,14 @@ fun AddPayedBottomSheet(
                         methods.add(
                             PaymentMethod(
                                 type = PaymentType.TRANSFER,
-                                amount = numTransfer
+                                amount = appliedTransfer
                             )
                         )
                     }
 
                     commitOrder(finalStatus, totalPayed, methods)
                 },
-                enabled = totalPayed > 0f || finalStatus == OrderPayStatus.PENDING,
+                enabled = totalPayed > 0.0 || finalStatus == OrderPayStatus.PENDING,
                 colors = ButtonDefaults.filledTonalButtonColors(
                     containerColor = if (remanente > 0) Color(0xFFFFAB40) else MaterialTheme.colorScheme.primaryContainer
                 )

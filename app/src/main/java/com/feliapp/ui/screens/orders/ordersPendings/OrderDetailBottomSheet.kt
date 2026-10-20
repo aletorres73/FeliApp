@@ -156,18 +156,18 @@ fun OrderDetailBottomSheetPreview() {
                 branch = "Coca Cola",
                 article = "Botella 2.25l",
                 quantity = 2f,
-                unitPrice = 10.0f,
-                subtotal = 20.0f,
+                unitPrice = 10.0,
+                subtotal = 20.0,
             )
         ),
-        total = 4800f,
-        payed = 4500f,
+        total = 4800.0,
+        payed = 4500.0,
         createdAt = 7711154757,
         confirmedAt = 7771115457856,
         cancelledAt = 0,
         client = null,
         comments = null,
-        customerPayment = 4500f
+        customerPayment = 4500.0
     )
     OrderDetailBottomSheet(order)
 }

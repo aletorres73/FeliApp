@@ -5,7 +5,12 @@ data class OrderItem(
     val barcode: String = "",
     val branch: String = "",
     val article: String = "",
-    val unitPrice: Float = 0f,
+    val unitPrice: Double = 0.0,
     val quantity: Float = 1f,
-    val subtotal: Float = 0f
+    val subtotal: Double = 0.0,
+    val originalPrice: Double? = null,
+    val promotionId: String? = null,
+    val promotionName: String? = null,
+    val promotionDiscount: Double? = null,
+    val pricing: OrderItemPricing? = null
 )

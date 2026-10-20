@@ -1,10 +1,13 @@
 package com.feliapp.data.remote
 
+import com.feliapp.domain.model.order.AppliedPromotion
 import com.feliapp.domain.model.order.OrderItem
 import com.feliapp.domain.model.order.OrderModel
 import com.feliapp.domain.model.order.OrderPayStatus
+import com.feliapp.domain.model.order.OrderPricingSummary
 import com.feliapp.domain.model.order.OrderStatus
 import com.feliapp.domain.model.order.PaymentMethod
+import com.feliapp.domain.model.order.PromotionSnapshot
 import com.google.firebase.firestore.PropertyName
 
 data class RemoteOrder(
@@ -25,10 +28,10 @@ data class RemoteOrder(
     var items: List<OrderItem> = emptyList(),
     @get:PropertyName("total")
     @set:PropertyName("total")
-    var total: Float = 0f,
+    var total: Double = 0.0,
     @get:PropertyName("payed")
     @set:PropertyName("payed")
-    var payed: Float = 0f,
+    var payed: Double = 0.0,
     @get:PropertyName("createdAt")
     @set:PropertyName("createdAt")
     var createdAt: Long = System.currentTimeMillis(),
@@ -46,10 +49,16 @@ data class RemoteOrder(
     var comments: String? = null,
     @get:PropertyName("customerPayment")
     @set:PropertyName("customerPayment")
-    var customerPayment: Float = 0f,
+    var customerPayment: Double = 0.0,
     @get:PropertyName("paymentMethod")
     @set:PropertyName("paymentMethod")
-    var paymentMethod: List<PaymentMethod>? = null
+    var paymentMethod: List<PaymentMethod>? = null,
+    var discount: Double = 0.0,
+    var promotionIds: List<String>? = null,
+    var promotionDiscount: Double? = null,
+    var promotionSnapshot: List<PromotionSnapshot>? = null,
+    var appliedPromotions: List<AppliedPromotion>? = null,
+    var pricing: OrderPricingSummary? = null
 )
 
 fun RemoteOrder.toDomain() = OrderModel(
@@ -66,5 +75,11 @@ fun RemoteOrder.toDomain() = OrderModel(
     client = client,
     comments = comments,
     customerPayment = customerPayment,
-    paymentMethod = paymentMethod
+    paymentMethod = paymentMethod,
+    discount = discount,
+    promotionIds = promotionIds,
+    promotionDiscount = promotionDiscount,
+    promotionSnapshot = promotionSnapshot,
+    appliedPromotions = appliedPromotions,
+    pricing = pricing
 )
