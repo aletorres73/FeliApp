@@ -12,7 +12,9 @@ import com.feliapp.domain.model.product.StockLevel
 import com.feliapp.domain.model.product.stockLevel
 import com.feliapp.domain.usescases.InitConfigUseCase
 import com.feliapp.domain.usescases.product.AddProductUseCase
+import com.feliapp.domain.usescases.product.AssignProductsToGroupUseCase
 import com.feliapp.domain.usescases.product.DeleteProductUseCase
+import com.feliapp.domain.usescases.product.DestroyProductGroupUseCase
 import com.feliapp.domain.usescases.product.ObserveProductsUseCase
 import com.feliapp.domain.usescases.product.UpdateItemUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -28,6 +30,8 @@ import javax.inject.Inject
 class HomeViewModel @Inject constructor(
     private val addProductUseCase: AddProductUseCase,
     private val removeProductUseCase: DeleteProductUseCase,
+    private val assignProductsToGroupUseCase: AssignProductsToGroupUseCase,
+    private val destroyProductGroupUseCase: DestroyProductGroupUseCase,
     private val updateItemUseCase: UpdateItemUseCase,
     private val observeProductsUseCase: ObserveProductsUseCase,
     private val initConfigUseCase: InitConfigUseCase
@@ -186,7 +190,7 @@ class HomeViewModel @Inject constructor(
 
             _state.value = _state.value.copy(
                 loading = false,
-                message = if (!result) "No se pudo eliminar el producto" else null,
+                message = if (!result) "No se pudo eliminar; disuelve el grupo antes de borrar un producto padre" else null,
                 overlay = if (result) HomeOverlay.None else _state.value.overlay
             )
         }
@@ -206,6 +210,28 @@ class HomeViewModel @Inject constructor(
                 overlay = if (result) HomeOverlay.None else _state.value.overlay
             )
             Log.i("FeliAppOnly", "HomeViewModel --- updateProduct: $result")
+        }
+    }
+
+    fun assignProductsToGroup(parentId: String, productIds: List<String>) {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(loading = true)
+            val result = assignProductsToGroupUseCase(parentId, productIds)
+            _state.value = _state.value.copy(
+                loading = false,
+                message = if (result) "Productos agrupados correctamente" else "No se pudieron agrupar los productos"
+            )
+        }
+    }
+
+    fun destroyGroup(parentId: String) {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(loading = true)
+            val result = destroyProductGroupUseCase(parentId)
+            _state.value = _state.value.copy(
+                loading = false,
+                message = if (result) "Grupo disuelto correctamente" else "No se pudo disolver el grupo"
+            )
         }
     }
 

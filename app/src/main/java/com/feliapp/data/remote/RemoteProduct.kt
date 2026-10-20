@@ -75,7 +75,59 @@ data class RemoteProduct(
 
     @get:PropertyName("comboComponents")
     @set:PropertyName("comboComponents")
-    var comboComponents: List<ComboComponent>? = null
+    var comboComponents: List<ComboComponent>? = null,
+
+    @get:PropertyName("vencimiento")
+    @set:PropertyName("vencimiento")
+    var expirationDate: Long? = null,
+
+    @get:PropertyName("ultimaVentaAt")
+    @set:PropertyName("ultimaVentaAt")
+    var lastSoldAt: Long? = null,
+
+    @get:PropertyName("unitsPerBulk")
+    @set:PropertyName("unitsPerBulk")
+    var unitsPerBulk: Int? = null,
+
+    @get:PropertyName("bulkCost")
+    @set:PropertyName("bulkCost")
+    var bulkCost: Double? = null,
+
+    @get:PropertyName("lastSupplierId")
+    @set:PropertyName("lastSupplierId")
+    var lastSupplierId: String? = null,
+
+    @get:PropertyName("previousCost")
+    @set:PropertyName("previousCost")
+    var previousCost: Double? = null,
+
+    @get:PropertyName("suggestedPrice")
+    @set:PropertyName("suggestedPrice")
+    var suggestedPrice: Double? = null,
+
+    @get:PropertyName("pricingReviewPending")
+    @set:PropertyName("pricingReviewPending")
+    var pricingReviewPending: Boolean? = null,
+
+    @get:PropertyName("costUpdatedAt")
+    @set:PropertyName("costUpdatedAt")
+    var costUpdatedAt: Long? = null,
+
+    @get:PropertyName("isParent")
+    @set:PropertyName("isParent")
+    var isParent: Boolean? = null,
+
+    @get:PropertyName("parentId")
+    @set:PropertyName("parentId")
+    var parentId: String? = null,
+
+    @get:PropertyName("stockLinked")
+    @set:PropertyName("stockLinked")
+    var stockLinked: Boolean? = null,
+
+    @get:PropertyName("conversionFactor")
+    @set:PropertyName("conversionFactor")
+    var conversionFactor: Double? = null
 )
 
 
@@ -114,7 +166,20 @@ fun DocumentSnapshot.toRemoteProduct(): RemoteProduct {
         weight = get("peso").asFirestoreFloat(),
         volumePrices = volumePrices,
         isCombo = get("isCombo") as? Boolean,
-        comboComponents = comboComponents
+        comboComponents = comboComponents,
+        expirationDate = get("vencimiento").asFirestoreLong(),
+        lastSoldAt = get("ultimaVentaAt").asFirestoreLong(),
+        unitsPerBulk = get("unitsPerBulk").asFirestoreLong()?.toInt(),
+        bulkCost = get("bulkCost").asFirestoreDouble(),
+        lastSupplierId = get("lastSupplierId").asFirestoreText(),
+        previousCost = get("previousCost").asFirestoreDouble(),
+        suggestedPrice = get("suggestedPrice").asFirestoreDouble(),
+        pricingReviewPending = get("pricingReviewPending") as? Boolean,
+        costUpdatedAt = get("costUpdatedAt").asFirestoreLong(),
+        isParent = get("isParent") as? Boolean,
+        parentId = get("parentId").asFirestoreText(),
+        stockLinked = get("stockLinked") as? Boolean,
+        conversionFactor = get("conversionFactor").asFirestoreDouble()
     )
 }
 
@@ -161,7 +226,20 @@ fun RemoteProduct.toDomain() = Product(
     weightSold = weightSold ?: 0f,
     volumePrices = volumePrices.orEmpty(),
     isCombo = isCombo ?: false,
-    comboComponents = comboComponents.orEmpty()
+    comboComponents = comboComponents.orEmpty(),
+    expirationDate = expirationDate,
+    lastSoldAt = lastSoldAt,
+    unitsPerBulk = unitsPerBulk,
+    bulkCost = bulkCost,
+    lastSupplierId = lastSupplierId,
+    previousCost = previousCost,
+    suggestedPrice = suggestedPrice,
+    pricingReviewPending = pricingReviewPending ?: false,
+    costUpdatedAt = costUpdatedAt,
+    isParent = isParent ?: false,
+    parentId = parentId,
+    stockLinked = stockLinked ?: false,
+    conversionFactor = conversionFactor
 )
 
 

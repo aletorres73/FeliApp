@@ -1,5 +1,6 @@
 package com.feliapp.domain.model.product
 
+import com.feliapp.domain.entities.toDoubleSafe
 import com.feliapp.domain.entities.toFloatSafe
 
 data class ProductFormState(
@@ -12,7 +13,21 @@ data class ProductFormState(
     val stock: String = "",
     val weight: String = "",
     val saleWeight: Boolean = false,
-    val editing: EditingField? = null
+    val editing: EditingField? = null,
+    val sourceProduct: Product = Product(),
+    val expirationDate: Long? = null,
+    val isParent: Boolean = false,
+    val parentId: String = "",
+    val stockLinked: Boolean = false,
+    val conversionFactor: String = "",
+    val isCombo: Boolean = false,
+    val comboComponents: List<ComboComponent> = emptyList(),
+    val comboProductIdInput: String = "",
+    val comboQuantityInput: String = "1",
+    val comboPriceInput: String = "0",
+    val unitsPerBulk: String = "",
+    val bulkCost: String = "",
+    val lastSupplierId: String = ""
 )
 
 fun Product.toFormState(): ProductFormState {
@@ -25,7 +40,18 @@ fun Product.toFormState(): ProductFormState {
         price = if (price == 0f) "0.00" else "%.2f".format(price),
         stock = if (stock == 0) "0" else stock.toString(),
         weight = if (weight == 0f) "0.00" else weight.toString(),
-        saleWeight = saleWeight
+        saleWeight = saleWeight,
+        sourceProduct = this,
+        expirationDate = expirationDate,
+        isParent = isParent,
+        parentId = parentId.orEmpty(),
+        stockLinked = stockLinked,
+        conversionFactor = conversionFactor?.toString().orEmpty(),
+        isCombo = isCombo,
+        comboComponents = comboComponents,
+        unitsPerBulk = unitsPerBulk?.toString().orEmpty(),
+        bulkCost = bulkCost?.toString().orEmpty(),
+        lastSupplierId = lastSupplierId.orEmpty()
     )
 }
 
@@ -43,6 +69,20 @@ sealed interface ProductFormEvent {
     data class StockChanged(val value: String) : ProductFormEvent
     data class WeightChanged(val value: String) : ProductFormEvent
     data class SaleWeightChanged(val value: Boolean) : ProductFormEvent
+    data class ExpirationDateChanged(val value: Long?) : ProductFormEvent
+    data class IsParentChanged(val value: Boolean) : ProductFormEvent
+    data class ParentIdChanged(val value: String) : ProductFormEvent
+    data class StockLinkedChanged(val value: Boolean) : ProductFormEvent
+    data class ConversionFactorChanged(val value: String) : ProductFormEvent
+    data class IsComboChanged(val value: Boolean) : ProductFormEvent
+    data class ComboProductIdChanged(val value: String) : ProductFormEvent
+    data class ComboQuantityChanged(val value: String) : ProductFormEvent
+    data class ComboPriceChanged(val value: String) : ProductFormEvent
+    data object AddComboComponent : ProductFormEvent
+    data class RemoveComboComponent(val index: Int) : ProductFormEvent
+    data class UnitsPerBulkChanged(val value: String) : ProductFormEvent
+    data class BulkCostChanged(val value: String) : ProductFormEvent
+    data class LastSupplierIdChanged(val value: String) : ProductFormEvent
 }
 
 fun ProductFormState.reduce(event: ProductFormEvent): ProductFormState {
@@ -117,24 +157,139 @@ fun ProductFormState.reduce(event: ProductFormEvent): ProductFormState {
 
         is ProductFormEvent.SaleWeightChanged ->
             copy(saleWeight = event.value)
+
+        is ProductFormEvent.ExpirationDateChanged ->
+            copy(expirationDate = event.value)
+
+        is ProductFormEvent.IsParentChanged ->
+            copy(
+                isParent = event.value,
+                parentId = if (event.value) "" else parentId,
+                stockLinked = if (event.value) false else stockLinked,
+                conversionFactor = if (event.value) "" else conversionFactor
+            )
+
+        is ProductFormEvent.ParentIdChanged -> {
+            val nextParentId = event.value
+            copy(
+                parentId = nextParentId,
+                isParent = if (nextParentId.isBlank()) isParent else false,
+                stockLinked = if (nextParentId.isBlank()) false else stockLinked,
+                conversionFactor = if (nextParentId.isBlank()) "" else conversionFactor
+            )
+        }
+
+        is ProductFormEvent.StockLinkedChanged ->
+            copy(stockLinked = event.value)
+
+        is ProductFormEvent.ConversionFactorChanged ->
+            copy(conversionFactor = event.value)
+
+        is ProductFormEvent.IsComboChanged ->
+            copy(isCombo = event.value)
+
+        is ProductFormEvent.ComboProductIdChanged ->
+            copy(comboProductIdInput = event.value)
+
+        is ProductFormEvent.ComboQuantityChanged ->
+            copy(comboQuantityInput = event.value)
+
+        is ProductFormEvent.ComboPriceChanged ->
+            copy(comboPriceInput = event.value)
+
+        ProductFormEvent.AddComboComponent -> {
+            val quantity = comboQuantityInput.toIntOrNull()
+            val price = comboPriceInput.toDoubleSafe()
+            if (comboProductIdInput.isBlank() || quantity == null || quantity <= 0 || price == null || price < 0) {
+                this
+            } else {
+                copy(
+                    comboComponents = comboComponents + ComboComponent(
+                        productId = comboProductIdInput,
+                        quantity = quantity,
+                        priceCombo = price
+                    ),
+                    comboProductIdInput = "",
+                    comboQuantityInput = "1",
+                    comboPriceInput = "0"
+                )
+            }
+        }
+
+        is ProductFormEvent.RemoveComboComponent ->
+            copy(comboComponents = comboComponents.filterIndexed { index, _ -> index != event.index })
+
+        is ProductFormEvent.UnitsPerBulkChanged -> {
+            val nextState = copy(unitsPerBulk = event.value)
+            val units = event.value.toIntOrNull()
+            val bulk = bulkCost.toDoubleSafe()
+            if (units != null && units > 0 && bulk != null && bulk > 0.0) {
+                nextState.reduce(ProductFormEvent.CostChanged((bulk / units).toFloat().toString()))
+                    .copy(unitsPerBulk = event.value)
+            } else {
+                nextState
+            }
+        }
+
+        is ProductFormEvent.BulkCostChanged -> {
+            val nextState = copy(bulkCost = event.value)
+            val bulk = event.value.toDoubleSafe()
+            val units = unitsPerBulk.toIntOrNull()
+            if (units != null && units > 0 && bulk != null && bulk > 0.0) {
+                nextState.reduce(ProductFormEvent.CostChanged((bulk / units).toFloat().toString()))
+                    .copy(bulkCost = event.value)
+            } else {
+                nextState
+            }
+        }
+
+        is ProductFormEvent.LastSupplierIdChanged ->
+            copy(lastSupplierId = event.value)
     }
 }
 
 fun ProductFormState.toProductOrNull(): Product? {
-
     val costValue = cost.toFloatSafe() ?: return null
     val priceValue = price.toFloatSafe() ?: return null
     val gainsValue = gains.toFloatSafe() ?: return null
+    val stockValue = if (saleWeight) 0 else stock.toIntOrNull() ?: return null
+    val weightValue = if (saleWeight) weight.toFloatSafe() ?: return null else 0f
+    val parentIdValue = parentId.trim().takeIf { it.isNotEmpty() }
+    val conversionFactorValue = conversionFactor.trim().takeIf { it.isNotEmpty() }?.toDoubleSafe()
+        ?: if (conversionFactor.isBlank()) null else return null
+    val unitsPerBulkValue = unitsPerBulk.trim().takeIf { it.isNotEmpty() }?.toIntOrNull()
+        ?: if (unitsPerBulk.isBlank()) null else return null
+    val bulkCostValue = bulkCost.trim().takeIf { it.isNotEmpty() }?.toDoubleSafe()
+        ?: if (bulkCost.isBlank()) null else return null
 
-    return Product(
+    if (id.isBlank() || branch.isBlank() || article.isBlank()) return null
+    if (parentIdValue == id.trim() || isParent && parentIdValue != null) return null
+    if (stockLinked && (parentIdValue == null || conversionFactorValue == null || conversionFactorValue <= 0.0)) return null
+    if (conversionFactorValue != null && conversionFactorValue <= 0.0) return null
+    if (unitsPerBulkValue != null && unitsPerBulkValue <= 0) return null
+    if (bulkCostValue != null && bulkCostValue < 0.0) return null
+    if (isCombo && comboComponents.isEmpty()) return null
+    if (comboComponents.any { it.productId.isBlank() || it.productId == id.trim() || it.quantity <= 0 || it.priceCombo < 0.0 }) return null
+
+    return sourceProduct.copy(
         id = id.trim(),
         branch = branch.trim(),
         article = article.trim(),
         cost = costValue,
         gains = gainsValue,
         price = priceValue,
-        stock = if (saleWeight) 0 else stock.toIntOrNull() ?: 0,
-        weight = if (saleWeight) weight.toFloatSafe() ?: 0f else 0f,
-        saleWeight = saleWeight
+        stock = stockValue,
+        weight = weightValue,
+        saleWeight = saleWeight,
+        expirationDate = expirationDate,
+        isParent = isParent,
+        parentId = parentIdValue,
+        stockLinked = stockLinked,
+        conversionFactor = conversionFactorValue,
+        isCombo = isCombo,
+        comboComponents = comboComponents,
+        unitsPerBulk = unitsPerBulkValue,
+        bulkCost = bulkCostValue,
+        lastSupplierId = lastSupplierId.trim().takeIf { it.isNotEmpty() }
     )
 }

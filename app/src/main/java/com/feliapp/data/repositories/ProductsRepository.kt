@@ -47,6 +47,17 @@ class ProductsRepository @Inject constructor(
         return db.updateItem(item.toRemote())
     }
 
+    override suspend fun assignProductsToGroup(
+        parentId: String,
+        productIds: List<String>
+    ): Boolean {
+        return db.assignProductsToGroup(parentId, productIds)
+    }
+
+    override suspend fun destroyGroup(parentId: String): Boolean {
+        return db.destroyGroup(parentId)
+    }
+
     override fun observeProducts(): Flow<List<Product>> {
         return db.observeProducts()
             .map { remoteList ->

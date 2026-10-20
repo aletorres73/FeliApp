@@ -15,6 +15,7 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -25,15 +26,27 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.feliapp.domain.model.product.ExpirationState
 import com.feliapp.domain.model.product.Product
 import com.feliapp.domain.model.product.ProductAction
 import com.feliapp.domain.model.product.StockLevel
+import com.feliapp.domain.model.product.expirationState
+import com.feliapp.domain.model.product.isSlowMover
 import com.feliapp.domain.model.product.stockLevel
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun ProductItem(
     product: Product,
-    onStockClick: (ProductAction) -> Unit
+    onStockClick: (ProductAction) -> Unit,
+    modifier: Modifier = Modifier,
+    isGroup: Boolean = product.isParent,
+    selected: Boolean = false,
+    selectionEnabled: Boolean = false,
+    onSelectionChange: ((Boolean) -> Unit)? = null,
+    canDelete: Boolean = true
 ) {
     val level = product.stockLevel()
 
@@ -51,7 +64,7 @@ fun ProductItem(
 
     ElevatedCard(
         shape = RoundedCornerShape(12.dp),
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clickable { onStockClick(ProductAction.Edit) },
     ) {
@@ -73,10 +86,83 @@ fun ProductItem(
                         else
                             "Stock: ${product.stock}"
 
-                    Text(
-                        text = product.article,
-                        style = MaterialTheme.typography.titleMedium
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (onSelectionChange != null) {
+                            Checkbox(
+                                checked = selected,
+                                onCheckedChange = onSelectionChange,
+                                enabled = selectionEnabled
+                            )
+                        }
+                        Text(
+                            text = product.article,
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                    }
+
+                    val expirationState = product.expirationState()
+                    if (product.isCombo || isGroup || !product.parentId.isNullOrBlank() ||
+                        expirationState != null || product.isSlowMover() || product.pricingReviewPending
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (isGroup) AssistChip(onClick = {}, label = { Text("Grupo") })
+                            if (!product.parentId.isNullOrBlank()) AssistChip(
+                                onClick = {},
+                                label = { Text("Hijo") })
+                            if (product.isCombo) AssistChip(
+                                onClick = {},
+                                label = { Text("Combo: ${product.comboComponents.size}") })
+                            when (expirationState) {
+                                ExpirationState.EXPIRED -> AssistChip(
+                                    onClick = {},
+                                    label = { Text("Vencido") },
+                                    colors = AssistChipDefaults.assistChipColors(
+                                        containerColor = MaterialTheme.colorScheme.errorContainer
+                                    )
+                                )
+
+                                ExpirationState.EXPIRING_SOON -> AssistChip(
+                                    onClick = {},
+                                    label = { Text("Vence pronto") },
+                                    colors = AssistChipDefaults.assistChipColors(
+                                        containerColor = MaterialTheme.colorScheme.tertiaryContainer
+                                    )
+                                )
+
+                                null -> Unit
+                            }
+                            if (product.isSlowMover()) AssistChip(
+                                onClick = {},
+                                label = { Text("Baja rotacion") })
+                            if (product.pricingReviewPending) AssistChip(
+                                onClick = {},
+                                label = { Text("Revisar precio") },
+                                colors = AssistChipDefaults.assistChipColors(
+                                    containerColor = MaterialTheme.colorScheme.tertiaryContainer
+                                )
+                            )
+                        }
+                    }
+                    product.expirationDate?.let {
+                        Text(
+                            "Vencimiento: ${
+                                SimpleDateFormat(
+                                    "dd/MM/yyyy",
+                                    Locale.getDefault()
+                                ).format(Date(it))
+                            }",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (product.isCombo && product.comboComponents.isNotEmpty()) {
+                        Text(
+                            "Componentes: ${product.comboComponents.joinToString { "${it.productId} x ${it.quantity}" }}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
 
                     Text(
                         text = "${product.branch} · $inventoryText",
@@ -88,6 +174,13 @@ fun ProductItem(
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = "Cod: ${product.id}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (product.unitsPerBulk != null || product.bulkCost != null || product.lastSupplierId != null) {
+                        Text(
+                            "Bulto: ${product.unitsPerBulk ?: "-"} un. - costo \$${product.bulkCost ?: 0.0} - proveedor ${product.lastSupplierId ?: "-"}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -116,8 +209,18 @@ fun ProductItem(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                TextButton(onClick = { onStockClick(ProductAction.Delete) }) {
-                    Text("Eliminar")
+                if (product.pricingReviewPending) {
+                    TextButton(onClick = { onStockClick(ProductAction.Edit) }) {
+                        Text("Revisar precio")
+                    }
+                } else {
+                    Spacer(Modifier)
+                }
+                TextButton(
+                    enabled = canDelete,
+                    onClick = { onStockClick(ProductAction.Delete) }
+                ) {
+                    Text(if (canDelete) "Eliminar" else "Disuelve el grupo primero")
                 }
                 Button(
                     onClick = { onStockClick(ProductAction.AddToOrder) },
@@ -151,6 +254,5 @@ fun ProductItemPreview() {
         updatedAt = System.currentTimeMillis(),
         quantitySold = 10
     )
-    ProductItem(product = product) {
-    }
+    ProductItem(product = product, onStockClick = {})
 }

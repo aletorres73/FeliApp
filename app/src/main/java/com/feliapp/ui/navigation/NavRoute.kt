@@ -13,3 +13,18 @@ object NavPending
 
 @Serializable
 object NavPromotions
+
+@Serializable
+object NavLedger
+
+@Serializable
+object NavPurchases
+
+@Serializable
+object NavExpenses
+
+@Serializable
+object NavDashboard
+
+@Serializable
+object NavNotifications

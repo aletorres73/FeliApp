@@ -20,8 +20,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.sp
 import com.feliapp.R
+import com.feliapp.ui.navigation.NavDashboard
+import com.feliapp.ui.navigation.NavExpenses
+import com.feliapp.ui.navigation.NavLedger
+import com.feliapp.ui.navigation.NavNotifications
 import com.feliapp.ui.navigation.NavPending
 import com.feliapp.ui.navigation.NavPromotions
+import com.feliapp.ui.navigation.NavPurchases
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -70,6 +75,41 @@ fun MainTopAppBar(
                         onClick = {
                             expanded = false
                             onMenuIconClick(NavPromotions)
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Cuenta corriente") },
+                        onClick = {
+                            expanded = false
+                            onMenuIconClick(NavLedger)
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Compras y proveedores") },
+                        onClick = {
+                            expanded = false
+                            onMenuIconClick(NavPurchases)
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Gastos") },
+                        onClick = {
+                            expanded = false
+                            onMenuIconClick(NavExpenses)
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Dashboard") },
+                        onClick = {
+                            expanded = false
+                            onMenuIconClick(NavDashboard)
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Notificaciones") },
+                        onClick = {
+                            expanded = false
+                            onMenuIconClick(NavNotifications)
                         }
                     )
                 }

@@ -31,13 +31,31 @@ data class Product(
     val weightSold: Float = 0f,
     val volumePrices: List<VolumePrice> = emptyList(),
     val isCombo: Boolean = false,
-    val comboComponents: List<ComboComponent> = emptyList()
+    val comboComponents: List<ComboComponent> = emptyList(),
+    val expirationDate: Long? = null,
+    val lastSoldAt: Long? = null,
+    val unitsPerBulk: Int? = null,
+    val bulkCost: Double? = null,
+    val lastSupplierId: String? = null,
+    val previousCost: Double? = null,
+    val suggestedPrice: Double? = null,
+    val pricingReviewPending: Boolean = false,
+    val costUpdatedAt: Long? = null,
+    val isParent: Boolean = false,
+    val parentId: String? = null,
+    val stockLinked: Boolean = false,
+    val conversionFactor: Double? = null
 )
 
 fun Product.isValidForCreate(): Boolean {
     return id.isNotBlank() &&
             branch.isNotBlank() &&
-            article.isNotBlank()
+            article.isNotBlank() &&
+            parentId != id &&
+            (!isParent || parentId == null) &&
+            (!stockLinked || (parentId != null && (conversionFactor ?: 0.0) > 0.0)) &&
+            (!isCombo || comboComponents.isNotEmpty()) &&
+            comboComponents.all { it.productId.isNotBlank() && it.productId != id && it.quantity > 0 }
 }
 
 fun Product.isEmpty() =
@@ -60,8 +78,44 @@ fun Product.toRemote() = RemoteProduct(
     weightSold = weightSold,
     volumePrices = volumePrices,
     isCombo = isCombo,
-    comboComponents = comboComponents
+    comboComponents = comboComponents,
+    expirationDate = expirationDate,
+    lastSoldAt = lastSoldAt,
+    unitsPerBulk = unitsPerBulk,
+    bulkCost = bulkCost,
+    lastSupplierId = lastSupplierId,
+    previousCost = previousCost,
+    suggestedPrice = suggestedPrice,
+    pricingReviewPending = pricingReviewPending,
+    costUpdatedAt = costUpdatedAt,
+    isParent = isParent,
+    parentId = parentId,
+    stockLinked = stockLinked,
+    conversionFactor = conversionFactor
 )
+
+enum class ExpirationState {
+    EXPIRED,
+    EXPIRING_SOON
+}
+
+private const val EXPIRING_SOON_WINDOW_MS = 15L * 24 * 60 * 60 * 1000
+private const val SLOW_MOVER_WINDOW_MS = 20L * 24 * 60 * 60 * 1000
+
+fun Product.expirationState(now: Long = System.currentTimeMillis()): ExpirationState? {
+    val date = expirationDate ?: return null
+    return when {
+        date <= now -> ExpirationState.EXPIRED
+        date - now < EXPIRING_SOON_WINDOW_MS -> ExpirationState.EXPIRING_SOON
+        else -> null
+    }
+}
+
+fun Product.isSlowMover(now: Long = System.currentTimeMillis()): Boolean {
+    if (saleWeight && weight <= 0f || !saleWeight && stock <= 0) return false
+    val lastActivity = lastSoldAt?.takeIf { it > 0 } ?: createdAt.takeIf { it > 0 } ?: 0L
+    return lastActivity == 0L || now - lastActivity > SLOW_MOVER_WINDOW_MS
+}
 
 enum class StockLevel {
     CRITICAL,

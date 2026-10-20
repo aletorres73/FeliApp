@@ -10,6 +10,11 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.feliapp.ui.screens.finance.CustomerLedgerScreen
+import com.feliapp.ui.screens.finance.ExpensesScreen
+import com.feliapp.ui.screens.finance.FinanceDashboardScreen
+import com.feliapp.ui.screens.finance.NotificationsScreen
+import com.feliapp.ui.screens.finance.PurchasesScreen
 import com.feliapp.ui.screens.orders.orderDraft.NewOrderScreen
 import com.feliapp.ui.screens.orders.ordersPendings.OrderPendingScreen
 import com.feliapp.ui.screens.promotions.PromotionsScreen
@@ -57,6 +62,21 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
             PromotionsScreen(onBack = {
                 navController.popBackStack()
             })
+        }
+        composable<NavLedger> {
+            CustomerLedgerScreen(onBack = { navController.popBackStack() })
+        }
+        composable<NavPurchases> {
+            PurchasesScreen(onBack = { navController.popBackStack() })
+        }
+        composable<NavExpenses> {
+            ExpensesScreen(onBack = { navController.popBackStack() })
+        }
+        composable<NavDashboard> {
+            FinanceDashboardScreen(onBack = { navController.popBackStack() })
+        }
+        composable<NavNotifications> {
+            NotificationsScreen(onBack = { navController.popBackStack() })
         }
     }
 }

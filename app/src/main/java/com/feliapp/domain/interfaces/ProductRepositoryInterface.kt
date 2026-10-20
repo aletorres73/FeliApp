@@ -20,6 +20,10 @@ interface ProductRepositoryInterface {
 
     suspend fun updateItem(item: Product): Boolean
 
+    suspend fun assignProductsToGroup(parentId: String, productIds: List<String>): Boolean
+
+    suspend fun destroyGroup(parentId: String): Boolean
+
     fun observeProducts(): Flow<List<Product>>
 
 }

@@ -37,10 +37,12 @@ import kotlinx.coroutines.launch
 fun NewProductBottomSheet(
     onDismiss: () -> Unit,
     scope: CoroutineScope,
+    availableProducts: List<Product>,
     onSubmit: (info: Product, onEmptyField: Boolean) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var newProduct by remember { mutableStateOf(Product()) }
+    var isFormValid by remember { mutableStateOf(false) }
 
     val scanLauncher = rememberLauncherForActivityResult(
         contract = ScanContract(),
@@ -97,6 +99,8 @@ fun NewProductBottomSheet(
                     modifier = Modifier.fillMaxWidth(),
                     product = newProduct,
                     onChange = { newProduct = it },
+                    availableProducts = availableProducts,
+                    onValidityChange = { isFormValid = it },
                     showScanner = true,
                     onScan = {
                         val options = ScanOptions().apply {
@@ -130,7 +134,7 @@ fun NewProductBottomSheet(
                             onDismiss()
                         }
                     },
-                    enabled = newProduct.isValidForCreate()
+                    enabled = isFormValid && newProduct.isValidForCreate()
                 ) {
                     Text("Agregar producto")
                 }

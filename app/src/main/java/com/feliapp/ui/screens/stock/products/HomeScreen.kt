@@ -1,6 +1,7 @@
 package com.feliapp.ui.screens.stock.products
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,11 +16,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -33,8 +38,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -43,8 +50,13 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.feliapp.domain.entities.UpdateState
 import com.feliapp.domain.model.order.OrderDraft
+import com.feliapp.domain.model.product.ExpirationState
 import com.feliapp.domain.model.product.Product
 import com.feliapp.domain.model.product.ProductAction
+import com.feliapp.domain.model.product.StockLevel
+import com.feliapp.domain.model.product.expirationState
+import com.feliapp.domain.model.product.isSlowMover
+import com.feliapp.domain.model.product.stockLevel
 import com.feliapp.ui.navigation.NavOrder
 import com.feliapp.ui.screens.common.CurrentOrderBottomBar
 import com.feliapp.ui.screens.common.Fab
@@ -52,6 +64,35 @@ import com.feliapp.ui.screens.common.LoadingIndicator
 import com.feliapp.ui.screens.stock.add.NewProductBottomSheet
 import com.feliapp.ui.screens.stock.edit.EditProductBottomSheet
 import com.feliapp.ui.viewmodel.HomeViewModel
+
+private enum class ProductFilter {
+    ALL,
+    GROUPED,
+    EXPIRED,
+    EXPIRING_SOON,
+    SLOW_MOVERS,
+    PRICE_REVIEW,
+    LOW_STOCK
+}
+
+private data class StockProductGroup(
+    val parent: Product,
+    val variations: List<Product>,
+    val childCount: Int
+)
+
+private fun Product.matchesStockFilter(filter: ProductFilter, now: Long): Boolean = when (filter) {
+    ProductFilter.ALL, ProductFilter.GROUPED -> true
+    ProductFilter.EXPIRED -> expirationState(now) == ExpirationState.EXPIRED
+    ProductFilter.EXPIRING_SOON -> expirationState(now) == ExpirationState.EXPIRING_SOON
+    ProductFilter.SLOW_MOVERS -> isSlowMover(now)
+    ProductFilter.PRICE_REVIEW -> pricingReviewPending
+    ProductFilter.LOW_STOCK -> stockLevel() != StockLevel.OK
+}
+
+private fun Product.matchesStockSearch(query: String): Boolean =
+    query.isBlank() || id.contains(query, true) || article.contains(query, true) ||
+            branch.contains(query, true) || price.toString().contains(query)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,30 +105,52 @@ fun HomeScreen(
     navigateTo: (Any) -> Unit
 ) {
     val state by vm.state.collectAsState()
+    var productFilter by remember { mutableStateOf(ProductFilter.ALL) }
+    var selectedProductIds by remember { mutableStateOf(emptySet<String>()) }
+    var isGroupMenuExpanded by remember { mutableStateOf(false) }
+    var groupToAssign by remember { mutableStateOf<Product?>(null) }
+    var groupToDissolve by remember { mutableStateOf<Product?>(null) }
 
     val snackBarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
-    // 🔥 Productos filtrados declarativamente
-    val filteredProducts = remember(state.products, state.query) {
-        val text = state.query.text.trim()
+    val now = System.currentTimeMillis()
+    val text = state.query.text.trim()
+    val childrenByParent = state.products
+        .filter { !it.parentId.isNullOrBlank() }
+        .groupBy { it.parentId }
+    val filteredProductGroups = state.products
+        .filter { it.parentId.isNullOrBlank() }
+        .mapNotNull { parent ->
+            val allChildren = childrenByParent[parent.id].orEmpty()
+            val isGroup = parent.isParent || allChildren.isNotEmpty()
+            if (productFilter == ProductFilter.GROUPED && !isGroup) return@mapNotNull null
 
-        if (text.isEmpty()) {
-            state.products
-        } else {
-            state.products.filter {
-                it.id.contains(text, true) ||
-                        it.article.contains(text, true) ||
-                        it.branch.contains(text, true) ||
-                        it.price.toString().contains(text)
+            val parentMatchesSearch = parent.matchesStockSearch(text)
+            val matchingChildren = allChildren.filter { child ->
+                child.matchesStockSearch(text) && child.matchesStockFilter(productFilter, now)
             }
+            val parentMatchesFilter = parent.matchesStockFilter(productFilter, now)
+            val groupMatches = productFilter == ProductFilter.GROUPED && isGroup &&
+                    (parentMatchesSearch || matchingChildren.isNotEmpty())
+            if (!groupMatches && !(parentMatchesSearch && parentMatchesFilter) && matchingChildren.isEmpty()) {
+                return@mapNotNull null
+            }
+
+            val visibleChildren = if (text.isBlank() || parentMatchesSearch) {
+                allChildren.filter { it.matchesStockFilter(productFilter, now) }
+            } else {
+                matchingChildren
+            }.sortedBy { it.expirationDate ?: Long.MAX_VALUE }
+
+            StockProductGroup(parent, visibleChildren, allChildren.size)
         }
-    }
 
     LaunchedEffect(state.message) {
-        state.message?.let {
-            snackBarHostState.showSnackbar(it)
+        state.message?.let { message ->
+            snackBarHostState.showSnackbar(message)
+            if (message == "Productos agrupados correctamente") selectedProductIds = emptySet()
             vm.clearMessage()
         }
     }
@@ -151,22 +214,144 @@ fun HomeScreen(
                     }
                 }
 
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ProductFilter.entries.forEach { filter ->
+                        FilterChip(
+                            selected = productFilter == filter,
+                            onClick = { productFilter = filter },
+                            label = {
+                                Text(
+                                    when (filter) {
+                                        ProductFilter.ALL -> "Todos"
+                                        ProductFilter.GROUPED -> "Grupos"
+                                        ProductFilter.EXPIRED -> "Vencidos"
+                                        ProductFilter.EXPIRING_SOON -> "Vencen < 15 dias"
+                                        ProductFilter.SLOW_MOVERS -> "Baja rotacion"
+                                        ProductFilter.PRICE_REVIEW -> "Revisar precio"
+                                        ProductFilter.LOW_STOCK -> "Alertas de stock"
+                                    }
+                                )
+                            }
+                        )
+                    }
+                }
+
+                if (selectedProductIds.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            "${selectedProductIds.size} seleccionados",
+                            modifier = Modifier.weight(1f)
+                        )
+                        Box {
+                            OutlinedButton(
+                                enabled = !state.loading && state.products.any {
+                                    it.parentId.isNullOrBlank() && it.id !in selectedProductIds
+                                },
+                                onClick = { isGroupMenuExpanded = true }
+                            ) { Text("Agrupar en...") }
+                            DropdownMenu(
+                                expanded = isGroupMenuExpanded,
+                                onDismissRequest = { isGroupMenuExpanded = false }
+                            ) {
+                                state.products
+                                    .filter { it.parentId.isNullOrBlank() && it.id !in selectedProductIds }
+                                    .forEach { parent ->
+                                        DropdownMenuItem(
+                                            text = { Text("${parent.article} (${parent.branch})") },
+                                            onClick = {
+                                                isGroupMenuExpanded = false
+                                                groupToAssign = parent
+                                            }
+                                        )
+                                    }
+                            }
+                        }
+                        TextButton(onClick = { selectedProductIds = emptySet() }) {
+                            Text("Cancelar")
+                        }
+                    }
+                }
+
                 LazyColumn(
                     contentPadding = PaddingValues(vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    items(filteredProducts) { product ->
-                        ProductItem(
-                            product = product,
-                            onStockClick = { action ->
-                                when (action) {
-                                    ProductAction.Edit -> vm.openEdit(product)
-                                    ProductAction.Delete -> vm.openDelete(product)
-                                    ProductAction.AddToOrder -> vm.openAddToOrder(product)
+                    items(filteredProductGroups, key = { it.parent.id }) { group ->
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ProductItem(
+                                product = group.parent,
+                                isGroup = group.parent.isParent || group.childCount > 0,
+                                selected = group.parent.id in selectedProductIds,
+                                selectionEnabled = !group.parent.isParent && group.childCount == 0,
+                                onSelectionChange = { checked ->
+                                    selectedProductIds = if (checked) {
+                                        selectedProductIds + group.parent.id
+                                    } else {
+                                        selectedProductIds - group.parent.id
+                                    }
+                                },
+                                canDelete = group.childCount == 0,
+                                onStockClick = { action ->
+                                    when (action) {
+                                        ProductAction.Edit -> vm.openEdit(group.parent)
+                                        ProductAction.Delete -> vm.openDelete(group.parent)
+                                        ProductAction.AddToOrder -> vm.openAddToOrder(group.parent)
+                                    }
+                                }
+                            )
+                            if (group.childCount > 0) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 16.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "${group.childCount} variaciones",
+                                        modifier = Modifier.weight(1f),
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                    TextButton(
+                                        enabled = !state.loading,
+                                        onClick = { groupToDissolve = group.parent }
+                                    ) { Text("Disolver grupo") }
                                 }
                             }
-                        )
+                            group.variations.forEach { variation ->
+                                ProductItem(
+                                    product = variation,
+                                    modifier = Modifier.padding(start = 16.dp),
+                                    selected = variation.id in selectedProductIds,
+                                    selectionEnabled = true,
+                                    onSelectionChange = { checked ->
+                                        selectedProductIds = if (checked) {
+                                            selectedProductIds + variation.id
+                                        } else {
+                                            selectedProductIds - variation.id
+                                        }
+                                    },
+                                    onStockClick = { action ->
+                                        when (action) {
+                                            ProductAction.Edit -> vm.openEdit(variation)
+                                            ProductAction.Delete -> vm.openDelete(variation)
+                                            ProductAction.AddToOrder -> vm.openAddToOrder(variation)
+                                        }
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -176,6 +361,50 @@ fun HomeScreen(
                 modifier = Modifier.align(Alignment.Center)
             )
         }
+    }
+
+    if (groupToAssign != null) {
+        val parent = requireNotNull(groupToAssign)
+        AlertDialog(
+            onDismissRequest = { groupToAssign = null },
+            title = { Text("Agrupar productos") },
+            text = {
+                Text("¿Agrupar ${selectedProductIds.size} productos dentro de ${parent.article}? Heredarán su precio, costo y margen.")
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !state.loading,
+                    onClick = {
+                        vm.assignProductsToGroup(parent.id, selectedProductIds.toList())
+                        groupToAssign = null
+                    }
+                ) { Text("Agrupar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { groupToAssign = null }) { Text("Cancelar") }
+            }
+        )
+    }
+
+    if (groupToDissolve != null) {
+        val parent = requireNotNull(groupToDissolve)
+        AlertDialog(
+            onDismissRequest = { groupToDissolve = null },
+            title = { Text("Disolver grupo") },
+            text = { Text("Las ${parent.article} variaciones quedarán como productos independientes. El stock actual no cambiará.") },
+            confirmButton = {
+                TextButton(
+                    enabled = !state.loading,
+                    onClick = {
+                        vm.destroyGroup(parent.id)
+                        groupToDissolve = null
+                    }
+                ) { Text("Disolver") }
+            },
+            dismissButton = {
+                TextButton(onClick = { groupToDissolve = null }) { Text("Cancelar") }
+            }
+        )
     }
 
     // ----- overlays -----
@@ -199,6 +428,7 @@ fun HomeScreen(
             NewProductBottomSheet(
                 onDismiss = vm::closeOverlay,
                 scope = scope,
+                availableProducts = state.products,
                 onSubmit = { data, empty ->
                     if (!empty) vm.addProduct(data)
                 }
@@ -208,6 +438,7 @@ fun HomeScreen(
         is HomeViewModel.HomeOverlay.EditProduct -> {
             EditProductBottomSheet(
                 item = overlay.product,
+                availableProducts = state.products,
                 onDismiss = vm::closeOverlay,
                 scope = scope,
                 onSubmit = vm::updateProduct
