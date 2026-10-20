@@ -4,10 +4,14 @@ import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
 import android.os.Environment
+import android.util.Log
 import com.feliapp.BuildConfig
 import com.feliapp.data.remote.RemoteInitConfig
 import com.feliapp.data.service.InitService
 import com.feliapp.domain.entities.UpdateState
+import com.google.firebase.Firebase
+import com.google.firebase.crashlytics.crashlytics
+import java.util.UUID
 import javax.inject.Inject
 
 class InitConfigUseCase @Inject constructor(private val initService: InitService) {
@@ -49,29 +53,45 @@ class InitConfigUseCase @Inject constructor(private val initService: InitService
     }
 
     suspend fun downloadApk(context: Context) {
-
         val config = initService.init()
-        val url = config.apkUrl
-        val version = config.versionName
-
-        if (url.isNotEmpty()) {
-            val request = DownloadManager.Request(Uri.parse(url)).apply {
-                setTitle("Actualizando aplicación")
-                setDescription("Descargando nueva versión $version")
-                setNotificationVisibility(
-                    DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
-                )
-
-                setDestinationInExternalPublicDir(
-                    Environment.DIRECTORY_DOWNLOADS,
-                    "feliapp_update_$version.apk"
-                )
-
-                setMimeType("application/vnd.android.package-archive")
-            }
-
-            val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-            manager.enqueue(request)
+        val apkUri = Uri.parse(config.apkUrl.trim())
+        if (!apkUri.scheme.equals("https", ignoreCase = true) || apkUri.host.isNullOrBlank()) {
+            reportInvalidApkConfig("APK update rejected: release URL must use HTTPS")
+            return
         }
+
+        val sha256 = config.sha256.trim()
+        if (!SHA256_PATTERN.matches(sha256)) {
+            reportInvalidApkConfig("APK update rejected: release SHA-256 is missing or invalid")
+            return
+        }
+
+        val fileName = "feliapp_update_${sha256.lowercase()}_${UUID.randomUUID()}.apk"
+        val request = DownloadManager.Request(apkUri).apply {
+            setTitle("Actualizando aplicaci?n")
+            setDescription("Descargando nueva versi?n ${config.versionName}")
+            setNotificationVisibility(
+                DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+            )
+            setDestinationInExternalFilesDir(
+                context,
+                Environment.DIRECTORY_DOWNLOADS,
+                fileName
+            )
+            setMimeType("application/vnd.android.package-archive")
+        }
+
+        val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        manager.enqueue(request)
+    }
+
+    private fun reportInvalidApkConfig(message: String) {
+        Log.e(TAG, message)
+        Firebase.crashlytics.log(message)
+    }
+
+    private companion object {
+        const val TAG = "FeliAppUpdater"
+        val SHA256_PATTERN = Regex("[0-9a-fA-F]{64}")
     }
 }

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <external-path
-        name="externals_true"
-        path="." />
+    <external-files-path
+        name="external_downloads"
+        path="Download/" />
 </paths>

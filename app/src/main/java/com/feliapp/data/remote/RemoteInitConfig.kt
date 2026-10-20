@@ -6,5 +6,6 @@ data class RemoteInitConfig(
     val minSupported: String = "",
     val releaseNotes: String = "",
     val versionCode: Int = 0,
-    val versionName: String = ""
+    val versionName: String = "",
+    val sha256: String = ""
 )
