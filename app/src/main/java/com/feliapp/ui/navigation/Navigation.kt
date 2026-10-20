@@ -12,6 +12,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.feliapp.ui.screens.orders.orderDraft.NewOrderScreen
 import com.feliapp.ui.screens.orders.ordersPendings.OrderPendingScreen
+import com.feliapp.ui.screens.promotions.PromotionsScreen
 import com.feliapp.ui.screens.stock.products.HomeScreen
 import com.feliapp.ui.viewmodel.OrderViewModel
 
@@ -51,6 +52,11 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
             OrderPendingScreen {
                 navController.popBackStack()
             }
+        }
+        composable<NavPromotions> {
+            PromotionsScreen(onBack = {
+                navController.popBackStack()
+            })
         }
     }
 }

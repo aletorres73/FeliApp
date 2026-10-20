@@ -2,6 +2,18 @@ package com.feliapp.domain.model.product
 
 import com.feliapp.data.remote.RemoteProduct
 
+data class VolumePrice(
+    val fromQuantity: String = "",
+    val specialPrice: String = "",
+    val gains: String = ""
+)
+
+data class ComboComponent(
+    val productId: String = "",
+    val quantity: Int = 1,
+    val priceCombo: Double = 0.0
+)
+
 data class Product(
     val id: String = "",              // barcode por ahora
     val branch: String = "",
@@ -16,7 +28,10 @@ data class Product(
     val quantitySold: Int = 0,
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
-    val weightSold: Float = 0f
+    val weightSold: Float = 0f,
+    val volumePrices: List<VolumePrice> = emptyList(),
+    val isCombo: Boolean = false,
+    val comboComponents: List<ComboComponent> = emptyList()
 )
 
 fun Product.isValidForCreate(): Boolean {
@@ -42,7 +57,10 @@ fun Product.toRemote() = RemoteProduct(
     createdAt = createdAt,
     updatedAt = updatedAt,
     weight = weight,
-    weightSold = weightSold
+    weightSold = weightSold,
+    volumePrices = volumePrices,
+    isCombo = isCombo,
+    comboComponents = comboComponents
 )
 
 enum class StockLevel {

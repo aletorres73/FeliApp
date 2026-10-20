@@ -21,6 +21,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.sp
 import com.feliapp.R
 import com.feliapp.ui.navigation.NavPending
+import com.feliapp.ui.navigation.NavPromotions
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -62,6 +63,13 @@ fun MainTopAppBar(
                         onClick = {
                             expanded = false
                             onMenuIconClick(NavPending)
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Promociones") },
+                        onClick = {
+                            expanded = false
+                            onMenuIconClick(NavPromotions)
                         }
                     )
                 }

@@ -1,7 +1,12 @@
 package com.feliapp.data.remote
 
+import com.feliapp.domain.model.product.ComboComponent
 import com.feliapp.domain.model.product.Product
+import com.feliapp.domain.model.product.VolumePrice
+import com.google.firebase.Timestamp
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.PropertyName
+import java.util.Date
 
 data class RemoteProduct(
     @get:PropertyName("id")
@@ -58,8 +63,86 @@ data class RemoteProduct(
 
     @get:PropertyName("peso")
     @set:PropertyName("peso")
-    var weight: Float? = null
+    var weight: Float? = null,
+
+    @get:PropertyName("volumePrices")
+    @set:PropertyName("volumePrices")
+    var volumePrices: List<VolumePrice>? = null,
+
+    @get:PropertyName("isCombo")
+    @set:PropertyName("isCombo")
+    var isCombo: Boolean? = null,
+
+    @get:PropertyName("comboComponents")
+    @set:PropertyName("comboComponents")
+    var comboComponents: List<ComboComponent>? = null
 )
+
+
+fun DocumentSnapshot.toRemoteProduct(): RemoteProduct {
+    val volumePrices = (get("volumePrices") as? List<*>)?.mapNotNull { value ->
+        val fields = value as? Map<*, *> ?: return@mapNotNull null
+        VolumePrice(
+            fromQuantity = fields["fromQuantity"].asFirestoreText().orEmpty(),
+            specialPrice = fields["specialPrice"].asFirestoreText().orEmpty(),
+            gains = fields["gains"].asFirestoreText().orEmpty()
+        )
+    }
+    val comboComponents = (get("comboComponents") as? List<*>)?.mapNotNull { value ->
+        val fields = value as? Map<*, *> ?: return@mapNotNull null
+        ComboComponent(
+            productId = fields["productId"].asFirestoreText().orEmpty(),
+            quantity = fields["quantity"].asFirestoreLong()?.toInt() ?: 1,
+            priceCombo = fields["priceCombo"].asFirestoreDouble() ?: 0.0
+        )
+    }
+
+    return RemoteProduct(
+        id = get("id").asFirestoreText() ?: id,
+        branch = get("marca").asFirestoreText(),
+        article = get("articulo").asFirestoreText(),
+        cost = get("costo").asFirestoreFloat() ?: get("cost").asFirestoreFloat(),
+        gains = get("ganancia").asFirestoreFloat(),
+        price = get("precio").asFirestoreFloat(),
+        stock = get("stock").asFirestoreLong()?.toInt(),
+        active = get("activo") as? Boolean,
+        saleWeight = get("ventaPorPeso") as? Boolean,
+        quantitySold = get("cantidadVendida").asFirestoreLong()?.toInt(),
+        weightSold = get("pesoVendido").asFirestoreFloat(),
+        createdAt = get("createdAt").asFirestoreLong(),
+        updatedAt = get("updatedAt").asFirestoreLong(),
+        weight = get("peso").asFirestoreFloat(),
+        volumePrices = volumePrices,
+        isCombo = get("isCombo") as? Boolean,
+        comboComponents = comboComponents
+    )
+}
+
+private fun Any?.asFirestoreText(): String? = when (this) {
+    is String -> this
+    is Number -> toString()
+    else -> null
+}
+
+private fun Any?.asFirestoreFloat(): Float? = when (this) {
+    is Number -> toFloat()
+    is String -> toFloatOrNull()
+    else -> null
+}
+
+private fun Any?.asFirestoreDouble(): Double? = when (this) {
+    is Number -> toDouble()
+    is String -> toDoubleOrNull()
+    else -> null
+}
+
+private fun Any?.asFirestoreLong(): Long? = when (this) {
+    is Number -> toLong()
+    is String -> toLongOrNull()
+    is Timestamp -> toDate().time
+    is Date -> time
+    else -> null
+}
 
 fun RemoteProduct.toDomain() = Product(
     id = id ?: "",
@@ -75,7 +158,10 @@ fun RemoteProduct.toDomain() = Product(
     createdAt = createdAt ?: 0L,
     updatedAt = updatedAt ?: 0L,
     weight = weight ?: 0f,
-    weightSold = weightSold ?: 0f
+    weightSold = weightSold ?: 0f,
+    volumePrices = volumePrices.orEmpty(),
+    isCombo = isCombo ?: false,
+    comboComponents = comboComponents.orEmpty()
 )
 
 

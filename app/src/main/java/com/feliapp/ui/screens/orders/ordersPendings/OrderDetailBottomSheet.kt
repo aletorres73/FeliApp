@@ -89,6 +89,31 @@ fun OrderDetailBottomSheet(
 
         Spacer(modifier = Modifier.height(12.dp))
 
+        order.pricing?.let { pricing ->
+            Text(
+                "Subtotal: $${"%.2f".format(pricing.grossSubtotal)}",
+                style = MaterialTheme.typography.bodySmall
+            )
+            if (pricing.volumeDiscount > 0.0) Text(
+                "Descuento por volumen: -$${"%.2f".format(pricing.volumeDiscount)}",
+                style = MaterialTheme.typography.bodySmall
+            )
+            if (pricing.promotionDiscount > 0.0) Text(
+                "Promociones: -$${"%.2f".format(pricing.promotionDiscount)}",
+                style = MaterialTheme.typography.bodySmall
+            )
+            if (pricing.manualDiscount > 0.0) Text(
+                "Descuento manual: -$${"%.2f".format(pricing.manualDiscount)}",
+                style = MaterialTheme.typography.bodySmall
+            )
+            order.appliedPromotions.orEmpty().forEach { promotion ->
+                Text(
+                    "${promotion.name}: -$${"%.2f".format(promotion.discount)}",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+
         // FOOTER (clave: siempre visible)
         HorizontalDivider()
 
@@ -135,10 +160,22 @@ fun OrderItemRow(item: OrderItem) {
         }
 
         Text(
-            text = "${item.branch} • ${item.quantity} x $${"%.2f".format(item.unitPrice)}",
+            text = "${item.branch} - ${item.quantity} x $${"%.2f".format(item.unitPrice)}",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        if (item.originalPrice != null && item.originalPrice != item.unitPrice) {
+            Text(
+                "Precio original: $${"%.2f".format(item.originalPrice)}",
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
+        item.promotionName?.let {
+            Text(
+                "Promocion: $it",
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
     }
 }
 

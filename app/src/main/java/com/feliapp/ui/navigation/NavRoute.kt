@@ -10,3 +10,6 @@ object NavOrder
 
 @Serializable
 object NavPending
+
+@Serializable
+object NavPromotions

@@ -40,6 +40,13 @@ fun OrderItemRowDesign(item: OrderItem) {
                     item.article,
                     style = style
                 )
+                if (item.originalPrice != null && item.originalPrice != item.unitPrice) {
+                    Text(
+                        "Original: $${"%.2f".format(item.originalPrice)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
             Text(
                 "${item.quantity}",
@@ -55,13 +62,22 @@ fun OrderItemRowDesign(item: OrderItem) {
                 style = style
             )
 
-            Text(
-                "$${"%.2f".format(item.subtotal)}",
-                fontWeight = FontWeight
-                    .SemiBold,
-                modifier = Modifier.weight(0.2f),
-                style = style
-            )
+            Column(modifier = Modifier.weight(0.2f), horizontalAlignment = Alignment.End) {
+                Text(
+                    "$${"%.2f".format(item.subtotal)}",
+                    fontWeight = FontWeight.SemiBold,
+                    style = style
+                )
+                val savings =
+                    (item.pricing?.volumeDiscount ?: 0.0) + (item.pricing?.promotionDiscount ?: 0.0)
+                if (savings > 0.0) {
+                    Text(
+                        "-$${"%.2f".format(savings)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
         }
     }
 }

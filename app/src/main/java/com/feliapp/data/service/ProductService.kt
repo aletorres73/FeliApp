@@ -2,6 +2,7 @@ package com.feliapp.data.service
 
 import android.util.Log
 import com.feliapp.data.remote.RemoteProduct
+import com.feliapp.data.remote.toRemoteProduct
 import com.feliapp.domain.model.product.AddProductResult
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -15,7 +16,6 @@ class ProductService @Inject constructor(firebaseService: FirebaseService) {
     companion object {
         const val COLLECTION_PRODUCTS = "products"
 
-        val OBJECT_PRODUCT = RemoteProduct::class.java
     }
 
     private val db = firebaseService.getFirebaseService()
@@ -27,9 +27,7 @@ class ProductService @Inject constructor(firebaseService: FirebaseService) {
                 .get()
                 .await()
                 .documents
-                .mapNotNull { documentSnapshot ->
-                    documentSnapshot.toObject(OBJECT_PRODUCT)
-                }
+                .map { documentSnapshot -> documentSnapshot.toRemoteProduct() }
             data
         } catch (e: Exception) {
             Log.e("Firestore", "firestore getCollections: ", e)
@@ -78,9 +76,7 @@ class ProductService @Inject constructor(firebaseService: FirebaseService) {
                 .get()
                 .await()
                 .documents
-                .mapNotNull { documentSnapshot ->
-                    documentSnapshot.toObject(OBJECT_PRODUCT)
-                }
+                .map { documentSnapshot -> documentSnapshot.toRemoteProduct() }
             data
 
         } catch (e: Exception) {
@@ -124,11 +120,13 @@ class ProductService @Inject constructor(firebaseService: FirebaseService) {
                     return@addSnapshotListener
                 }
 
-                val products = snapshot?.documents?.mapNotNull { doc ->
-                    doc.toObject(RemoteProduct::class.java)?.copy(
-                        id = doc.id
-                    )
-                } ?: emptyList()
+                val products = try {
+                    snapshot?.documents?.map { doc -> doc.toRemoteProduct().copy(id = doc.id) }
+                        .orEmpty()
+                } catch (e: Exception) {
+                    close(e)
+                    return@addSnapshotListener
+                }
 
                 trySend(products)
             }

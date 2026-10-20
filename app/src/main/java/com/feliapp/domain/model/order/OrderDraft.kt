@@ -8,5 +8,11 @@ data class OrderDraft(
     val total: Double = 0.0,
     val subtotal: Double = 0.0,
     val comments: String? = null,
-    val customer: Customer = AnonymousCustomer
+    val customer: Customer = AnonymousCustomer,
+    val discount: Double = 0.0,
+    val promotionIds: List<String> = emptyList(),
+    val promotionDiscount: Double = 0.0,
+    val promotionSnapshot: List<PromotionSnapshot> = emptyList(),
+    val appliedPromotions: List<AppliedPromotion> = emptyList(),
+    val pricing: OrderPricingSummary? = null
 )

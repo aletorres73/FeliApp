@@ -1,33 +1,24 @@
 package com.feliapp.domain.usescases.order
 
-import com.feliapp.domain.entities.roundToNearest100
-import com.feliapp.domain.entities.sumOf
-import com.feliapp.domain.interfaces.OrderDraftRepository
 import com.feliapp.domain.model.order.OrderDraft
+import com.feliapp.domain.model.product.Product
+import com.feliapp.domain.model.promotion.Promotion
 import javax.inject.Inject
 
 class RemoveProductFromOrderDraftUseCase @Inject constructor(
-    private val repository: OrderDraftRepository
+    private val updatePricing: UpdateOrderDraftPricingUseCase
 ) {
-
     operator fun invoke(
         draft: OrderDraft,
-        productId: String
+        productId: String,
+        products: List<Product>,
+        promotions: List<Promotion>
     ) {
-
-        val updatedItems = draft.items.filterNot {
-            it.productId == productId
-        }
-
-        val subtotal = updatedItems.sumOf { it.subtotal }
-        val total = roundToNearest100(subtotal.toInt())
-
-        repository.update(
-            draft.copy(
-                items = updatedItems,
-                subtotal = subtotal,
-                total = total.toDouble()
-            )
+        updatePricing(
+            draft,
+            draft.items.filterNot { it.productId == productId },
+            products,
+            promotions
         )
     }
 }

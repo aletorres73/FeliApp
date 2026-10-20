@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,7 +31,7 @@ fun CurrentOrderBottomBar(
 ) {
     BottomAppBar(
         modifier = Modifier
-            .heightIn(min = 110.dp)
+            .heightIn(min = 132.dp)
             .fillMaxWidth()
     ) {
         Column(
@@ -43,9 +44,21 @@ fun CurrentOrderBottomBar(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text("Subtotal:")
-                Text("$ ${orderDraft.subtotal}", fontWeight = FontWeight.Bold)
+                Text("$ ${"%.2f".format(orderDraft.subtotal)}", fontWeight = FontWeight.Bold)
                 Text("Total:")
-                Text("$ ${orderDraft.total}", fontWeight = FontWeight.Bold)
+                Text("$ ${"%.2f".format(orderDraft.total)}", fontWeight = FontWeight.Bold)
+            }
+            val pricing = orderDraft.pricing
+            if (pricing != null && (pricing.volumeDiscount > 0.0 || pricing.promotionDiscount > 0.0 || pricing.manualDiscount > 0.0)) {
+                Text(
+                    "Descuentos: volumen $${"%.2f".format(pricing.volumeDiscount)} - promociones $${
+                        "%.2f".format(
+                            pricing.promotionDiscount
+                        )
+                    } - manual $${"%.2f".format(pricing.manualDiscount)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             Spacer(Modifier.height(8.dp))

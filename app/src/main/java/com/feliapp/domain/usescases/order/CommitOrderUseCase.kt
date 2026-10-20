@@ -32,7 +32,13 @@ class CommitOrderUseCase @Inject constructor(private val repository: OrderDraftR
             payed = paidAmount,
             customerPayment = customerPayment,
             client = customer.id,
-            paymentMethod = paymentMethod
+            paymentMethod = paymentMethod,
+            discount = draft.discount,
+            promotionIds = draft.promotionIds,
+            promotionDiscount = draft.promotionDiscount,
+            promotionSnapshot = draft.promotionSnapshot,
+            appliedPromotions = draft.appliedPromotions,
+            pricing = draft.pricing
         )
 
 

@@ -3,9 +3,11 @@ package com.feliapp.di
 import com.feliapp.data.repositories.InMemoryOrderDraftRepository
 import com.feliapp.data.repositories.OrderRepository
 import com.feliapp.data.repositories.ProductsRepository
+import com.feliapp.data.repositories.PromotionsRepository
 import com.feliapp.domain.interfaces.OrderDraftRepository
 import com.feliapp.domain.interfaces.OrderRepositoryInterface
 import com.feliapp.domain.interfaces.ProductRepositoryInterface
+import com.feliapp.domain.interfaces.PromotionRepositoryInterface
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -30,5 +32,8 @@ abstract class AppModule {
         impl: OrderRepository
     ): OrderRepositoryInterface
 
-
+    @Binds
+    abstract fun bindPromotionRepository(
+        impl: PromotionsRepository
+    ): PromotionRepositoryInterface
 }
