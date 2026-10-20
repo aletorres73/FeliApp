@@ -2,20 +2,31 @@ package com.feliapp.ui.screens.promotions
 
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.LocalOffer
+import androidx.compose.material.icons.filled.LocalShipping
+import androidx.compose.material.icons.filled.Store
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -55,6 +66,8 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
+private enum class PromoFilter(val label: String) { ALL("Todas"), ACTIVE("Activas"), INACTIVE("Inactivas") }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PromotionsScreen(
@@ -63,6 +76,16 @@ fun PromotionsScreen(
 ) {
     val state by vm.state.collectAsState()
     var deleting by remember { mutableStateOf<Promotion?>(null) }
+    var selectedFilter by remember { mutableStateOf(PromoFilter.ALL) }
+
+    val activeCount = state.promotions.count { it.active }
+    val filteredPromotions = remember(state.promotions, selectedFilter) {
+        when (selectedFilter) {
+            PromoFilter.ALL -> state.promotions
+            PromoFilter.ACTIVE -> state.promotions.filter { it.active }
+            PromoFilter.INACTIVE -> state.promotions.filter { !it.active }
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -79,15 +102,6 @@ fun PromotionsScreen(
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
                     }
-                },
-                actions = {
-                    IconButton(onClick = vm::startNew) {
-                        Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = "Nueva promoción",
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
                 }
             )
         }
@@ -99,6 +113,51 @@ fun PromotionsScreen(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer
+                    ),
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .padding(16.dp)
+                            .fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = "Panel de Ofertas Comercial",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "$activeCount activas de ${state.promotions.size} promociones configuradas",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                        Button(
+                            onClick = vm::startNew,
+                            shape = MaterialTheme.shapes.medium
+                        ) {
+                            Icon(
+                                Icons.Default.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text("Crear")
+                        }
+                    }
+                }
+            }
+
             state.error?.let { error ->
                 item {
                     Text(
@@ -117,11 +176,14 @@ fun PromotionsScreen(
                     )
                 }
             }
-            if (state.loading) item {
-                Text(
-                    "Cargando promociones...",
-                    style = MaterialTheme.typography.bodyMedium
-                )
+            if (state.loading) {
+                item {
+                    Text(
+                        "Cargando promociones...",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
 
             if (state.formVisible) {
@@ -144,14 +206,45 @@ fun PromotionsScreen(
             }
 
             item {
-                Text(
-                    text = "Promociones configuradas",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "Listado de Promociones",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        PromoFilter.entries.forEach { filter ->
+                            FilterChip(
+                                selected = selectedFilter == filter,
+                                onClick = { selectedFilter = filter },
+                                label = { Text(filter.label) }
+                            )
+                        }
+                    }
+                }
             }
-            items(state.promotions, key = { it.id }) { promotion ->
+
+            if (filteredPromotions.isEmpty() && !state.loading && !state.formVisible) {
+                item {
+                    Text(
+                        text = "No se encontraron promociones en este estado.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 8.dp)
+                    )
+                }
+            }
+
+            items(filteredPromotions, key = { it.id }) { promotion ->
                 PromotionCard(
                     promotion = promotion,
                     onEdit = { vm.edit(promotion) },
@@ -180,6 +273,173 @@ fun PromotionsScreen(
 }
 
 @Composable
+private fun PromotionCard(
+    promotion: Promotion,
+    onEdit: () -> Unit,
+    onToggle: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val typeLabel = when (promotion.type) {
+        "ROTATION" -> "Rotación / Oferta General"
+        "TIME_LIMITED" -> "Oferta por Horario"
+        "EXPIRATION" -> "Descuento por Vencimiento"
+        "COMBO" -> "Combo / Pack Promocional"
+        else -> promotion.type
+    }
+
+    val benefitLabel = when (promotion.discountType) {
+        "PERCENT" -> "${promotion.discountValue.toInt()}% OFF"
+        "AMOUNT" -> "$ ${promotion.discountValue} OFF"
+        "FIXED_PRICE" -> "Precio Fijo $ ${promotion.discountValue}"
+        else -> "${promotion.discountValue} (${promotion.discountType})"
+    }
+
+    val maxUsesText = promotion.maxUses?.let { "$it usos máx" } ?: "Sin límite"
+
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = if (promotion.active) MaterialTheme.colorScheme.surfaceContainerHigh
+            else MaterialTheme.colorScheme.surfaceContainer
+        ),
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = promotion.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                AssistChip(
+                    onClick = {},
+                    label = { Text(if (promotion.active) "Activa" else "Inactiva") },
+                    colors = AssistChipDefaults.assistChipColors(
+                        containerColor = if (promotion.active) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceContainerHighest,
+                        labelColor = if (promotion.active) MaterialTheme.colorScheme.onPrimaryContainer
+                        else MaterialTheme.colorScheme.outline
+                    )
+                )
+            }
+
+            if (promotion.description.isNotBlank()) {
+                Text(
+                    text = promotion.description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                AssistChip(
+                    onClick = {},
+                    label = { Text(typeLabel) },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Default.LocalOffer,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                )
+                AssistChip(
+                    onClick = {},
+                    label = { Text(benefitLabel) }
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if ("POS" in promotion.channels) {
+                        AssistChip(
+                            onClick = {},
+                            label = { Text("POS / Local") },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Default.Store,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        )
+                    }
+                    if ("WHATSAPP" in promotion.channels) {
+                        AssistChip(
+                            onClick = {},
+                            label = { Text("WhatsApp") },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Default.LocalShipping,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        )
+                    }
+                }
+                Text(
+                    text = "Usos: ${promotion.usedCount} / $maxUsesText",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Default.CalendarMonth,
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = "Vigencia: ${formatDate(promotion.startAt)} a ${formatDate(promotion.endAt)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onToggle) {
+                    Text(if (promotion.active) "Pausar" else "Activar")
+                }
+                TextButton(onClick = onEdit) {
+                    Text("Editar")
+                }
+                TextButton(onClick = onDelete) {
+                    Text("Eliminar", color = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun PromotionEditor(
     state: PromotionsViewModel.UiState,
     onDraftChange: ((Promotion) -> Promotion) -> Unit,
@@ -202,40 +462,55 @@ private fun PromotionEditor(
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = if (state.editing) "Editar promoción" else "Nueva promoción",
+                text = if (state.editing) "Editar Promoción" else "Nueva Promoción Comercial",
                 style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+
+            // 1. Datos Generales
+            Text(
+                "1. Información General",
+                style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary
             )
             OutlinedTextField(
                 value = draft.name,
                 onValueChange = { value -> onDraftChange { it.copy(name = value) } },
-                label = { Text("Nombre") },
+                label = { Text("Nombre comercial de la promoción") },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
             OutlinedTextField(
                 value = draft.description,
                 onValueChange = { value -> onDraftChange { it.copy(description = value) } },
-                label = { Text("Descripción") },
+                label = { Text("Descripción explicativa para clientes") },
                 modifier = Modifier.fillMaxWidth(),
                 minLines = 2
             )
 
+            // 2. Tipo
             Text(
-                "Tipo de promoción",
+                "2. Tipo de Promoción",
                 style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 listOf(
-                    "ROTATION" to "Rotación",
-                    "TIME_LIMITED" to "Horario",
+                    "ROTATION" to "Rotación / Oferta",
+                    "TIME_LIMITED" to "Por Horario",
                     "EXPIRATION" to "Vencimiento",
-                    "COMBO" to "Combo"
+                    "COMBO" to "Combo / Pack"
                 ).forEach { (type, label) ->
                     FilterChip(
                         selected = draft.type == type,
@@ -255,13 +530,13 @@ private fun PromotionEditor(
 
             if (draft.type == "COMBO") {
                 Text(
-                    "Combinación",
+                    "Estructura del Combo",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(
-                        "ALL_PRODUCTS" to "Todos",
+                        "ALL_PRODUCTS" to "Todos los productos",
                         "ONE_PER_GROUP" to "Uno por grupo"
                     ).forEach { (mode, label) ->
                         FilterChip(
@@ -277,8 +552,12 @@ private fun PromotionEditor(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Grupos requeridos", style = MaterialTheme.typography.titleSmall)
-                        OutlinedButton(onClick = onAddGroup) { Text("Agregar grupo") }
+                        Text(
+                            "Grupos Requeridos",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        OutlinedButton(onClick = onAddGroup) { Text("Agregar Grupo") }
                     }
                     draft.comboGroups.forEach { group ->
                         Card(
@@ -292,9 +571,7 @@ private fun PromotionEditor(
                                     value = group.name,
                                     onValueChange = { value ->
                                         onUpdateGroup(group.id) {
-                                            it.copy(
-                                                name = value
-                                            )
+                                            it.copy(name = value)
                                         }
                                     },
                                     label = { Text("Nombre del grupo") },
@@ -311,7 +588,7 @@ private fun PromotionEditor(
                                             )
                                         }
                                     },
-                                    label = { Text("Cantidad requerida") },
+                                    label = { Text("Cantidad requerida de productos") },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     modifier = Modifier.fillMaxWidth(),
                                     singleLine = true
@@ -321,9 +598,7 @@ private fun PromotionEditor(
                                         checked = group.acceptAnyProduct,
                                         onCheckedChange = { checked ->
                                             onUpdateGroup(group.id) {
-                                                it.copy(
-                                                    acceptAnyProduct = checked
-                                                )
+                                                it.copy(acceptAnyProduct = checked)
                                             }
                                         }
                                     )
@@ -342,16 +617,19 @@ private fun PromotionEditor(
                 }
             }
 
-            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+
+            // 3. Productos Incluidos
             Text(
-                "Productos incluidos",
+                "3. Productos Incluidos",
                 style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
             )
             OutlinedTextField(
                 value = state.search,
                 onValueChange = onSearchChange,
-                label = { Text("Buscar producto por código, marca o nombre") },
+                label = { Text("Buscar producto por código, marca o nombre...") },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
@@ -370,12 +648,9 @@ private fun PromotionEditor(
                     OutlinedTextField(
                         value = quantity.toString(),
                         onValueChange = { value ->
-                            onSetQuantity(
-                                product.id,
-                                value.toIntOrNull() ?: 1
-                            )
+                            onSetQuantity(product.id, value.toIntOrNull() ?: 1)
                         },
-                        label = { Text("Cantidad de ${product.article}") },
+                        label = { Text("Cantidad requerida de ${product.article}") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
@@ -400,16 +675,20 @@ private fun PromotionEditor(
                     )
                 }
 
+            HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+
+            // 4. Condiciones Comerciales
             Text(
-                "Condiciones comerciales",
+                "4. Condiciones Comerciales",
                 style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
                     "PERCENT" to "% Descuento",
                     "AMOUNT" to "Importe $",
-                    "FIXED_PRICE" to "Precio fijo"
+                    "FIXED_PRICE" to "Precio Fijo"
                 ).forEach { (type, label) ->
                     FilterChip(
                         selected = draft.discountType == type,
@@ -421,65 +700,52 @@ private fun PromotionEditor(
             OutlinedTextField(
                 value = draft.discountValue.toString(),
                 onValueChange = { value ->
-                    onDraftChange {
-                        it.copy(
-                            discountValue = value.toDoubleOrNull() ?: 0.0
-                        )
-                    }
+                    onDraftChange { it.copy(discountValue = value.toDoubleOrNull() ?: 0.0) }
                 },
-                label = { Text("Descuento / precio especial") },
+                label = { Text("Valor del descuento / precio especial") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
-            OutlinedTextField(
-                value = draft.minMarginPercent.toString(),
-                onValueChange = { value ->
-                    onDraftChange {
-                        it.copy(
-                            minMarginPercent = value.toDoubleOrNull() ?: 0.0
-                        )
-                    }
-                },
-                label = { Text("Margen mínimo %") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true
-            )
-            OutlinedTextField(
-                value = draft.minQuantity.toString(),
-                onValueChange = { value ->
-                    onDraftChange {
-                        it.copy(
-                            minQuantity = value.toIntOrNull() ?: 1
-                        )
-                    }
-                },
-                label = { Text("Cantidad mínima") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = draft.minMarginPercent.toString(),
+                    onValueChange = { value ->
+                        onDraftChange { it.copy(minMarginPercent = value.toDoubleOrNull() ?: 0.0) }
+                    },
+                    label = { Text("Margen mín %") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.weight(1f),
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = draft.minQuantity.toString(),
+                    onValueChange = { value ->
+                        onDraftChange { it.copy(minQuantity = value.toIntOrNull() ?: 1) }
+                    },
+                    label = { Text("Cant. mínima") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f),
+                    singleLine = true
+                )
+            }
             OutlinedTextField(
                 value = draft.maxUses?.toString().orEmpty(),
                 onValueChange = { value ->
-                    onDraftChange {
-                        it.copy(
-                            maxUses = value.toIntOrNull()?.coerceAtLeast(1)
-                        )
-                    }
+                    onDraftChange { it.copy(maxUses = value.toIntOrNull()?.coerceAtLeast(1)) }
                 },
-                label = { Text("Usos máximos (vacío = sin límite)") },
+                label = { Text("Límite máximo de usos (vacío = sin límite)") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
-            Text("Usos registrados: ${draft.usedCount}", style = MaterialTheme.typography.bodySmall)
 
+            // 5. Canales & Vigencia
             Text(
-                "Canales de venta",
+                "5. Canales de Venta y Vigencia",
                 style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox("POS" in draft.channels, { onToggleChannel("POS") })
@@ -490,29 +756,30 @@ private fun PromotionEditor(
             }
 
             DateTimeField("Fecha / Hora Inicio", draft.startAt) { value ->
-                onDraftChange {
-                    it.copy(
-                        startAt = value
-                    )
-                }
+                onDraftChange { it.copy(startAt = value) }
             }
-            DateTimeField(
-                "Fecha / Hora Fin",
-                draft.endAt
-            ) { value -> onDraftChange { it.copy(endAt = value) } }
+            DateTimeField("Fecha / Hora Fin", draft.endAt) { value ->
+                onDraftChange { it.copy(endAt = value) }
+            }
+
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(
                     checked = draft.active,
-                    onCheckedChange = { checked -> onDraftChange { it.copy(active = checked) } })
+                    onCheckedChange = { checked -> onDraftChange { it.copy(active = checked) } }
+                )
                 Text(
-                    "Promoción activa",
+                    "Promoción activa e inmediatamente aplicable",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold
                 )
             }
 
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(top = 4.dp)
+            ) {
                 OutlinedButton(
                     onClick = onCancel,
                     modifier = Modifier.weight(1f)
@@ -521,7 +788,7 @@ private fun PromotionEditor(
                     onClick = onSave,
                     enabled = !state.saving,
                     modifier = Modifier.weight(1f)
-                ) { Text(if (state.saving) "Guardando..." else "Guardar") }
+                ) { Text(if (state.saving) "Guardando..." else "Guardar Promoción") }
             }
         }
     }
@@ -529,12 +796,18 @@ private fun PromotionEditor(
 
 @Composable
 private fun ProductSelectionRow(product: Product, selected: Boolean, onToggle: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         Checkbox(checked = selected, onCheckedChange = { onToggle() })
         Column(Modifier.weight(1f)) {
             Text(
                 "${product.branch} - ${product.article}",
-                style = MaterialTheme.typography.bodyMedium
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold
             )
             Text(
                 "Cód: ${product.id} · $${"%.2f".format(product.price)}",
@@ -614,75 +887,25 @@ private fun DateTimeField(label: String, value: Long, onValueChange: (Long) -> U
         },
         modifier = Modifier.fillMaxWidth()
     ) {
-        Text("$label: ${formatter.format(Date(value))}")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("$label:")
+            Text(
+                formatter.format(Date(value)),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
     }
 }
 
-@Composable
-private fun PromotionCard(
-    promotion: Promotion,
-    onEdit: () -> Unit,
-    onToggle: () -> Unit,
-    onDelete: () -> Unit
-) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = promotion.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = if (promotion.active) "Activa" else "Inactiva",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (promotion.active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-                )
-            }
-            Text(
-                text = "${promotion.type} · Descuento: ${promotion.discountValue} (${promotion.discountType})",
-                style = MaterialTheme.typography.bodyMedium
-            )
-            Text(
-                text = "Productos: ${promotion.productIds.size} · Usos: ${promotion.usedCount}/${promotion.maxUses ?: "sin límite"}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                text = "Vigencia: ${
-                    SimpleDateFormat(
-                        "dd/MM/yyyy HH:mm",
-                        Locale.forLanguageTag("es-AR")
-                    ).format(Date(promotion.startAt))
-                } a ${
-                    SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.forLanguageTag("es-AR")).format(
-                        Date(promotion.endAt)
-                    )
-                }",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TextButton(onClick = onToggle) {
-                    Text(if (promotion.active) "Desactivar" else "Activar")
-                }
-                TextButton(onClick = onEdit) { Text("Editar") }
-                TextButton(onClick = onDelete) {
-                    Text("Eliminar", color = MaterialTheme.colorScheme.error)
-                }
-            }
-        }
-    }
+private fun formatDate(timestamp: Long): String {
+    return SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.forLanguageTag("es-AR")).format(
+        Date(
+            timestamp
+        )
+    )
 }
