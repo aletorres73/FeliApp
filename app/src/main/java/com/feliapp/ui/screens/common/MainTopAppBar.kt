@@ -23,10 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import com.feliapp.R
-import com.feliapp.ui.navigation.NavExpenses
-import com.feliapp.ui.navigation.NavLedger
 import com.feliapp.ui.navigation.NavNotifications
-import com.feliapp.ui.navigation.NavPurchases
 
 import com.feliapp.ui.theme.LocalThemeController
 
@@ -105,27 +102,6 @@ fun MainTopAppBar(
                         onClick = {
                             expanded = false
                             themeController.toggleTheme()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Cuenta corriente") },
-                        onClick = {
-                            expanded = false
-                            onMenuIconClick(NavLedger)
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Compras y proveedores") },
-                        onClick = {
-                            expanded = false
-                            onMenuIconClick(NavPurchases)
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Gastos") },
-                        onClick = {
-                            expanded = false
-                            onMenuIconClick(NavExpenses)
                         }
                     )
                 }

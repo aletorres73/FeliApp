@@ -104,6 +104,7 @@ fun HomeScreen(
     var productFilter by remember { mutableStateOf(ProductFilter.ALL) }
     var selectedProductIds by remember { mutableStateOf(emptySet<String>()) }
     var expandedGroupIds by remember { mutableStateOf(emptySet<String>()) }
+    var collapsedGroupIds by remember { mutableStateOf(emptySet<String>()) }
     var isGroupMenuExpanded by remember { mutableStateOf(false) }
     var groupToAssign by remember { mutableStateOf<Product?>(null) }
     var groupToDissolve by remember { mutableStateOf<Product?>(null) }
@@ -113,6 +114,11 @@ fun HomeScreen(
 
     val now = System.currentTimeMillis()
     val text = state.query.text.trim()
+
+    LaunchedEffect(text) {
+        expandedGroupIds = emptySet()
+        collapsedGroupIds = emptySet()
+    }
     val childrenByParent = state.products
         .filter { !it.parentId.isNullOrBlank() }
         .groupBy { it.parentId }
@@ -280,8 +286,11 @@ fun HomeScreen(
                     modifier = Modifier.weight(1f)
                 ) {
                     items(filteredProductGroups, key = { it.parent.id }) { group ->
-                        val isGroupExpanded =
-                            group.parent.id in expandedGroupIds || (text.isNotBlank() && group.variations.isNotEmpty())
+                        val isGroupExpanded = when {
+                            group.parent.id in collapsedGroupIds -> false
+                            group.parent.id in expandedGroupIds -> true
+                            else -> text.isNotBlank() && group.variations.isNotEmpty()
+                        }
 
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             ProductItem(
@@ -304,12 +313,17 @@ fun HomeScreen(
                                         ProductAction.Delete -> vm.openDelete(group.parent)
                                         ProductAction.AddToOrder -> vm.openAddToOrder(group.parent)
                                         ProductAction.ToggleExpand -> {
-                                            expandedGroupIds =
-                                                if (group.parent.id in expandedGroupIds) {
+                                            if (isGroupExpanded) {
+                                                collapsedGroupIds =
+                                                    collapsedGroupIds + group.parent.id
+                                                expandedGroupIds =
                                                     expandedGroupIds - group.parent.id
-                                                } else {
+                                            } else {
+                                                expandedGroupIds =
                                                     expandedGroupIds + group.parent.id
-                                                }
+                                                collapsedGroupIds =
+                                                    collapsedGroupIds - group.parent.id
+                                            }
                                         }
                                     }
                                 }
