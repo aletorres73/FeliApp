@@ -112,23 +112,23 @@ fun ProductItem(
                     .background(stockAccentColor)
             )
 
-            // Inner Content Column (Padding 14.dp)
+            // Inner Content Column (Padding 10.dp horizontal, 8.dp vertical)
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 // Top Level: Product Identity & Commercial Module
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Top
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     // Left Column: Name & Metadata
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                        verticalArrangement = Arrangement.spacedBy(1.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -138,7 +138,8 @@ fun ProductItem(
                                 Checkbox(
                                     checked = selected,
                                     onCheckedChange = onSelectionChange,
-                                    enabled = selectionEnabled
+                                    enabled = selectionEnabled,
+                                    modifier = Modifier.size(24.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                             }
@@ -154,31 +155,23 @@ fun ProductItem(
 
                         val inventoryText =
                             if (product.saleWeight) "Peso: ${product.weight} kg" else "Stock: ${product.stock} u"
+                        val codeSuffix =
+                            if (product.id.isNotBlank()) " · Cód: ${product.id}" else ""
                         Text(
-                            text = "${product.branch} · $inventoryText",
-                            style = MaterialTheme.typography.bodyMedium,
+                            text = "${product.branch} · $inventoryText$codeSuffix",
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-
-                        if (product.id.isNotBlank()) {
-                            Text(
-                                text = "Cód: ${product.id}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.outline,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
                     }
 
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
 
                     // Right Column: Price & Add Button
-                    Column(
-                        horizontalAlignment = Alignment.End,
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         val formattedPrice = if (product.price % 1f == 0f) {
                             "$ ${product.price.toInt()}"
@@ -188,7 +181,7 @@ fun ProductItem(
 
                         Text(
                             text = formattedPrice,
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
                             maxLines = 1
@@ -198,14 +191,14 @@ fun ProductItem(
                             onClick = { onStockClick(ProductAction.AddToOrder) },
                             enabled = product.stock > 0 || product.weight > 0.0,
                             shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.ShoppingCart,
                                 contentDescription = "Agregar al pedido",
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(14.dp)
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Spacer(modifier = Modifier.width(2.dp))
                             Text(
                                 text = "Agregar",
                                 style = MaterialTheme.typography.labelMedium
@@ -216,7 +209,7 @@ fun ProductItem(
 
                 // Section Divider
                 HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
                     thickness = 1.dp
                 )
 
@@ -229,8 +222,8 @@ fun ProductItem(
                     // Left: Attribute & Status Pills
                     val expirationState = product.expirationState()
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
                         modifier = Modifier.weight(1f)
                     ) {
                         StatusTag(
@@ -279,9 +272,12 @@ fun ProductItem(
                     }
 
                     // Right: Secondary Actions
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         if (product.pricingReviewPending) {
-                            TextButton(onClick = { onStockClick(ProductAction.Edit) }) {
+                            TextButton(
+                                onClick = { onStockClick(ProductAction.Edit) },
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                            ) {
                                 Text(
                                     text = "Revisar",
                                     style = MaterialTheme.typography.labelSmall
@@ -296,7 +292,8 @@ fun ProductItem(
                                 } else {
                                     onStockClick(ProductAction.ToggleExpand)
                                 }
-                            }
+                            },
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
                         ) {
                             Text(
                                 text = if (canDelete) "Eliminar" else if (isExpanded) "Contraer" else "Desplegar",

@@ -3,7 +3,6 @@ package com.feliapp.ui.screens.orders.orderDraft
 import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -84,32 +83,34 @@ fun NewOrderScreen(
                 modifier = Modifier
                     .fillMaxWidth()
             ) {
-
-                Box(
+                // Compact row for Comments & Manual Discount
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp)
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OutlinedTextField(
                         value = state.draft.comments ?: "",
                         onValueChange = { vm.onCommentChange(it) },
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("Agregar comentario al pedido...") },
-                        maxLines = 3,
+                        modifier = Modifier.weight(0.6f),
+                        placeholder = { Text("Comentario...", fontSize = 13.sp) },
+                        singleLine = true,
+                        maxLines = 1
+                    )
+
+                    OutlinedTextField(
+                        value = state.manualDiscountInput
+                            ?: if (state.draft.discount == 0.0) "" else state.draft.discount.toString(),
+                        onValueChange = vm::onManualDiscountChange,
+                        modifier = Modifier.weight(0.4f),
+                        placeholder = { Text("Desc. ($)", fontSize = 13.sp) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
                     )
                 }
-                OutlinedTextField(
-                    value = state.manualDiscountInput
-                        ?: if (state.draft.discount == 0.0) "" else state.draft.discount.toString(),
-                    onValueChange = vm::onManualDiscountChange,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp),
-                    label = { Text("Descuento manual ($)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-                )
-                Spacer(Modifier.height(8.dp))
+
+                Spacer(Modifier.height(4.dp))
 
                 CurrentOrderBottomBar(
                     enable = state.draft.items.isNotEmpty() && state.pricingReady,

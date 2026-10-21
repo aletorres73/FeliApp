@@ -3,6 +3,7 @@ package com.feliapp.ui.screens.orders.ordersPendings
 import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,12 +16,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.FilterAlt
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
@@ -64,7 +64,6 @@ import com.feliapp.domain.model.customers.Customer
 import com.feliapp.domain.model.order.OrderBottomSheet
 import com.feliapp.domain.model.order.OrderFilter
 import com.feliapp.domain.model.order.OrderPayStatus
-import com.feliapp.domain.model.order.OrderPayStatusText
 import com.feliapp.ui.screens.common.LoadingIndicator
 import com.feliapp.ui.screens.finance.money
 import com.feliapp.ui.viewmodel.OrderPendingViewModel
@@ -82,8 +81,6 @@ fun OrderPendingScreen(
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val snackBarHostState = remember { SnackbarHostState() }
     var bottomSheet by remember { mutableStateOf<OrderBottomSheet?>(null) }
-    val customerSelected = state.customerSelected
-    val selectedDate = state.selectedDate
 
     BackHandler {
         onBackPressed()
@@ -145,22 +142,19 @@ fun OrderPendingScreen(
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
 
-            FilterPayStatusRow(vm)
-
-            HorizontalDivider(Modifier.padding(horizontal = 12.dp))
-
-            FilterClientRow(
-                customerSelected,
-                onClear = { vm.clearConfig(customer = true) },
-                onClick = { bottomSheet = OrderBottomSheet.CustomerSelector(state.customerList) }
+            // Consolidated Horizontal Filter Bar
+            ConsolidatedFilterBar(
+                state = state,
+                vm = vm,
+                onOpenCustomerSelector = {
+                    bottomSheet = OrderBottomSheet.CustomerSelector(state.customerList)
+                },
+                onOpenDatePicker = { bottomSheet = OrderBottomSheet.DatePicker }
             )
 
-            HorizontalDivider(Modifier.padding(horizontal = 12.dp))
-
-            FilterTimeStampRow(
-                selectedDate = selectedDate,
-                onClick = { bottomSheet = OrderBottomSheet.DatePicker },
-                onClear = { vm.clearConfig(date = true) },
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                thickness = 1.dp
             )
 
             OrderList(
@@ -177,84 +171,116 @@ fun OrderPendingScreen(
 }
 
 @Composable
-fun FilterTimeStampRow(
-    selectedDate: String?,
-    onClear: () -> Unit,
-    onClick: () -> Unit,
+fun ConsolidatedFilterBar(
+    state: OrderPendingViewModel.UiState,
+    vm: OrderPendingViewModel,
+    onOpenCustomerSelector: () -> Unit,
+    onOpenDatePicker: () -> Unit
 ) {
+    val customerSelected = state.customerSelected
+    val selectedDate = state.selectedDate
+    val currentPayStatus = state.config.payStatus
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = Icons.Default.CalendarToday,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary
+        // Pay Status Chips
+        InputChip(
+            selected = currentPayStatus == OrderPayStatus.PAID,
+            onClick = { vm.updateOrderFilter(OrderFilter.PayStatusPayed) },
+            label = { Text("Cobrados", style = MaterialTheme.typography.labelMedium) }
         )
-        TextButton(onClick = onClick) {
-            Text(
-                selectedDate ?: "Seleccionar fecha",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold
+
+        InputChip(
+            selected = currentPayStatus == OrderPayStatus.PENDING,
+            onClick = { vm.updateOrderFilter(OrderFilter.PayStatusPending) },
+            label = { Text("Pendientes", style = MaterialTheme.typography.labelMedium) }
+        )
+
+        // Customer Chip
+        if (customerSelected != null) {
+            val name = listOf(customerSelected.name, customerSelected.lastname)
+                .filter(String::isNotBlank).joinToString(" ")
+            InputChip(
+                selected = true,
+                onClick = onOpenCustomerSelector,
+                label = {
+                    Text(
+                        text = if (name.length > 15) name.take(12) + "..." else name,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                trailingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Limpiar cliente",
+                        modifier = Modifier
+                            .clickable { vm.clearConfig(customer = true) }
+                            .padding(2.dp)
+                    )
+                }
+            )
+        } else {
+            InputChip(
+                selected = false,
+                onClick = onOpenCustomerSelector,
+                label = { Text("Cliente", style = MaterialTheme.typography.labelMedium) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.Person,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
             )
         }
-        IconButton(onClick = onClear) {
-            Icon(Icons.Default.Clear, contentDescription = "limpiar filtro")
-        }
-    }
-}
 
-@Composable
-fun FilterClientRow(
-    customerSelected: Customer?,
-    onClear: () -> Unit,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = Icons.Default.Person,
-            contentDescription = "cliente",
-            tint = MaterialTheme.colorScheme.primary
-        )
-        if (customerSelected != null) {
-            val name = listOf(
-                customerSelected.name,
-                customerSelected.lastname
-            ).filter(String::isNotBlank).joinToString(" ")
-            val balance = customerSelected.currentBalance
-            val balanceText = if (balance > 0) " · Saldo: ${money(balance)}" else " · Saldo al día"
-            val isDebtor = balance > 0
-
-            TextButton(onClick = onClick) {
-                Text(
-                    text = name + balanceText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = if (isDebtor) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                )
-            }
+        // Date Chip
+        if (selectedDate != null) {
+            InputChip(
+                selected = true,
+                onClick = onOpenDatePicker,
+                label = {
+                    Text(
+                        text = selectedDate,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                trailingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Limpiar fecha",
+                        modifier = Modifier
+                            .clickable { vm.clearConfig(date = true) }
+                            .padding(2.dp)
+                    )
+                }
+            )
         } else {
-            TextButton(onClick = onClick) {
-                Text(
-                    "Seleccionar cliente",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
-        }
-        IconButton(onClick = onClear) {
-            Icon(Icons.Default.Clear, contentDescription = "limpiar cliente")
+            InputChip(
+                selected = false,
+                onClick = onOpenDatePicker,
+                label = { Text("Fecha", style = MaterialTheme.typography.labelMedium) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.CalendarToday,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            )
         }
     }
 }
+
+
 
 @Composable
 private fun OrderList(
@@ -488,42 +514,6 @@ fun CustomerListSelector(
                     modifier = Modifier.clickable { onCustomerSelected(customer) }
                 )
             }
-        }
-    }
-}
-
-@Composable
-fun FilterPayStatusRow(vm: OrderPendingViewModel) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        var payStatusSelected by remember { mutableStateOf(false) }
-        Icon(
-            imageVector = Icons.Default.FilterAlt,
-            contentDescription = "filtro pago",
-            tint = MaterialTheme.colorScheme.primary
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            InputChip(
-                selected = !payStatusSelected,
-                onClick = {
-                    payStatusSelected = !payStatusSelected
-                    vm.updateOrderFilter(OrderFilter.PayStatusPayed)
-                },
-                label = { Text(OrderPayStatusText.Paid.text) }
-            )
-            InputChip(
-                selected = payStatusSelected,
-                onClick = {
-                    payStatusSelected = !payStatusSelected
-                    vm.updateOrderFilter(OrderFilter.PayStatusPending)
-                },
-                label = { Text(OrderPayStatusText.PayPending.text) }
-            )
         }
     }
 }
