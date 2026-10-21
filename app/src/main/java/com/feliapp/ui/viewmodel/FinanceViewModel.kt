@@ -9,8 +9,10 @@ import com.feliapp.domain.model.finance.Expense
 import com.feliapp.domain.model.finance.FinanceDashboard
 import com.feliapp.domain.model.finance.Purchase
 import com.feliapp.domain.model.finance.Supplier
+import com.feliapp.domain.model.order.OrderModel
 import com.feliapp.domain.model.order.PaymentMethod
 import com.feliapp.domain.model.product.Product
+import com.feliapp.domain.usescases.order.PayOrderUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,12 +22,16 @@ import javax.inject.Inject
 
 @HiltViewModel
 class FinanceViewModel @Inject constructor(
-    private val repository: FinanceRepository
+    private val repository: FinanceRepository,
+    private val payOrderUseCase: PayOrderUseCase
 ) : ViewModel() {
     data class UiState(
         val customers: List<Customer> = emptyList(),
         val selectedCustomer: Customer? = null,
         val ledger: CustomerLedger? = null,
+        val onlyPendingOrders: Boolean = false,
+        val ordersLimit: Int = 20,
+        val transactionsLimit: Int = 20,
         val suppliers: List<Supplier> = emptyList(),
         val products: List<Product> = emptyList(),
         val purchases: List<Purchase> = emptyList(),
@@ -48,9 +54,73 @@ class FinanceViewModel @Inject constructor(
     }
 
     fun selectCustomer(customer: Customer) {
-        _state.update { it.copy(selectedCustomer = customer, ledger = null, error = null) }
+        _state.update {
+            it.copy(
+                selectedCustomer = customer,
+                ledger = null,
+                error = null,
+                ordersLimit = 20,
+                transactionsLimit = 20,
+                onlyPendingOrders = false
+            )
+        }
+        loadCustomerLedger(customer, 20, 20, false)
+    }
+
+    private fun loadCustomerLedger(
+        customer: Customer,
+        ordersLimit: Int,
+        transactionsLimit: Int,
+        onlyPending: Boolean
+    ) {
         load("No se pudo cargar la cuenta corriente.") {
-            _state.update { it.copy(ledger = repository.getCustomerLedger(customer)) }
+            _state.update {
+                it.copy(
+                    ledger = repository.getCustomerLedger(
+                        customer,
+                        ordersLimit,
+                        transactionsLimit,
+                        onlyPending
+                    )
+                )
+            }
+        }
+    }
+
+    fun togglePendingOrders() {
+        val currentState = _state.value
+        currentState.selectedCustomer?.let { customer ->
+            val newOnlyPending = !currentState.onlyPendingOrders
+            _state.update { it.copy(onlyPendingOrders = newOnlyPending, ordersLimit = 20) }
+            loadCustomerLedger(customer, 20, currentState.transactionsLimit, newOnlyPending)
+        }
+    }
+
+    fun loadMoreOrders() {
+        val currentState = _state.value
+        currentState.selectedCustomer?.let { customer ->
+            val newLimit = currentState.ordersLimit + 20
+            _state.update { it.copy(ordersLimit = newLimit) }
+            loadCustomerLedger(
+                customer,
+                newLimit,
+                currentState.transactionsLimit,
+                currentState.onlyPendingOrders
+            )
+        }
+    }
+
+    fun loadMoreTransactions() {
+        val currentState = _state.value
+        currentState.selectedCustomer?.let { customer ->
+            val newLimit = currentState.transactionsLimit + 20
+            _state.update { it.copy(transactionsLimit = newLimit) }
+            loadCustomerLedger(
+                customer,
+                currentState.ordersLimit,
+                newLimit,
+                currentState.onlyPendingOrders
+            )
         }
     }
 
@@ -100,6 +170,32 @@ class FinanceViewModel @Inject constructor(
     ) = action("Pago de compra registrado.", {
         repository.registerPurchasePayment(purchaseId, supplierId, amount, methods)
     }, ::refreshPurchases)
+
+    fun registerOrderPayment(
+        order: OrderModel,
+        amountPaid: Double,
+        paymentMethod: List<PaymentMethod>
+    ) = action("Pago de orden registrado correctamente.", {
+        payOrderUseCase(order, amountPaid, paymentMethod)
+    }) {
+        _state.value.selectedCustomer?.let { customer ->
+            val updatedCustomers = repository.getCustomers()
+            val updatedLedger = repository.getCustomerLedger(
+                customer,
+                _state.value.ordersLimit,
+                _state.value.transactionsLimit,
+                _state.value.onlyPendingOrders
+            )
+            val updatedSelected = updatedCustomers.find { it.id == customer.id } ?: customer
+            _state.update {
+                it.copy(
+                    customers = updatedCustomers,
+                    selectedCustomer = updatedSelected,
+                    ledger = updatedLedger
+                )
+            }
+        }
+    }
 
     fun saveExpense(expense: Expense) = action("Gasto registrado.", {
         repository.saveExpense(expense)

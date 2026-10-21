@@ -26,6 +26,7 @@ import java.util.Locale
 internal fun FinancePage(
     title: String,
     onBack: () -> Unit,
+    floatingActionButton: @Composable () -> Unit = {},
     content: @Composable (Modifier) -> Unit
 ) {
     Scaffold(
@@ -38,7 +39,8 @@ internal fun FinancePage(
                     }
                 }
             )
-        }
+        },
+        floatingActionButton = floatingActionButton
     ) { padding ->
         content(Modifier
             .fillMaxSize()

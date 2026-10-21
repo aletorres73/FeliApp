@@ -10,6 +10,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.toArgb
@@ -89,7 +90,7 @@ fun FeliAppTheme(
     themeController: ThemeController? = null,
     content: @Composable () -> Unit
 ) {
-    val activeController = themeController ?: ThemeController(darkTheme)
+    val activeController = themeController ?: remember { ThemeController(darkTheme) }
     val useDark = activeController.isDarkTheme
     val colorScheme = if (useDark) DarkColorScheme else LightColorScheme
 

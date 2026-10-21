@@ -28,17 +28,21 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonSearch
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -61,8 +65,10 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.feliapp.domain.model.customers.Customer
 import com.feliapp.domain.model.finance.CustomerLedgerTransaction
 import com.feliapp.domain.model.order.OrderModel
+import com.feliapp.ui.screens.orders.ordersPendings.UpdatePayedValueBottomSheet
 import com.feliapp.ui.viewmodel.FinanceViewModel
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CustomerLedgerScreen(
     viewModel: FinanceViewModel = hiltViewModel(),
@@ -71,6 +77,7 @@ fun CustomerLedgerScreen(
     val state by viewModel.state.collectAsState()
     var searchQuery by remember { mutableStateOf("") }
     var showCustomerList by remember { mutableStateOf(false) }
+    var selectedOrderForPayment by remember { mutableStateOf<OrderModel?>(null) }
 
     LaunchedEffect(Unit) { viewModel.loadCustomers() }
 
@@ -273,10 +280,14 @@ fun CustomerLedgerScreen(
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
-                        Text(
-                            "${ledger.orders.size} registrada(s)",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        androidx.compose.material3.FilterChip(
+                            selected = state.onlyPendingOrders,
+                            onClick = { viewModel.togglePendingOrders() },
+                            label = { Text("Sólo pendientes") },
+                            colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
                         )
                     }
                 }
@@ -305,8 +316,20 @@ fun CustomerLedgerScreen(
                 ) { order ->
                     ExpandableOrderLedgerCard(
                         order = order,
-                        allTransactions = ledger.transactions
+                        allTransactions = ledger.transactions,
+                        onManagePayment = { selectedOrderForPayment = it }
                     )
+                }
+
+                if (ledger.hasMoreOrders) {
+                    item {
+                        androidx.compose.material3.TextButton(
+                            onClick = { viewModel.loadMoreOrders() },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Cargar más órdenes")
+                        }
+                    }
                 }
 
                 // Sección Historial de Pagos y Movimientos
@@ -355,6 +378,17 @@ fun CustomerLedgerScreen(
                 ) { transaction ->
                     CleanTransactionLedgerCard(transaction)
                 }
+
+                if (ledger.hasMoreTransactions) {
+                    item {
+                        androidx.compose.material3.TextButton(
+                            onClick = { viewModel.loadMoreTransactions() },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Cargar más movimientos")
+                        }
+                    }
+                }
             }
 
             if (!state.isLoading && state.selectedCustomer == null) {
@@ -362,6 +396,25 @@ fun CustomerLedgerScreen(
                     EmptyCustomerSelectionState()
                 }
             }
+        }
+    }
+
+    // Modal Bottom Sheet para gestionar pagos
+    if (selectedOrderForPayment != null) {
+        ModalBottomSheet(
+            onDismissRequest = { selectedOrderForPayment = null }
+        ) {
+            UpdatePayedValueBottomSheet(
+                order = selectedOrderForPayment!!,
+                updateOrder = { amountPaid, paymentMethod ->
+                    viewModel.registerOrderPayment(
+                        order = selectedOrderForPayment!!,
+                        amountPaid = amountPaid,
+                        paymentMethod = paymentMethod
+                    )
+                    selectedOrderForPayment = null
+                }
+            )
         }
     }
 }
@@ -512,10 +565,20 @@ private fun CustomerBalanceCard(
 @Composable
 private fun ExpandableOrderLedgerCard(
     order: OrderModel,
-    allTransactions: List<CustomerLedgerTransaction>
+    allTransactions: List<CustomerLedgerTransaction>,
+    onManagePayment: (OrderModel) -> Unit
 ) {
     val pending = (order.total - order.payed).coerceAtLeast(0.0)
     var isExpanded by remember { mutableStateOf(false) }
+
+    // Descuentos aplicados
+    val manualDiscount =
+        order.discount.takeIf { it > 0 } ?: order.pricing?.manualDiscount?.takeIf { it > 0 } ?: 0.0
+    val promoDiscount = (order.promotionDiscount ?: 0.0).takeIf { it > 0 }
+        ?: order.pricing?.promotionDiscount?.takeIf { it > 0 } ?: 0.0
+    val volumeDiscount = (order.pricing?.volumeDiscount ?: 0.0).takeIf { it > 0 } ?: 0.0
+    val totalDiscount = manualDiscount + promoDiscount + volumeDiscount
+    val grossSubtotal = order.pricing?.grossSubtotal ?: (order.total + totalDiscount)
 
     // Filtrar transacciones/pagos asociados a esta orden
     val orderTransactions = remember(order, allTransactions) {
@@ -600,7 +663,7 @@ private fun ExpandableOrderLedgerCard(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
             )
 
-            // Desglose Financiero Estructurado en 3 Columnas sin Superposición
+            // Desglose Financiero Estructurado en Columnas
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -649,6 +712,51 @@ private fun ExpandableOrderLedgerCard(
                 }
             }
 
+            // Mapeo de Descuentos si aplican
+            if (totalDiscount > 0) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.small)
+                        .background(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.3f))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (grossSubtotal > order.total) "Subtotal: ${money(grossSubtotal)}" else "Descuento aplicado",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                    )
+                    Text(
+                        text = "-${money(totalDiscount)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+
+            // Botón para Gestionar Pago
+            if (pending > 0) {
+                Button(
+                    onClick = { onManagePayment(order) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Payments,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Gestionar Pago",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
             // Sección Desplegable con Productos Y Pagos Registrados
             AnimatedVisibility(
                 visible = isExpanded,
@@ -690,7 +798,7 @@ private fun ExpandableOrderLedgerCard(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "${item.article} × ${formatQuantity(item.quantity.toDouble())}",
+                                        text = "${item.article} (${formatQuantity(item.quantity.toDouble())} u)",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.weight(1f)
@@ -728,6 +836,7 @@ private fun ExpandableOrderLedgerCard(
                         } else {
                             orderTransactions.forEach { tx ->
                                 val txLabel = if (tx.type == "PAY") "Pago" else "Movimiento"
+                                val cleanNote = tx.note.replace("#", "")
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -739,9 +848,9 @@ private fun ExpandableOrderLedgerCard(
                                             style = MaterialTheme.typography.bodySmall,
                                             fontWeight = FontWeight.SemiBold
                                         )
-                                        if (tx.note.isNotBlank()) {
+                                        if (cleanNote.isNotBlank()) {
                                             Text(
-                                                text = tx.note,
+                                                text = cleanNote,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -783,6 +892,7 @@ private fun CleanTransactionLedgerCard(transaction: CustomerLedgerTransaction) {
         "PAY" -> "Pago Recibido"
         else -> "Movimiento"
     }
+    val cleanNote = transaction.note.replace("#", "")
 
     Card(
         colors = CardDefaults.cardColors(
@@ -886,9 +996,9 @@ private fun CleanTransactionLedgerCard(transaction: CustomerLedgerTransaction) {
                 )
             }
 
-            if (transaction.note.isNotBlank()) {
+            if (cleanNote.isNotBlank()) {
                 Text(
-                    text = "Nota: ${transaction.note}",
+                    text = "Nota: $cleanNote",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

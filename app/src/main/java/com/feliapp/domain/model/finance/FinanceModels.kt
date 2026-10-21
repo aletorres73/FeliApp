@@ -87,11 +87,14 @@ data class CustomerLedgerTransaction(
 data class CustomerLedger(
     val customer: Customer,
     val orders: List<OrderModel>,
-    val transactions: List<CustomerLedgerTransaction>
+    val transactions: List<CustomerLedgerTransaction>,
+    val hasMoreOrders: Boolean = false,
+    val hasMoreTransactions: Boolean = false
 )
 
 data class TopProductSales(
     val productId: String,
+    val branch: String,
     val article: String,
     val quantity: Double,
     val total: Double

@@ -54,21 +54,63 @@ class FinanceRepository @Inject constructor(firebase: FirebaseService) {
             )
         }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { "${it.name} ${it.lastname}" })
 
-    suspend fun getCustomerLedger(customer: Customer): CustomerLedger {
+    suspend fun getCustomerLedger(
+        customer: Customer,
+        ordersLimit: Int = 20,
+        transactionsLimit: Int = 20,
+        onlyPending: Boolean = false
+    ): CustomerLedger {
         val customerId = customer.id?.takeIf(String::isNotBlank)
             ?: throw IllegalArgumentException("El cliente seleccionado no tiene un identificador.")
-        val orders = db.collection("orders")
+
+        var ordersQuery = db.collection("orders")
             .whereEqualTo("client", customerId)
-            .get().await().documents
-            .map { it.orderToDomain() }
-            .sortedByDescending(OrderModel::createdAt)
-        val ordersById = orders.associateBy(OrderModel::docId)
-        val transactions = db.collection("customers_transactions")
+            .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+
+        if (onlyPending) {
+            ordersQuery = ordersQuery.whereEqualTo("payStatus", "PENDING")
+        }
+
+        val ordersSnapshot = ordersQuery.limit(ordersLimit.toLong() + 1).get().await().documents
+        val hasMoreOrders = ordersSnapshot.size > ordersLimit
+        val ordersToMap = ordersSnapshot.take(ordersLimit)
+        val orders = ordersToMap.map { it.orderToDomain() }
+        val ordersById = orders.associateBy(OrderModel::docId).toMutableMap()
+
+        val transactionsSnapshot = db.collection("customers_transactions")
             .whereEqualTo("clientId", customerId)
+            .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+            .limit(transactionsLimit.toLong() + 1)
             .get().await().documents
-            .mapNotNull { document -> document.toLedgerTransaction(ordersById) }
-            .sortedByDescending(CustomerLedgerTransaction::createdAt)
-        return CustomerLedger(customer, orders, transactions)
+
+        val hasMoreTransactions = transactionsSnapshot.size > transactionsLimit
+        val transactionsToMap = transactionsSnapshot.take(transactionsLimit)
+
+        val missingOrderIds = transactionsToMap.mapNotNull { doc ->
+            val type = (doc.getString("type"))?.uppercase() ?: "EXIT"
+            val orderId = doc.getString("orderId")
+            val storedDebt = doc.get("debt")?.asDouble()
+            if (type == "SALE" && storedDebt == null && orderId != null && !ordersById.containsKey(
+                    orderId
+                )
+            ) {
+                orderId
+            } else null
+        }.distinct()
+
+        if (missingOrderIds.isNotEmpty()) {
+            missingOrderIds.chunked(10).forEach { chunk ->
+                val missingOrders = db.collection("orders")
+                    .whereIn(com.google.firebase.firestore.FieldPath.documentId(), chunk)
+                    .get().await().documents
+                    .map { it.orderToDomain() }
+                missingOrders.forEach { ordersById[it.docId] = it }
+            }
+        }
+
+        val transactions =
+            transactionsToMap.mapNotNull { document -> document.toLedgerTransaction(ordersById) }
+        return CustomerLedger(customer, orders, transactions, hasMoreOrders, hasMoreTransactions)
     }
 
     suspend fun getSuppliers(): List<Supplier> = db.collection("suppliers").get().await().documents
@@ -327,6 +369,7 @@ class FinanceRepository @Inject constructor(firebase: FirebaseService) {
             .map { (id, items) ->
                 TopProductSales(
                     productId = id,
+                    branch = items.first().branch,
                     article = items.first().article,
                     quantity = items.sumOf { it.quantity.toDouble() },
                     total = items.sumOf { it.subtotal }
