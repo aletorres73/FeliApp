@@ -4,7 +4,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.LocalOffer
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -15,14 +15,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.feliapp.ui.navigation.NavDashboard
+import com.feliapp.ui.navigation.NavLedger
 import com.feliapp.ui.navigation.NavPending
-import com.feliapp.ui.navigation.NavPromotions
 import com.feliapp.ui.navigation.NavStock
 
 sealed class BottomNavItem(val title: String, val icon: ImageVector, val route: Any) {
     object Stock : BottomNavItem("Stock", Icons.AutoMirrored.Filled.List, NavStock)
     object Pending : BottomNavItem("Ventas", Icons.AutoMirrored.Filled.ReceiptLong, NavPending)
-    object Promotions : BottomNavItem("Ofertas", Icons.Default.LocalOffer, NavPromotions)
+    object Ledger : BottomNavItem("Clientes", Icons.Default.People, NavLedger)
     object Finance : BottomNavItem("Finanzas", Icons.Default.AccountBalanceWallet, NavDashboard)
 }
 
@@ -35,7 +35,7 @@ fun AppBottomNavigationBar(
     val items = listOf(
         BottomNavItem.Stock,
         BottomNavItem.Pending,
-        BottomNavItem.Promotions,
+        BottomNavItem.Ledger,
         BottomNavItem.Finance
     )
 

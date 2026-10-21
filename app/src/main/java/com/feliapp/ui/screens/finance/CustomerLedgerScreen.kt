@@ -72,7 +72,7 @@ import com.feliapp.ui.viewmodel.FinanceViewModel
 @Composable
 fun CustomerLedgerScreen(
     viewModel: FinanceViewModel = hiltViewModel(),
-    onBack: () -> Unit
+    onBack: (() -> Unit)? = null
 ) {
     val state by viewModel.state.collectAsState()
     var searchQuery by remember { mutableStateOf("") }

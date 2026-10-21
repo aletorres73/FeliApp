@@ -294,6 +294,7 @@ class ProductService @Inject constructor(firebaseService: FirebaseService) {
                     "precio" to product.price,
                     "costo" to product.cost,
                     "ganancia" to product.gains,
+                    "stock" to product.stock,
                     "peso" to product.weight,
                     "ventaPorPeso" to product.saleWeight,
                     "activo" to product.active,

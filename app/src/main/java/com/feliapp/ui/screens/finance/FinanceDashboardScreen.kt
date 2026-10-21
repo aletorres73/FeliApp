@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,7 +50,7 @@ private val financeZone = ZoneId.of("America/Argentina/Buenos_Aires")
 @Composable
 fun FinanceDashboardScreen(
     viewModel: FinanceViewModel = hiltViewModel(),
-    onBack: () -> Unit,
+    onBack: (() -> Unit)? = null,
     onNavigateToExpenses: () -> Unit = {},
     onNavigateToLedger: () -> Unit = {}
 ) {
@@ -75,6 +76,25 @@ fun FinanceDashboardScreen(
         ) {
             item {
                 FinanceFeedback(state)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = onNavigateToExpenses,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("+ Registrar Gasto", style = MaterialTheme.typography.labelMedium)
+                    }
+                    OutlinedButton(
+                        onClick = onNavigateToLedger,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Cuentas Corrientes", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.padding(bottom = 4.dp)

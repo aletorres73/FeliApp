@@ -24,7 +24,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import com.feliapp.R
 import com.feliapp.ui.navigation.NavNotifications
-
+import com.feliapp.ui.navigation.NavPromotions
 import com.feliapp.ui.theme.LocalThemeController
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -97,6 +97,13 @@ fun MainTopAppBar(
                             }
                         )
                     }
+                    DropdownMenuItem(
+                        text = { Text("Promociones y Ofertas") },
+                        onClick = {
+                            expanded = false
+                            onMenuIconClick(NavPromotions)
+                        }
+                    )
                     DropdownMenuItem(
                         text = { Text(if (themeController.isDarkTheme) "Modo claro" else "Modo oscuro") },
                         onClick = {

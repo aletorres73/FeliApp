@@ -71,7 +71,7 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
     }
 
     val isTopLevelScreen = currentRouteObject in listOf(
-        NavStock, NavPending, NavPromotions, NavDashboard
+        NavStock, NavPending, NavLedger, NavDashboard
     )
 
     BackHandler {
@@ -187,7 +187,7 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
                 })
             }
             composable<NavLedger> {
-                CustomerLedgerScreen(onBack = { navController.popBackStack() })
+                CustomerLedgerScreen(onBack = null)
             }
             composable<NavPurchases> {
                 PurchasesScreen(onBack = { navController.popBackStack() })
@@ -197,7 +197,7 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
             }
             composable<NavDashboard> {
                 FinanceDashboardScreen(
-                    onBack = { navController.popBackStack() },
+                    onBack = null,
                     onNavigateToExpenses = { navController.navigate(NavExpenses) },
                     onNavigateToLedger = { navController.navigate(NavLedger) }
                 )
