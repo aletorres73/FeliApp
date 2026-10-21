@@ -71,7 +71,7 @@ sealed interface ProductFormEvent {
     data class SaleWeightChanged(val value: Boolean) : ProductFormEvent
     data class ExpirationDateChanged(val value: Long?) : ProductFormEvent
     data class IsParentChanged(val value: Boolean) : ProductFormEvent
-    data class ParentIdChanged(val value: String) : ProductFormEvent
+    data class ParentIdChanged(val value: String, val parent: Product? = null) : ProductFormEvent
     data class StockLinkedChanged(val value: Boolean) : ProductFormEvent
     data class ConversionFactorChanged(val value: String) : ProductFormEvent
     data class IsComboChanged(val value: Boolean) : ProductFormEvent
@@ -171,12 +171,23 @@ fun ProductFormState.reduce(event: ProductFormEvent): ProductFormState {
 
         is ProductFormEvent.ParentIdChanged -> {
             val nextParentId = event.value
-            copy(
+            val parent = event.parent
+            val baseState = copy(
                 parentId = nextParentId,
                 isParent = if (nextParentId.isBlank()) isParent else false,
                 stockLinked = if (nextParentId.isBlank()) false else stockLinked,
                 conversionFactor = if (nextParentId.isBlank()) "" else conversionFactor
             )
+            if (parent != null) {
+                baseState.copy(
+                    branch = parent.branch,
+                    cost = if (parent.cost == 0f) "0.00" else "%.2f".format(parent.cost),
+                    gains = if (parent.gains == 0f) "0" else "%.0f".format(parent.gains),
+                    price = if (parent.price == 0f) "0.00" else "%.2f".format(parent.price)
+                )
+            } else {
+                baseState
+            }
         }
 
         is ProductFormEvent.StockLinkedChanged ->

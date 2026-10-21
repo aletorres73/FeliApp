@@ -134,11 +134,10 @@ fun ProductItem(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            if (onSelectionChange != null) {
+                            if (onSelectionChange != null && selectionEnabled) {
                                 Checkbox(
                                     checked = selected,
                                     onCheckedChange = onSelectionChange,
-                                    enabled = selectionEnabled,
                                     modifier = Modifier.size(24.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))

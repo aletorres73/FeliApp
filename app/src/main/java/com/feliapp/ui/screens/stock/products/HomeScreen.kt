@@ -18,8 +18,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -60,6 +58,7 @@ import com.feliapp.ui.navigation.NavRestockReport
 import com.feliapp.ui.screens.common.CurrentOrderBottomBar
 import com.feliapp.ui.screens.common.Fab
 import com.feliapp.ui.screens.common.LoadingIndicator
+import com.feliapp.ui.screens.common.ParentProductSelectBottomSheet
 import com.feliapp.ui.viewmodel.HomeViewModel
 
 private enum class ProductFilter {
@@ -106,7 +105,7 @@ fun HomeScreen(
     var selectedProductIds by remember { mutableStateOf(emptySet<String>()) }
     var expandedGroupIds by remember { mutableStateOf(emptySet<String>()) }
     var collapsedGroupIds by remember { mutableStateOf(emptySet<String>()) }
-    var isGroupMenuExpanded by remember { mutableStateOf(false) }
+    var showParentBottomSheet by remember { mutableStateOf(false) }
     var groupToAssign by remember { mutableStateOf<Product?>(null) }
     var groupToDissolve by remember { mutableStateOf<Product?>(null) }
 
@@ -252,30 +251,33 @@ fun HomeScreen(
                             "${selectedProductIds.size} seleccionados",
                             modifier = Modifier.weight(1f)
                         )
-                        Box {
-                            OutlinedButton(
-                                enabled = !state.loading && state.products.any {
-                                    it.parentId.isNullOrBlank() && it.id !in selectedProductIds
-                                },
-                                onClick = { isGroupMenuExpanded = true }
-                            ) { Text("Agrupar en...") }
-                            DropdownMenu(
-                                expanded = isGroupMenuExpanded,
-                                onDismissRequest = { isGroupMenuExpanded = false }
-                            ) {
-                                state.products
-                                    .filter { it.parentId.isNullOrBlank() && it.id !in selectedProductIds }
-                                    .forEach { parent ->
-                                        DropdownMenuItem(
-                                            text = { Text("${parent.article} (${parent.branch})") },
-                                            onClick = {
-                                                isGroupMenuExpanded = false
-                                                groupToAssign = parent
-                                            }
-                                        )
-                                    }
+                        val parentCandidates = remember(state.products, selectedProductIds) {
+                            state.products.filter {
+                                it.parentId.isNullOrBlank() && it.id !in selectedProductIds
                             }
                         }
+
+                        OutlinedButton(
+                            enabled = !state.loading && parentCandidates.isNotEmpty(),
+                            onClick = { showParentBottomSheet = true }
+                        ) { Text("Agrupar en...") }
+
+                        if (showParentBottomSheet) {
+                            ParentProductSelectBottomSheet(
+                                products = parentCandidates,
+                                selectedParentId = groupToAssign?.id.orEmpty(),
+                                onParentSelected = { parent ->
+                                    groupToAssign = parent
+                                    showParentBottomSheet = false
+                                },
+                                onClearParent = {
+                                    groupToAssign = null
+                                    showParentBottomSheet = false
+                                },
+                                onDismiss = { showParentBottomSheet = false }
+                            )
+                        }
+
                         TextButton(onClick = { selectedProductIds = emptySet() }) {
                             Text("Cancelar")
                         }
@@ -294,19 +296,22 @@ fun HomeScreen(
                             else -> text.isNotBlank() && group.variations.isNotEmpty()
                         }
 
+                        val isParentOrGroup = group.parent.isParent || group.childCount > 0
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             ProductItem(
                                 product = group.parent,
-                                isGroup = group.parent.isParent || group.childCount > 0,
+                                isGroup = isParentOrGroup,
                                 selected = group.parent.id in selectedProductIds,
-                                selectionEnabled = !group.parent.isParent && group.childCount == 0,
-                                onSelectionChange = { checked ->
-                                    selectedProductIds = if (checked) {
-                                        selectedProductIds + group.parent.id
-                                    } else {
-                                        selectedProductIds - group.parent.id
+                                selectionEnabled = !isParentOrGroup,
+                                onSelectionChange = if (!isParentOrGroup) {
+                                    { checked ->
+                                        selectedProductIds = if (checked) {
+                                            selectedProductIds + group.parent.id
+                                        } else {
+                                            selectedProductIds - group.parent.id
+                                        }
                                     }
-                                },
+                                } else null,
                                 canDelete = group.childCount == 0,
                                 isExpanded = isGroupExpanded,
                                 onStockClick = { action ->
@@ -408,6 +413,7 @@ fun HomeScreen(
                     onClick = {
                         vm.assignProductsToGroup(parent.id, selectedProductIds.toList())
                         groupToAssign = null
+                        selectedProductIds = emptySet()
                     }
                 ) { Text("Agrupar") }
             },

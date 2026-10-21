@@ -13,9 +13,11 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.Scanner
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -86,7 +88,7 @@ fun ProductForm(
     var state by remember(product.id) {
         mutableStateOf(product.toFormState())
     }
-    var parentMenuExpanded by remember(product.id) { mutableStateOf(false) }
+    var showParentBottomSheet by remember(product.id) { mutableStateOf(false) }
     var comboMenuExpanded by remember(product.id) { mutableStateOf(false) }
 
     LaunchedEffect(state) {
@@ -430,36 +432,125 @@ fun ProductForm(
                 }
 
                 if (!state.isParent) {
-                    OutlinedTextField(
-                        modifier = Modifier.fillMaxWidth(),
-                        value = state.parentId,
-                        onValueChange = { dispatch(ProductFormEvent.ParentIdChanged(it)) },
-                        label = { Text("ID del producto padre (opcional)") },
-                        singleLine = true
-                    )
-                    val parentOptions = availableProducts.filter {
-                        it.id != state.id && it.parentId.isNullOrBlank()
+                    val parentOptions = remember(availableProducts, state.id) {
+                        availableProducts.filter {
+                            it.id != state.id && it.parentId.isNullOrBlank()
+                        }
                     }
-                    if (parentOptions.isNotEmpty()) {
-                        Column {
-                            TextButton(onClick = { parentMenuExpanded = true }) {
-                                Text("Elegir producto padre existente")
-                            }
-                            DropdownMenu(
-                                expanded = parentMenuExpanded,
-                                onDismissRequest = { parentMenuExpanded = false }
+                    val selectedParent = remember(availableProducts, state.parentId) {
+                        availableProducts.firstOrNull { it.id == state.parentId }
+                    }
+
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Producto padre vinculado",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        if (selectedParent != null) {
+                            Card(
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant
+                                ),
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                parentOptions.forEach { parent ->
-                                    DropdownMenuItem(
-                                        text = { Text("${parent.article} · Cod: ${parent.id}") },
-                                        onClick = {
-                                            dispatch(ProductFormEvent.ParentIdChanged(parent.id))
-                                            parentMenuExpanded = false
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = selectedParent.article.ifBlank { "Sin descripción" },
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            text = "Código: ${selectedParent.id}${if (selectedParent.branch.isNotBlank()) " · ${selectedParent.branch}" else ""}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Row {
+                                        TextButton(onClick = { showParentBottomSheet = true }) {
+                                            Text("Cambiar")
                                         }
+                                        IconButton(onClick = {
+                                            dispatch(
+                                                ProductFormEvent.ParentIdChanged(
+                                                    "",
+                                                    null
+                                                )
+                                            )
+                                        }) {
+                                            Icon(
+                                                Icons.Default.Close,
+                                                contentDescription = "Desvincular padre",
+                                                tint = MaterialTheme.colorScheme.error
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            OutlinedTextField(
+                                modifier = Modifier.fillMaxWidth(),
+                                value = state.parentId,
+                                onValueChange = { inputId ->
+                                    val parent =
+                                        availableProducts.firstOrNull { it.id == inputId.trim() }
+                                    dispatch(ProductFormEvent.ParentIdChanged(inputId, parent))
+                                },
+                                label = { Text("ID del producto padre (opcional)") },
+                                placeholder = { Text("Escribe el ID o busca en el inventario") },
+                                singleLine = true,
+                                trailingIcon = {
+                                    IconButton(onClick = { showParentBottomSheet = true }) {
+                                        Icon(
+                                            Icons.Default.Search,
+                                            contentDescription = "Buscar producto padre",
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                            )
+
+                            if (parentOptions.isNotEmpty()) {
+                                TextButton(
+                                    onClick = { showParentBottomSheet = true },
+                                    modifier = Modifier.align(Alignment.Start)
+                                ) {
+                                    Icon(
+                                        Icons.Default.Search,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
                                     )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Elegir producto padre existente")
                                 }
                             }
                         }
+                    }
+
+                    if (showParentBottomSheet) {
+                        ParentProductSelectBottomSheet(
+                            products = parentOptions,
+                            selectedParentId = state.parentId,
+                            onParentSelected = { parent ->
+                                dispatch(ProductFormEvent.ParentIdChanged(parent.id, parent))
+                            },
+                            onClearParent = {
+                                dispatch(ProductFormEvent.ParentIdChanged("", null))
+                            },
+                            onDismiss = { showParentBottomSheet = false }
+                        )
                     }
                     if (state.parentId.isNotBlank()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
