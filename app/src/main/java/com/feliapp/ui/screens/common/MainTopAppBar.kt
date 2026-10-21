@@ -28,6 +28,8 @@ import com.feliapp.ui.navigation.NavLedger
 import com.feliapp.ui.navigation.NavNotifications
 import com.feliapp.ui.navigation.NavPurchases
 
+import com.feliapp.ui.theme.LocalThemeController
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainTopAppBar(
@@ -38,6 +40,7 @@ fun MainTopAppBar(
     onOpenRestockReport: (() -> Unit)? = null,
     onMenuIconClick: (Any) -> Unit = {}
 ) {
+    val themeController = LocalThemeController.current
     TopAppBar(
         title = {
             Text(
@@ -97,6 +100,13 @@ fun MainTopAppBar(
                             }
                         )
                     }
+                    DropdownMenuItem(
+                        text = { Text(if (themeController.isDarkTheme) "Modo claro" else "Modo oscuro") },
+                        onClick = {
+                            expanded = false
+                            themeController.toggleTheme()
+                        }
+                    )
                     DropdownMenuItem(
                         text = { Text("Cuenta corriente") },
                         onClick = {

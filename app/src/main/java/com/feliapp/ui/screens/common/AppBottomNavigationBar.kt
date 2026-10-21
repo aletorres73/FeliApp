@@ -5,7 +5,6 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.LocalOffer
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -31,7 +30,6 @@ sealed class BottomNavItem(val title: String, val icon: ImageVector, val route: 
 fun AppBottomNavigationBar(
     currentRoute: Any?,
     onNavigate: (Any) -> Unit,
-    onOpenMoreSheet: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val items = listOf(
@@ -76,26 +74,5 @@ fun AppBottomNavigationBar(
                 )
             )
         }
-
-        NavigationBarItem(
-            selected = false,
-            onClick = onOpenMoreSheet,
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.Menu,
-                    contentDescription = "Más opciones"
-                )
-            },
-            label = {
-                Text(
-                    text = "Más",
-                    style = MaterialTheme.typography.labelMedium
-                )
-            },
-            colors = NavigationBarItemDefaults.colors(
-                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        )
     }
 }
