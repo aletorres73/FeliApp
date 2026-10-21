@@ -83,6 +83,7 @@ fun SetHomeTopBar(
                 title = stringResource(id = R.string.app_name) + " - " +
                         stringResource(id = R.string.TitleHomeScreen),
                 scrollBehavior = scrollBehavior,
+                unreadNotificationCount = state.unreadNotificationCount,
                 onSearchIconClick = {
                     vm.showSearch(true)
                 },

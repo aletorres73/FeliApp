@@ -58,6 +58,7 @@ class HomeViewModel @Inject constructor(
         val query: TextFieldValue = TextFieldValue(),
         val error: String? = null,
         val updateState: UpdateState = UpdateState.OK,
+        val unreadNotificationCount: Int = 0
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -66,6 +67,7 @@ class HomeViewModel @Inject constructor(
     init {
         initConfig()
         observeProducts()
+        observeNotifications()
         loadSuppliers()
     }
 
@@ -114,6 +116,22 @@ class HomeViewModel @Inject constructor(
                     )
                 }
 
+        }
+    }
+
+    private fun observeNotifications() {
+        viewModelScope.launch {
+            financeRepository.observeNotifications()
+                .catch { e ->
+                    Log.e(
+                        "HomeViewModel",
+                        "Error observing notifications: ${e.message}"
+                    )
+                }
+                .collect { notifications ->
+                    val unread = notifications.count { !it.read }
+                    _state.update { it.copy(unreadNotificationCount = unread) }
+                }
         }
     }
 

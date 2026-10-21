@@ -27,6 +27,9 @@ import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 import java.util.Date
 import javax.inject.Inject
@@ -322,6 +325,22 @@ class FinanceRepository @Inject constructor(firebase: FirebaseService) {
         val ref = db.collection("expenses").document()
         ref.set(expense.toFirestoreMap()).await()
         return ref.id
+    }
+
+    fun observeNotifications(): Flow<List<AppNotification>> = callbackFlow {
+        val listener = db.collection("notifications")
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    close(error)
+                    return@addSnapshotListener
+                }
+                val notifications = snapshot?.documents
+                    ?.mapNotNull { it.toNotification() }
+                    ?.sortedByDescending { it.createdAt }
+                    ?: emptyList()
+                trySend(notifications)
+            }
+        awaitClose { listener.remove() }
     }
 
     suspend fun getNotifications(): List<AppNotification> =
