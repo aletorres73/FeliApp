@@ -61,7 +61,8 @@ fun ProductItem(
     selected: Boolean = false,
     selectionEnabled: Boolean = false,
     onSelectionChange: ((Boolean) -> Unit)? = null,
-    canDelete: Boolean = true
+    canDelete: Boolean = true,
+    isExpanded: Boolean = false
 ) {
     val level = product.stockLevel()
 
@@ -239,7 +240,7 @@ fun ProductItem(
                         )
 
                         if (isGroup) StatusTag("Grupo")
-                        if (!product.parentId.isNullOrBlank()) StatusTag("Hijo")
+                        if (!product.parentId.isNullOrBlank()) StatusTag("Variante")
                         if (product.isCombo) StatusTag("Combo: ${product.comboComponents.size}")
 
                         when (expirationState) {
@@ -288,13 +289,19 @@ fun ProductItem(
                             }
                         }
                         TextButton(
-                            enabled = canDelete,
-                            onClick = { onStockClick(ProductAction.Delete) }
+                            enabled = true,
+                            onClick = {
+                                if (canDelete) {
+                                    onStockClick(ProductAction.Delete)
+                                } else {
+                                    onStockClick(ProductAction.ToggleExpand)
+                                }
+                            }
                         ) {
                             Text(
-                                text = if (canDelete) "Eliminar" else "En grupo",
+                                text = if (canDelete) "Eliminar" else if (isExpanded) "Contraer" else "Desplegar",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (canDelete) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline
+                                color = if (canDelete) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                             )
                         }
                     }

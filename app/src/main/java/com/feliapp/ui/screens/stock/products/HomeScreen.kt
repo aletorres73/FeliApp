@@ -103,6 +103,7 @@ fun HomeScreen(
     val state by vm.state.collectAsState()
     var productFilter by remember { mutableStateOf(ProductFilter.ALL) }
     var selectedProductIds by remember { mutableStateOf(emptySet<String>()) }
+    var expandedGroupIds by remember { mutableStateOf(emptySet<String>()) }
     var isGroupMenuExpanded by remember { mutableStateOf(false) }
     var groupToAssign by remember { mutableStateOf<Product?>(null) }
     var groupToDissolve by remember { mutableStateOf<Product?>(null) }
@@ -279,6 +280,9 @@ fun HomeScreen(
                     modifier = Modifier.weight(1f)
                 ) {
                     items(filteredProductGroups, key = { it.parent.id }) { group ->
+                        val isGroupExpanded =
+                            group.parent.id in expandedGroupIds || (text.isNotBlank() && group.variations.isNotEmpty())
+
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             ProductItem(
                                 product = group.parent,
@@ -293,53 +297,70 @@ fun HomeScreen(
                                     }
                                 },
                                 canDelete = group.childCount == 0,
+                                isExpanded = isGroupExpanded,
                                 onStockClick = { action ->
                                     when (action) {
                                         ProductAction.Edit -> vm.openEdit(group.parent)
                                         ProductAction.Delete -> vm.openDelete(group.parent)
                                         ProductAction.AddToOrder -> vm.openAddToOrder(group.parent)
+                                        ProductAction.ToggleExpand -> {
+                                            expandedGroupIds =
+                                                if (group.parent.id in expandedGroupIds) {
+                                                    expandedGroupIds - group.parent.id
+                                                } else {
+                                                    expandedGroupIds + group.parent.id
+                                                }
+                                        }
                                     }
                                 }
                             )
-                            if (group.childCount > 0) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 16.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        "${group.childCount} variaciones",
-                                        modifier = Modifier.weight(1f),
-                                        style = MaterialTheme.typography.labelMedium
-                                    )
-                                    TextButton(
-                                        enabled = !state.loading,
-                                        onClick = { groupToDissolve = group.parent }
-                                    ) { Text("Disolver grupo") }
-                                }
-                            }
-                            group.variations.forEach { variation ->
-                                ProductItem(
-                                    product = variation,
-                                    modifier = Modifier.padding(start = 16.dp),
-                                    selected = variation.id in selectedProductIds,
-                                    selectionEnabled = true,
-                                    onSelectionChange = { checked ->
-                                        selectedProductIds = if (checked) {
-                                            selectedProductIds + variation.id
-                                        } else {
-                                            selectedProductIds - variation.id
-                                        }
-                                    },
-                                    onStockClick = { action ->
-                                        when (action) {
-                                            ProductAction.Edit -> vm.openEdit(variation)
-                                            ProductAction.Delete -> vm.openDelete(variation)
-                                            ProductAction.AddToOrder -> vm.openAddToOrder(variation)
+                            AnimatedVisibility(visible = isGroupExpanded) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (group.childCount > 0) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 16.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                "${group.childCount} variaciones",
+                                                modifier = Modifier.weight(1f),
+                                                style = MaterialTheme.typography.labelMedium
+                                            )
+                                            TextButton(
+                                                enabled = !state.loading,
+                                                onClick = { groupToDissolve = group.parent }
+                                            ) { Text("Disolver grupo") }
                                         }
                                     }
-                                )
+                                    group.variations.forEach { variation ->
+                                        ProductItem(
+                                            product = variation,
+                                            modifier = Modifier.padding(start = 16.dp),
+                                            selected = variation.id in selectedProductIds,
+                                            selectionEnabled = true,
+                                            onSelectionChange = { checked ->
+                                                selectedProductIds = if (checked) {
+                                                    selectedProductIds + variation.id
+                                                } else {
+                                                    selectedProductIds - variation.id
+                                                }
+                                            },
+                                            onStockClick = { action ->
+                                                when (action) {
+                                                    ProductAction.Edit -> vm.openEdit(variation)
+                                                    ProductAction.Delete -> vm.openDelete(variation)
+                                                    ProductAction.AddToOrder -> vm.openAddToOrder(
+                                                        variation
+                                                    )
+
+                                                    ProductAction.ToggleExpand -> Unit
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
