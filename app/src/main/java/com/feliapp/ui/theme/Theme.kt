@@ -1,6 +1,7 @@
 package com.feliapp.ui.theme
 
 import android.app.Activity
+import android.content.Context
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -14,7 +15,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.core.content.edit
 import androidx.core.view.WindowCompat
 
 private val LightColorScheme = lightColorScheme(
@@ -67,16 +70,20 @@ private val DarkColorScheme = darkColorScheme(
     outlineVariant = OutlineVariantDark
 )
 
-class ThemeController(initialIsDark: Boolean) {
+class ThemeController(
+    initialIsDark: Boolean,
+    private val onThemeChanged: ((Boolean) -> Unit)? = null
+) {
     var isDarkTheme by mutableStateOf(initialIsDark)
         private set
 
     fun toggleTheme() {
-        isDarkTheme = !isDarkTheme
+        setDark(!isDarkTheme)
     }
 
     fun setDark(isDark: Boolean) {
         isDarkTheme = isDark
+        onThemeChanged?.invoke(isDark)
     }
 }
 
@@ -85,12 +92,33 @@ val LocalThemeController = staticCompositionLocalOf<ThemeController> {
 }
 
 @Composable
+fun rememberThemeController(defaultDark: Boolean = isSystemInDarkTheme()): ThemeController {
+    val context = LocalContext.current
+    val prefs = remember(context) {
+        context.getSharedPreferences("feli_app_prefs", Context.MODE_PRIVATE)
+    }
+    val initialIsDark = remember(context, defaultDark) {
+        if (prefs.contains("is_dark_theme")) {
+            prefs.getBoolean("is_dark_theme", defaultDark)
+        } else {
+            defaultDark
+        }
+    }
+    return remember(context) {
+        ThemeController(initialIsDark) { isDark ->
+            prefs.edit { putBoolean("is_dark_theme", isDark) }
+        }
+    }
+}
+
+@Composable
 fun FeliAppTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     themeController: ThemeController? = null,
     content: @Composable () -> Unit
 ) {
-    val activeController = themeController ?: remember { ThemeController(darkTheme) }
+    val defaultController = rememberThemeController(defaultDark = darkTheme)
+    val activeController = themeController ?: defaultController
     val useDark = activeController.isDarkTheme
     val colorScheme = if (useDark) DarkColorScheme else LightColorScheme
 

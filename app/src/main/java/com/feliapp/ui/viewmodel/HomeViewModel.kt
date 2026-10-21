@@ -11,6 +11,8 @@ import com.feliapp.domain.model.finance.Supplier
 import com.feliapp.domain.model.product.AddProductResult
 import com.feliapp.domain.model.product.Product
 import com.feliapp.domain.model.product.StockLevel
+import com.feliapp.domain.model.product.dailyProfitImpact
+import com.feliapp.domain.model.product.isSlowMover
 import com.feliapp.domain.model.product.stockLevel
 import com.feliapp.domain.usescases.InitConfigUseCase
 import com.feliapp.domain.usescases.product.AddProductUseCase
@@ -125,13 +127,13 @@ class HomeViewModel @Inject constructor(
     // ----- Reporte -----
 
     fun openRestockReport() {
+        val now = System.currentTimeMillis()
         val report = _state.value.products
             .filter { it.stockLevel() != StockLevel.OK }
             .sortedWith(
-                compareBy(
-                    { it.stockLevel() },
-                    { if (it.saleWeight) it.weight else it.stock.toFloat() }
-                )
+                compareBy<Product> { it.stockLevel() } // CRITICAL (0) before LOW (1)
+                    .thenBy { it.isSlowMover(now) } // false (0) before true (1) -> Fast movers first
+                    .thenByDescending { it.dailyProfitImpact(now) } // Higher impact first
             )
 
         _state.value = _state.value.copy(

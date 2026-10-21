@@ -66,7 +66,7 @@ fun RestockReportBottomSheet(
                 Text("Reporte de reposición", style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Productos en nivel bajo o crítico. Prioridad: rojo → amarillo.",
+                    "Productos ordenados automáticamente por urgencia y nivel de ventas perdido diario.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

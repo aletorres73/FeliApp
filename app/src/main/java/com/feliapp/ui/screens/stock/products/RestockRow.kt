@@ -11,11 +11,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -24,18 +26,45 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.feliapp.domain.model.product.Product
 import com.feliapp.domain.model.product.StockLevel
+import com.feliapp.domain.model.product.UrgencyLevel
+import com.feliapp.domain.model.product.salesPerDay
+import com.feliapp.domain.model.product.urgencyLevel
 
 @Composable
 fun RestockRow(p: Product, level: StockLevel, onGoToProduct: (Product) -> Unit) {
-    val color = when (level) {
+    val levelColor = when (level) {
         StockLevel.CRITICAL -> MaterialTheme.colorScheme.error
         StockLevel.LOW -> Color(0xFFFFB300)
         else -> MaterialTheme.colorScheme.onSurface
     }
 
-    ElevatedCard(
-        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(10.dp),
+    val urgency = p.urgencyLevel()
+    val (urgencyBg, urgencyFg, urgencyText) = when (urgency) {
+        UrgencyLevel.HIGH -> Triple(
+            MaterialTheme.colorScheme.errorContainer,
+            MaterialTheme.colorScheme.onErrorContainer,
+            "Alta Rotación"
+        )
+
+        UrgencyLevel.MEDIUM -> Triple(
+            MaterialTheme.colorScheme.tertiaryContainer,
+            MaterialTheme.colorScheme.onTertiaryContainer,
+            "Demanda Media"
+        )
+
+        UrgencyLevel.LOW -> Triple(
+            MaterialTheme.colorScheme.surfaceVariant,
+            MaterialTheme.colorScheme.onSurfaceVariant,
+            "Baja Rotación"
+        )
+    }
+
+    val dailySales = p.salesPerDay()
+    val unitLabel = if (p.saleWeight) "kg" else "u"
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = RoundedCornerShape(12.dp),
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onGoToProduct(p) }
@@ -43,37 +72,71 @@ fun RestockRow(p: Product, level: StockLevel, onGoToProduct: (Product) -> Unit) 
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(14.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(p.article, style = MaterialTheme.typography.titleMedium)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        p.article,
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Surface(
+                        color = urgencyBg,
+                        contentColor = urgencyFg,
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
+                        Text(
+                            text = urgencyText,
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+
                 Spacer(Modifier.height(6.dp))
+
                 val inventoryText =
                     if (p.saleWeight) "Peso: ${p.weight} kg" else "Stock: ${p.stock}"
+
                 Text(
                     "${p.branch} · $inventoryText",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+
+                if (dailySales > 0.05f) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Ventas: ~${"%.1f".format(dailySales)} $unitLabel/día",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
+
+            Spacer(Modifier.width(12.dp))
 
             Column(horizontalAlignment = Alignment.End) {
                 Box(
                     modifier = Modifier
-                        .size(12.dp)
-                        .background(color, CircleShape)
+                        .size(10.dp)
+                        .background(levelColor, CircleShape)
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
                     when (level) {
                         StockLevel.CRITICAL -> "Sin stock"
                         StockLevel.LOW -> "Bajo stock"
-                        else -> "Disponnible"
+                        else -> "Disponible"
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = color
+                    color = levelColor
                 )
             }
         }

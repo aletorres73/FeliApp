@@ -145,3 +145,32 @@ fun Product.stockLevel(remote: StockLevelRemote = StockLevelRemote()): StockLeve
         }
     }
 }
+
+fun Product.daysSinceCreation(now: Long = System.currentTimeMillis()): Long {
+    val days = (now - createdAt) / (1000L * 60 * 60 * 24)
+    return maxOf(1L, days)
+}
+
+fun Product.salesPerDay(now: Long = System.currentTimeMillis()): Float {
+    val totalSold = if (saleWeight) weightSold else quantitySold.toFloat()
+    return totalSold / daysSinceCreation(now)
+}
+
+fun Product.dailyProfitImpact(now: Long = System.currentTimeMillis()): Float {
+    return salesPerDay(now) * gains
+}
+
+enum class UrgencyLevel { HIGH, MEDIUM, LOW }
+
+fun Product.urgencyLevel(now: Long = System.currentTimeMillis()): UrgencyLevel {
+    if (isSlowMover(now)) return UrgencyLevel.LOW
+
+    val impact = dailyProfitImpact(now)
+    val sales = salesPerDay(now)
+
+    return when {
+        impact > 500f || sales > 2f -> UrgencyLevel.HIGH
+        impact > 100f || sales > 0.5f -> UrgencyLevel.MEDIUM
+        else -> UrgencyLevel.LOW
+    }
+}
