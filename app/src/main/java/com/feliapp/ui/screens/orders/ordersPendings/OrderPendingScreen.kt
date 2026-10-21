@@ -68,6 +68,8 @@ import com.feliapp.domain.model.order.OrderPayStatusText
 import com.feliapp.ui.screens.common.LoadingIndicator
 import com.feliapp.ui.screens.finance.money
 import com.feliapp.ui.viewmodel.OrderPendingViewModel
+import java.util.Calendar
+import java.util.TimeZone
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -335,7 +337,33 @@ private fun OrderBottomSheetHandler(
             }
 
             is OrderBottomSheet.DatePicker -> {
-                val datePickerState = rememberDatePickerState()
+                val uiState by vm.state.collectAsState()
+                val initialDateMillis = remember(uiState.config.dateRange) {
+                    val deviceZone = TimeZone.getDefault()
+                    uiState.config.dateRange?.first?.let { startLocalMillis ->
+                        val calLocal = Calendar.getInstance(deviceZone)
+                            .apply { timeInMillis = startLocalMillis }
+                        val y = calLocal.get(Calendar.YEAR)
+                        val m = calLocal.get(Calendar.MONTH)
+                        val d = calLocal.get(Calendar.DAY_OF_MONTH)
+                        Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+                            clear()
+                            set(y, m, d)
+                        }.timeInMillis
+                    } ?: run {
+                        val calToday = Calendar.getInstance(deviceZone)
+                        val y = calToday.get(Calendar.YEAR)
+                        val m = calToday.get(Calendar.MONTH)
+                        val d = calToday.get(Calendar.DAY_OF_MONTH)
+                        Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+                            clear()
+                            set(y, m, d)
+                        }.timeInMillis
+                    }
+                }
+                val datePickerState = rememberDatePickerState(
+                    initialSelectedDateMillis = initialDateMillis
+                )
                 val confirmEnabled =
                     remember { derivedStateOf { datePickerState.selectedDateMillis != null } }
 

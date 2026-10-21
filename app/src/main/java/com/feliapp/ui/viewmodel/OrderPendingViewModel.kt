@@ -52,7 +52,36 @@ class OrderPendingViewModel @Inject constructor(
     init {
         loadNextPage.resetPagination()
         getCustomers()
+        initTodayDateFilter()
         loadMore()
+    }
+
+    private fun initTodayDateFilter() {
+        val deviceZone = TimeZone.getDefault()
+        val calendarLocal = Calendar.getInstance(deviceZone).apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val start = calendarLocal.timeInMillis
+
+        calendarLocal.set(Calendar.HOUR_OF_DAY, 23)
+        calendarLocal.set(Calendar.MINUTE, 59)
+        calendarLocal.set(Calendar.SECOND, 59)
+        calendarLocal.set(Calendar.MILLISECOND, 999)
+        val end = calendarLocal.timeInMillis
+
+        val dateString = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).apply {
+            timeZone = deviceZone
+        }.format(Date(start))
+
+        _state.update {
+            it.copy(
+                selectedDate = dateString,
+                config = it.config.copy(dateRange = Pair(start, end))
+            )
+        }
     }
 
     private fun getCustomers() {
@@ -185,6 +214,8 @@ class OrderPendingViewModel @Inject constructor(
     }
 
     fun updateDateFilter(selectedMillis: Long) {
+        val deviceZone = TimeZone.getDefault()
+
         // 1. Extraemos los componentes de fecha usando UTC (como viene del DatePicker)
         val calendarUtc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
             timeInMillis = selectedMillis
@@ -194,8 +225,8 @@ class OrderPendingViewModel @Inject constructor(
         val month = calendarUtc.get(Calendar.MONTH)
         val day = calendarUtc.get(Calendar.DAY_OF_MONTH)
 
-        // 2. Seteamos esos MISMOS valores en un calendario LOCAL
-        val calendarLocal = Calendar.getInstance().apply { // TimeZone local por defecto
+        // 2. Seteamos esos MISMOS valores en un calendario LOCAL con la zona horaria del dispositivo
+        val calendarLocal = Calendar.getInstance(deviceZone).apply {
             set(year, month, day, 0, 0, 0)
             set(Calendar.MILLISECOND, 0)
         }
@@ -210,8 +241,10 @@ class OrderPendingViewModel @Inject constructor(
 
         val end = calendarLocal.timeInMillis
 
-        // 4. Formateamos para la UI usando el calendario local
-        val dateString = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date(start))
+        // 4. Formateamos para la UI usando el calendario y zona horaria local
+        val dateString = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).apply {
+            timeZone = deviceZone
+        }.format(Date(start))
 
         Log.i("FeliAppOnly", "Fecha Seleccionada: $dateString")
         Log.i("FeliAppOnly", "Rango Millis: $start a $end")

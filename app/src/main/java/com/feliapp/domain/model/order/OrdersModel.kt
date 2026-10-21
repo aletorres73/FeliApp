@@ -53,7 +53,7 @@ fun OrderModel.toRemote() = RemoteOrder(
 
 fun Long.toFormattedDate(): String {
     val instant = Instant.ofEpochMilli(this)
-    val zone = ZoneId.of("America/Argentina/Buenos_Aires")
+    val zone = ZoneId.systemDefault()
     val dateTime = instant.atZone(zone)
     val formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss")
     return dateTime.format(formatter)
