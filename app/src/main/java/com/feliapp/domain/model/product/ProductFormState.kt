@@ -271,13 +271,17 @@ fun ProductFormState.toProductOrNull(): Product? {
     if (isCombo && comboComponents.isEmpty()) return null
     if (comboComponents.any { it.productId.isBlank() || it.productId == id.trim() || it.quantity <= 0 || it.priceCombo < 0.0 }) return null
 
+    val isCostOnlyEdit = editing == EditingField.COST && sourceProduct.id.isNotBlank()
+    val finalPrice = if (isCostOnlyEdit) sourceProduct.price else priceValue
+    val finalGains = if (isCostOnlyEdit) sourceProduct.gains else gainsValue
+
     return sourceProduct.copy(
         id = id.trim(),
         branch = branch.trim(),
         article = article.trim(),
         cost = costValue,
-        gains = gainsValue,
-        price = priceValue,
+        gains = finalGains,
+        price = finalPrice,
         stock = stockValue,
         weight = weightValue,
         saleWeight = saleWeight,
