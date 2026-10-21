@@ -1,5 +1,6 @@
 ﻿package com.feliapp.ui.screens.finance
 
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -27,6 +28,7 @@ internal fun FinancePage(
     title: String,
     onBack: () -> Unit,
     floatingActionButton: @Composable () -> Unit = {},
+    actions: @Composable RowScope.() -> Unit = {},
     content: @Composable (Modifier) -> Unit
 ) {
     Scaffold(
@@ -37,7 +39,8 @@ internal fun FinancePage(
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
                     }
-                }
+                },
+                actions = actions
             )
         },
         floatingActionButton = floatingActionButton

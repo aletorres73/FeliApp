@@ -11,18 +11,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -60,17 +58,14 @@ fun FinanceDashboardScreen(
     var offset by remember { mutableIntStateOf(0) }
     val period = periodRange(range, offset)
 
-    var showExpenseSheet by remember { mutableStateOf(false) }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
     LaunchedEffect(range, offset) { viewModel.loadDashboard(period.first, period.second) }
 
     FinancePage(
         title = "Dashboard Financiero",
         onBack = onBack,
-        floatingActionButton = {
-            FloatingActionButton(onClick = { showExpenseSheet = true }) {
-                Icon(Icons.Default.Add, contentDescription = "Registrar Gasto")
+        actions = {
+            IconButton(onClick = onNavigateToExpenses) {
+                Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Gastos Operativos")
             }
         }
     ) { modifier ->
@@ -172,22 +167,6 @@ fun FinanceDashboardScreen(
                     key = { "top-${it.productId}" }
                 ) { item -> TopProductCard(item) }
             }
-        }
-    }
-
-    if (showExpenseSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showExpenseSheet = false },
-            sheetState = sheetState
-        ) {
-            RegisterExpenseBottomSheet(
-                onDismiss = { showExpenseSheet = false },
-                onSave = { expense ->
-                    viewModel.saveExpense(expense)
-                    viewModel.loadDashboard(period.first, period.second)
-                    showExpenseSheet = false
-                }
-            )
         }
     }
 }

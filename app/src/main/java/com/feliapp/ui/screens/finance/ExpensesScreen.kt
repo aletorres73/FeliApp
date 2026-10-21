@@ -12,11 +12,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -24,10 +22,10 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -39,12 +37,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.feliapp.domain.model.finance.Expense
 import com.feliapp.domain.model.finance.ExpenseCategory
-import com.feliapp.domain.model.order.PaymentMethod
 import com.feliapp.domain.model.order.PaymentType
 import com.feliapp.ui.viewmodel.FinanceViewModel
 import java.time.DayOfWeek
@@ -56,6 +52,7 @@ private enum class ExpenseRange(val label: String) { TODAY("Hoy"), WEEK("Semana"
 
 private val expenseZone = ZoneId.of("America/Argentina/Buenos_Aires")
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun ExpensesScreen(
     viewModel: FinanceViewModel = hiltViewModel(),
@@ -63,6 +60,8 @@ fun ExpensesScreen(
 ) {
     val state by viewModel.state.collectAsState()
     var showForm by remember { mutableStateOf(false) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    
     var selectedCategoryFilter by remember { mutableStateOf<ExpenseCategory?>(null) }
     var range by remember { mutableStateOf(ExpenseRange.TODAY) }
     var offset by remember { mutableIntStateOf(0) }
@@ -294,111 +293,19 @@ fun ExpensesScreen(
     }
 
     if (showForm) {
-        ExpenseDialog(
-            busy = state.isActionInProgress,
-            onDismiss = { showForm = false },
-            onSave = { category, amount, type, note ->
-                viewModel.saveExpense(
-                    Expense(
-                        category = category,
-                        amount = amount,
-                        paymentMethod = listOf(PaymentMethod(type, amount)),
-                        note = note
-                    )
-                )
-                showForm = false
-            }
-        )
+        ModalBottomSheet(
+            onDismissRequest = { showForm = false },
+            sheetState = sheetState
+        ) {
+            RegisterExpenseBottomSheet(
+                onDismiss = { showForm = false },
+                onSave = { expense ->
+                    viewModel.saveExpense(expense)
+                    showForm = false
+                }
+            )
+        }
     }
-}
-
-@Composable
-private fun ExpenseDialog(
-    busy: Boolean,
-    onDismiss: () -> Unit,
-    onSave: (ExpenseCategory, Double, PaymentType, String) -> Unit
-) {
-    var category by remember { mutableStateOf(ExpenseCategory.OTHER) }
-    var amountText by remember { mutableStateOf("") }
-    var paymentType by remember { mutableStateOf(PaymentType.CASH) }
-    var note by remember { mutableStateOf("") }
-    val amount = amountText.toDoubleOrNull() ?: 0.0
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Registrar Gasto Operativo") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    "Categoría del gasto",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    ExpenseCategory.entries.forEach { option ->
-                        FilterChip(
-                            selected = category == option,
-                            onClick = { category = option },
-                            label = { Text(option.label) }
-                        )
-                    }
-                }
-
-                OutlinedTextField(
-                    value = amountText,
-                    onValueChange = { amountText = it },
-                    label = { Text("Importe abonado ($)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Text(
-                    "Medio de pago",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = paymentType == PaymentType.CASH,
-                        onClick = { paymentType = PaymentType.CASH },
-                        label = { Text("Efectivo") }
-                    )
-                    FilterChip(
-                        selected = paymentType == PaymentType.TRANSFER,
-                        onClick = { paymentType = PaymentType.TRANSFER },
-                        label = { Text("Transferencia") }
-                    )
-                }
-
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { note = it },
-                    label = { Text("Nota / concepto explicativo") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                enabled = !busy && amount > 0.0,
-                onClick = {
-                    onSave(
-                        category,
-                        amount,
-                        paymentType,
-                        note.trim()
-                    )
-                }
-            ) { Text("Guardar Gasto") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
-    )
 }
 
 private fun periodRange(range: ExpenseRange, offset: Int): Pair<Long, Long> {
