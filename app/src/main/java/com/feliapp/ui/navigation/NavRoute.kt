@@ -28,3 +28,12 @@ object NavDashboard
 
 @Serializable
 object NavNotifications
+
+@Serializable
+object NavRestockReport
+
+@Serializable
+data class NavEditProduct(val productId: String)
+
+@Serializable
+object NavNewProduct

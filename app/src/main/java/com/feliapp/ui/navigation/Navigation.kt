@@ -1,6 +1,8 @@
 package com.feliapp.ui.navigation
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -9,6 +11,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -16,6 +19,12 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
+import com.feliapp.domain.model.product.Product
+import com.feliapp.domain.model.product.StockLevel
+import com.feliapp.domain.model.product.dailyProfitImpact
+import com.feliapp.domain.model.product.isSlowMover
+import com.feliapp.domain.model.product.stockLevel
 import com.feliapp.ui.screens.common.AppBottomNavigationBar
 import com.feliapp.ui.screens.finance.CustomerLedgerScreen
 import com.feliapp.ui.screens.finance.ExpensesScreen
@@ -25,7 +34,11 @@ import com.feliapp.ui.screens.finance.PurchasesScreen
 import com.feliapp.ui.screens.orders.orderDraft.NewOrderScreen
 import com.feliapp.ui.screens.orders.ordersPendings.OrderPendingScreen
 import com.feliapp.ui.screens.promotions.PromotionsScreen
+import com.feliapp.ui.screens.stock.add.NewProductScreen
+import com.feliapp.ui.screens.stock.edit.EditProductScreen
 import com.feliapp.ui.screens.stock.products.HomeScreen
+import com.feliapp.ui.screens.stock.products.RestockReportScreen
+import com.feliapp.ui.viewmodel.HomeViewModel
 import com.feliapp.ui.viewmodel.OrderViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -34,6 +47,9 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
     val navController = rememberNavController()
     val orderVm: OrderViewModel = hiltViewModel()
     val orderState by orderVm.state.collectAsState()
+
+    val homeVm: HomeViewModel = hiltViewModel()
+    val homeState by homeVm.state.collectAsState()
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRouteName = navBackStackEntry?.destination?.route
@@ -48,6 +64,9 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
         currentRouteName?.contains("NavPurchases") == true -> NavPurchases
         currentRouteName?.contains("NavExpenses") == true -> NavExpenses
         currentRouteName?.contains("NavNotifications") == true -> NavNotifications
+        currentRouteName?.contains("NavRestockReport") == true -> NavRestockReport
+        currentRouteName?.contains("NavEditProduct") == true -> NavEditProduct("")
+        currentRouteName?.contains("NavNewProduct") == true -> NavNewProduct
         else -> NavStock
     }
 
@@ -88,10 +107,15 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
                 .fillMaxSize()
                 .padding(bottom = innerPadding.calculateBottomPadding()),
             navController = navController,
-            startDestination = NavStock
+            startDestination = NavStock,
+            enterTransition = { slideInHorizontally { fullWidth -> fullWidth } },
+            exitTransition = { slideOutHorizontally { fullWidth -> -fullWidth } },
+            popEnterTransition = { slideInHorizontally { fullWidth -> -fullWidth } },
+            popExitTransition = { slideOutHorizontally { fullWidth -> fullWidth } }
         ) {
             composable<NavStock> {
                 HomeScreen(
+                    vm = homeVm,
                     addProduct = orderVm::addProduct,
                     isStockScreen = orderState.isStockScreen,
                     orderDraft = orderState.draft,
@@ -99,6 +123,50 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
                 ) { nav ->
                     navController.navigate(nav)
                 }
+            }
+            composable<NavRestockReport> {
+                val now = System.currentTimeMillis()
+                val restockItems = remember(homeState.products) {
+                    homeState.products
+                        .filter { it.stockLevel() != StockLevel.OK }
+                        .sortedWith(
+                            compareBy<Product> { it.stockLevel() }
+                                .thenBy { it.isSlowMover(now) }
+                                .thenByDescending { it.dailyProfitImpact(now) }
+                        )
+                }
+                RestockReportScreen(
+                    items = restockItems,
+                    onBackPressed = { navController.popBackStack() },
+                    onGoToProduct = { product ->
+                        navController.navigate(NavEditProduct(productId = product.id))
+                    }
+                )
+            }
+            composable<NavEditProduct> { backStackEntry ->
+                val args = backStackEntry.toRoute<NavEditProduct>()
+                val product = homeState.products.find { p -> p.id == args.productId }
+                if (product != null) {
+                    EditProductScreen(
+                        item = product,
+                        availableProducts = homeState.products,
+                        suppliers = homeState.suppliers,
+                        onBackPressed = { navController.popBackStack() },
+                        onSubmit = { updatedProduct ->
+                            homeVm.updateProduct(updatedProduct)
+                        }
+                    )
+                }
+            }
+            composable<NavNewProduct> {
+                NewProductScreen(
+                    availableProducts = homeState.products,
+                    suppliers = homeState.suppliers,
+                    onBackPressed = { navController.popBackStack() },
+                    onSubmit = { newProduct ->
+                        homeVm.addProduct(newProduct)
+                    }
+                )
             }
             composable<NavOrder> {
                 NewOrderScreen(

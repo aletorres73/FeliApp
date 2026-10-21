@@ -35,7 +35,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,12 +52,13 @@ import com.feliapp.domain.model.product.StockLevel
 import com.feliapp.domain.model.product.expirationState
 import com.feliapp.domain.model.product.isSlowMover
 import com.feliapp.domain.model.product.stockLevel
+import com.feliapp.ui.navigation.NavEditProduct
+import com.feliapp.ui.navigation.NavNewProduct
 import com.feliapp.ui.navigation.NavOrder
+import com.feliapp.ui.navigation.NavRestockReport
 import com.feliapp.ui.screens.common.CurrentOrderBottomBar
 import com.feliapp.ui.screens.common.Fab
 import com.feliapp.ui.screens.common.LoadingIndicator
-import com.feliapp.ui.screens.stock.add.NewProductBottomSheet
-import com.feliapp.ui.screens.stock.edit.EditProductBottomSheet
 import com.feliapp.ui.viewmodel.HomeViewModel
 
 private enum class ProductFilter {
@@ -109,7 +109,6 @@ fun HomeScreen(
     var groupToDissolve by remember { mutableStateOf<Product?>(null) }
 
     val snackBarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
     val now = System.currentTimeMillis()
@@ -159,7 +158,8 @@ fun HomeScreen(
                 state = state,
                 vm = vm,
                 scrollBehavior = scrollBehavior,
-                onMenuIconClick = { nav -> navigateTo(nav) }
+                onMenuIconClick = { nav -> navigateTo(nav) },
+                onOpenRestockReport = { navigateTo(NavRestockReport) }
             )
         },
         bottomBar = {
@@ -173,7 +173,7 @@ fun HomeScreen(
                 )
             }
         },
-        floatingActionButton = { Fab(onClick = vm::openNewProduct) },
+        floatingActionButton = { Fab(onClick = { navigateTo(NavNewProduct) }) },
         modifier = Modifier
             .nestedScroll(scrollBehavior.nestedScrollConnection)
     ) { padding ->
@@ -300,7 +300,7 @@ fun HomeScreen(
                                 isExpanded = isGroupExpanded,
                                 onStockClick = { action ->
                                     when (action) {
-                                        ProductAction.Edit -> vm.openEdit(group.parent)
+                                        ProductAction.Edit -> navigateTo(NavEditProduct(group.parent.id))
                                         ProductAction.Delete -> vm.openDelete(group.parent)
                                         ProductAction.AddToOrder -> vm.openAddToOrder(group.parent)
                                         ProductAction.ToggleExpand -> {
@@ -349,7 +349,11 @@ fun HomeScreen(
                                             },
                                             onStockClick = { action ->
                                                 when (action) {
-                                                    ProductAction.Edit -> vm.openEdit(variation)
+                                                    ProductAction.Edit -> navigateTo(
+                                                        NavEditProduct(
+                                                            variation.id
+                                                        )
+                                                    )
                                                     ProductAction.Delete -> vm.openDelete(variation)
                                                     ProductAction.AddToOrder -> vm.openAddToOrder(
                                                         variation
@@ -423,40 +427,6 @@ fun HomeScreen(
     when (val overlay = state.overlay) {
 
         is HomeViewModel.HomeOverlay.None -> Unit
-
-        is HomeViewModel.HomeOverlay.RestockReport -> {
-            RestockReportBottomSheet(
-                items = overlay.items,
-                onDismiss = vm::closeOverlay,
-                onGoToProduct = { product ->
-                    vm.closeOverlay()
-                    vm.openEdit(product)
-                },
-            )
-        }
-
-        is HomeViewModel.HomeOverlay.NewProduct -> {
-            NewProductBottomSheet(
-                onDismiss = vm::closeOverlay,
-                scope = scope,
-                availableProducts = state.products,
-                suppliers = state.suppliers,
-                onSubmit = { data, empty ->
-                    if (!empty) vm.addProduct(data)
-                }
-            )
-        }
-
-        is HomeViewModel.HomeOverlay.EditProduct -> {
-            EditProductBottomSheet(
-                item = overlay.product,
-                availableProducts = state.products,
-                suppliers = state.suppliers,
-                onDismiss = vm::closeOverlay,
-                scope = scope,
-                onSubmit = vm::updateProduct
-            )
-        }
 
         is HomeViewModel.HomeOverlay.AddToOrder -> {
             AddToOrderBottomSheet(

@@ -10,10 +10,6 @@ import com.feliapp.domain.entities.UpdateState
 import com.feliapp.domain.model.finance.Supplier
 import com.feliapp.domain.model.product.AddProductResult
 import com.feliapp.domain.model.product.Product
-import com.feliapp.domain.model.product.StockLevel
-import com.feliapp.domain.model.product.dailyProfitImpact
-import com.feliapp.domain.model.product.isSlowMover
-import com.feliapp.domain.model.product.stockLevel
 import com.feliapp.domain.usescases.InitConfigUseCase
 import com.feliapp.domain.usescases.product.AddProductUseCase
 import com.feliapp.domain.usescases.product.AssignProductsToGroupUseCase
@@ -48,10 +44,7 @@ class HomeViewModel @Inject constructor(
     sealed interface HomeOverlay {
         data object None : HomeOverlay
         data class AddToOrder(val product: Product) : HomeOverlay
-        data class EditProduct(val product: Product) : HomeOverlay
         data class ConfirmDelete(val product: Product) : HomeOverlay
-        data object NewProduct : HomeOverlay
-        data class RestockReport(val items: List<Product>) : HomeOverlay
         data class UpdateApp(val state: UpdateState, val releasesNotes: String) : HomeOverlay
     }
 
@@ -126,21 +119,6 @@ class HomeViewModel @Inject constructor(
 
     // ----- Reporte -----
 
-    fun openRestockReport() {
-        val now = System.currentTimeMillis()
-        val report = _state.value.products
-            .filter { it.stockLevel() != StockLevel.OK }
-            .sortedWith(
-                compareBy<Product> { it.stockLevel() } // CRITICAL (0) before LOW (1)
-                    .thenBy { it.isSlowMover(now) } // false (0) before true (1) -> Fast movers first
-                    .thenByDescending { it.dailyProfitImpact(now) } // Higher impact first
-            )
-
-        _state.value = _state.value.copy(
-            overlay = HomeOverlay.RestockReport(report)
-        )
-    }
-
     // ----- Mensajes -----
 
     fun clearMessage() {
@@ -148,14 +126,6 @@ class HomeViewModel @Inject constructor(
     }
 
     // ----- Overlays -----
-
-    fun openNewProduct() {
-        _state.value = _state.value.copy(overlay = HomeOverlay.NewProduct)
-    }
-
-    fun openEdit(product: Product) {
-        _state.value = _state.value.copy(overlay = HomeOverlay.EditProduct(product))
-    }
 
     fun openDelete(product: Product) {
         _state.value = _state.value.copy(overlay = HomeOverlay.ConfirmDelete(product))

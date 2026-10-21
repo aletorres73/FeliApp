@@ -5,23 +5,28 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imeNestedScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,8 +40,6 @@ import com.feliapp.domain.entities.toFloatSafe
 import com.feliapp.domain.model.finance.Supplier
 import com.feliapp.domain.model.product.Product
 import com.feliapp.ui.screens.common.ProductForm
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -48,16 +51,14 @@ private fun reviewMargin(cost: Float, price: Float, fallback: Float): Float {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun EditProductBottomSheet(
+fun EditProductScreen(
     item: Product,
     availableProducts: List<Product>,
     suppliers: List<Supplier> = emptyList(),
-    onDismiss: () -> Unit,
-    scope: CoroutineScope,
+    onBackPressed: () -> Unit,
     onSubmit: (info: Product) -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var editedProduct by remember { mutableStateOf(item) }
+    var editedProduct by remember(item.id) { mutableStateOf(item) }
     var isFormValid by remember { mutableStateOf(true) }
     var manualReviewPrice by remember(item.id) { mutableStateOf("") }
 
@@ -67,27 +68,34 @@ fun EditProductBottomSheet(
             .format(Date(editedProduct.updatedAt))
     }
 
-    ModalBottomSheet(
-        modifier = Modifier.imeNestedScroll(),
-        sheetState = sheetState,
-        onDismissRequest = {
-            scope.launch {
-                sheetState.hide()
-                onDismiss()
-            }
-        }
-    ) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Editar producto") },
+                navigationIcon = {
+                    IconButton(onClick = onBackPressed) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Volver"
+                        )
+                    }
+                }
+            )
+        },
+        modifier = Modifier.imeNestedScroll()
+    ) { padding ->
 
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
+                .padding(padding)
                 .padding(horizontal = 16.dp)
         ) {
             // ---------- Fixed Header ----------
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 8.dp),
+                    .padding(vertical = 8.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 shape = MaterialTheme.shapes.medium
             ) {
@@ -158,16 +166,16 @@ fun EditProductBottomSheet(
                                     TextButton(
                                         modifier = Modifier.weight(1f),
                                         onClick = {
-                                            onSubmit(
-                                                editedProduct.copy(
-                                                    gains = reviewMargin(
-                                                        editedProduct.cost,
-                                                        editedProduct.price,
-                                                        editedProduct.gains
-                                                    ),
-                                                    pricingReviewPending = false
-                                                )
+                                            val updated = editedProduct.copy(
+                                                gains = reviewMargin(
+                                                    editedProduct.cost,
+                                                    editedProduct.price,
+                                                    editedProduct.gains
+                                                ),
+                                                pricingReviewPending = false
                                             )
+                                            onSubmit(updated)
+                                            onBackPressed()
                                         }
                                     ) { Text("Mantener") }
                                     TextButton(
@@ -175,17 +183,17 @@ fun EditProductBottomSheet(
                                         enabled = suggestedPrice != null && suggestedPrice >= 0.0,
                                         onClick = {
                                             val price = requireNotNull(suggestedPrice).toFloat()
-                                            onSubmit(
-                                                editedProduct.copy(
-                                                    price = price,
-                                                    gains = reviewMargin(
-                                                        editedProduct.cost,
-                                                        price,
-                                                        editedProduct.gains
-                                                    ),
-                                                    pricingReviewPending = false
-                                                )
+                                            val updated = editedProduct.copy(
+                                                price = price,
+                                                gains = reviewMargin(
+                                                    editedProduct.cost,
+                                                    price,
+                                                    editedProduct.gains
+                                                ),
+                                                pricingReviewPending = false
                                             )
+                                            onSubmit(updated)
+                                            onBackPressed()
                                         }
                                     ) { Text("Aplicar sugerido") }
                                 }
@@ -195,17 +203,17 @@ fun EditProductBottomSheet(
                                     enabled = customPrice != null && customPrice >= 0f,
                                     onClick = {
                                         val price = requireNotNull(customPrice)
-                                        onSubmit(
-                                            editedProduct.copy(
-                                                price = price,
-                                                gains = reviewMargin(
-                                                    editedProduct.cost,
-                                                    price,
-                                                    editedProduct.gains
-                                                ),
-                                                pricingReviewPending = false
-                                            )
+                                        val updated = editedProduct.copy(
+                                            price = price,
+                                            gains = reviewMargin(
+                                                editedProduct.cost,
+                                                price,
+                                                editedProduct.gains
+                                            ),
+                                            pricingReviewPending = false
                                         )
+                                        onSubmit(updated)
+                                        onBackPressed()
                                     }
                                 ) { Text("Guardar precio manual") }
                             }
@@ -234,10 +242,8 @@ fun EditProductBottomSheet(
                         onClick = {
                             val now = System.currentTimeMillis()
                             val updated = editedProduct.copy(updatedAt = now)
-
-                            // actualiza UI inmediatamente
-                            editedProduct = updated
                             onSubmit(updated)
+                            onBackPressed()
                         }
                     ) {
                         Text("Guardar cambios")
@@ -247,18 +253,12 @@ fun EditProductBottomSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 24.dp),
-                        onClick = {
-                            scope.launch {
-                                sheetState.hide()
-                                onDismiss()
-                            }
-                        }
+                        onClick = onBackPressed
                     ) {
                         Text("Cancelar")
                     }
                 }
             }
         }
-        Spacer(Modifier.height(20.dp))
     }
 }

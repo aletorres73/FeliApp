@@ -29,7 +29,8 @@ fun SetHomeTopBar(
     state: HomeViewModel.UiState,
     vm: HomeViewModel,
     scrollBehavior: TopAppBarScrollBehavior,
-    onMenuIconClick: (Any) -> Unit
+    onMenuIconClick: (Any) -> Unit,
+    onOpenRestockReport: () -> Unit = {}
 ) {
 
     val focusRequester = remember { FocusRequester() }
@@ -85,7 +86,7 @@ fun SetHomeTopBar(
                 onSearchIconClick = {
                     vm.showSearch(true)
                 },
-                onOpenRestockReport = vm::openRestockReport,
+                onOpenRestockReport = onOpenRestockReport,
                 onMenuIconClick = { nav -> onMenuIconClick(nav) }
             )
         }
