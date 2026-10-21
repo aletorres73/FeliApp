@@ -169,8 +169,8 @@ fun Product.urgencyLevel(now: Long = System.currentTimeMillis()): UrgencyLevel {
     val sales = salesPerDay(now)
 
     return when {
-        impact > 500f || sales > 2f -> UrgencyLevel.HIGH
-        impact > 100f || sales > 0.5f -> UrgencyLevel.MEDIUM
+        impact > 300f || sales >= 1.0f -> UrgencyLevel.HIGH
+        impact > 50f || sales >= 0.1f -> UrgencyLevel.MEDIUM
         else -> UrgencyLevel.LOW
     }
 }

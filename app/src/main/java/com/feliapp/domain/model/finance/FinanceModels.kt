@@ -60,7 +60,7 @@ data class Expense(
 
 enum class AppNotificationType(val label: String) {
     PRICE_UPDATE("Precios"), DEBT_ALERT("Deuda"), PURCHASE_DRAFT("Compras"),
-    VOLUME_DISCOUNT("Descuento por volumen"), INFO("Informaci?n"), WARNING("Advertencia"), UNKNOWN("Otro")
+    VOLUME_DISCOUNT("Descuento por volumen"), INFO("Información"), WARNING("Advertencia"), UNKNOWN("Otro")
 }
 
 data class AppNotification(
