@@ -166,9 +166,10 @@ class FinanceViewModel @Inject constructor(
         purchaseId: String,
         supplierId: String,
         amount: Double,
-        methods: List<PaymentMethod>
+        methods: List<PaymentMethod>,
+        paymentDate: Long = System.currentTimeMillis()
     ) = action("Pago de compra registrado.", {
-        repository.registerPurchasePayment(purchaseId, supplierId, amount, methods)
+        repository.registerPurchasePayment(purchaseId, supplierId, amount, methods, paymentDate)
     }, ::refreshPurchases)
 
     fun registerOrderPayment(

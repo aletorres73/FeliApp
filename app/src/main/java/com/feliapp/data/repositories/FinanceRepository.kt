@@ -192,12 +192,13 @@ class FinanceRepository @Inject constructor(firebase: FirebaseService) {
         val groupedItems = purchase.items.groupBy(PurchaseItem::productId)
         val productRefs = groupedItems.keys.associateWith { db.collection("products").document(it) }
         val expenseRef = if (purchase.payed > 0.0) db.collection("expenses").document() else null
+        val paymentDate = purchase.receivedAt?.takeIf { it > 0 } ?: System.currentTimeMillis()
         val received = purchase.copy(
             docId = purchaseRef.id,
             status = PurchaseStatus.RECEIVED,
             debt = money(purchase.total - purchase.payed),
             payStatus = if (purchase.total - purchase.payed <= 0.0) PurchasePayStatus.PAID else PurchasePayStatus.PENDING,
-            receivedAt = System.currentTimeMillis()
+            receivedAt = paymentDate
         )
 
         return db.runTransaction { transaction ->
@@ -212,9 +213,9 @@ class FinanceRepository @Inject constructor(firebase: FirebaseService) {
                     throw IllegalArgumentException("El proveedor no coincide con el borrador.")
                 }
             }
-            if (!supplierSnapshot.exists()) throw IllegalStateException("No se encontr? el proveedor.")
+            if (!supplierSnapshot.exists()) throw IllegalStateException("No se encontró el proveedor.")
             products.forEach { (productId, snapshot) ->
-                if (!snapshot.exists()) throw IllegalStateException("No se encontr? el producto $productId.")
+                if (!snapshot.exists()) throw IllegalStateException("No se encontró el producto $productId.")
             }
 
             transaction.set(purchaseRef, received.toFirestoreMap())
@@ -251,17 +252,18 @@ class FinanceRepository @Inject constructor(firebase: FirebaseService) {
                 transaction.set(
                     ref, mapOf(
                         "category" to ExpenseCategory.SUPPLIER.name,
-                    "amount" to purchase.payed,
-                    "paymentMethod" to purchase.paymentMethod.orEmpty().map { it.toFirestoreMap() },
-                    "createdAt" to (purchase.createdAt.takeIf { it > 0 }
-                        ?: System.currentTimeMillis()),
-                    "note" to "Compra ${purchaseRef.id} - proveedor ${
-                        supplierSnapshot.getString(
-                            "name"
-                        ).orEmpty()
-                    }",
-                    "purchaseId" to purchaseRef.id
-                ))
+                        "amount" to purchase.payed,
+                        "paymentMethod" to purchase.paymentMethod.orEmpty()
+                            .map { it.toFirestoreMap() },
+                        "createdAt" to paymentDate,
+                        "note" to "Compra ${purchaseRef.id} - proveedor ${
+                            supplierSnapshot.getString(
+                                "name"
+                            ).orEmpty()
+                        }",
+                        "purchaseId" to purchaseRef.id
+                    )
+                )
             }
             purchaseRef.id
         }.await()
@@ -271,9 +273,10 @@ class FinanceRepository @Inject constructor(firebase: FirebaseService) {
         purchaseId: String,
         supplierId: String,
         amount: Double,
-        paymentMethods: List<PaymentMethod>
+        paymentMethods: List<PaymentMethod>,
+        paymentDate: Long = System.currentTimeMillis()
     ) {
-        require(purchaseId.isNotBlank() && supplierId.isNotBlank()) { "Compra o proveedor inv?lido." }
+        require(purchaseId.isNotBlank() && supplierId.isNotBlank()) { "Compra o proveedor inválido." }
         validatePayments(amount, paymentMethods)
         val purchaseRef = db.collection("purchases").document(purchaseId)
         val supplierRef = db.collection("suppliers").document(supplierId)
@@ -284,7 +287,7 @@ class FinanceRepository @Inject constructor(firebase: FirebaseService) {
             if (!purchaseSnapshot.exists()) throw IllegalStateException("Compra no encontrada.")
             if (!supplierSnapshot.exists()) throw IllegalStateException("Proveedor no encontrado.")
             val purchase = purchaseSnapshot.toPurchase()
-                ?: throw IllegalStateException("La compra no es v?lida.")
+                ?: throw IllegalStateException("La compra no es válida.")
             if (purchase.supplierId != supplierId) throw IllegalArgumentException("La compra no pertenece a este proveedor.")
             val outstanding = purchase.debt.coerceAtLeast(0.0)
             if (purchase.status != PurchaseStatus.RECEIVED || outstanding <= 0.0) {
@@ -307,7 +310,7 @@ class FinanceRepository @Inject constructor(firebase: FirebaseService) {
                     "category" to ExpenseCategory.SUPPLIER.name,
                     "amount" to amount,
                     "paymentMethod" to paymentMethods.map { it.toFirestoreMap() },
-                    "createdAt" to System.currentTimeMillis(),
+                    "createdAt" to (paymentDate.takeIf { it > 0 } ?: System.currentTimeMillis()),
                     "note" to "Pago de compra $purchaseId",
                     "purchaseId" to purchaseId
                 )
