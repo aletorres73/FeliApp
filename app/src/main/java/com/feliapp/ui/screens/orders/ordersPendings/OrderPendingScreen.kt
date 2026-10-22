@@ -44,6 +44,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -54,6 +55,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -74,10 +78,23 @@ import java.util.TimeZone
 fun OrderPendingScreen(
     vm: OrderPendingViewModel = hiltViewModel(),
     onBackPressed: () -> Unit = {},
-    onNavigateToLedger: () -> Unit = {}
+    onNavigateToLedger: () -> Unit = {},
+    onBottomBarVisibilityChange: (Boolean) -> Unit = {}
 ) {
     val state by vm.state.collectAsState()
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(rememberTopAppBarState())
+    val nestedScrollConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < -5f) {
+                    onBottomBarVisibilityChange(false)
+                } else if (available.y > 5f) {
+                    onBottomBarVisibilityChange(true)
+                }
+                return Offset.Zero
+            }
+        }
+    }
     val snackBarHostState = remember { SnackbarHostState() }
     var bottomSheet by remember { mutableStateOf<OrderBottomSheet?>(null) }
 
@@ -108,7 +125,9 @@ fun OrderPendingScreen(
             )
         },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
+        modifier = Modifier
+            .nestedScroll(nestedScrollConnection)
+            .nestedScroll(scrollBehavior.nestedScrollConnection)
     ) { padding ->
 
         OrderBottomSheetHandler(
@@ -273,7 +292,7 @@ private fun OrderList(
     onClick: (OrderBottomSheet) -> Unit
 ) {
     LazyColumn(
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 88.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         itemsIndexed(state.orders) { index, order ->

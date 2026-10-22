@@ -41,9 +41,11 @@ import com.feliapp.domain.model.product.ExpirationState
 import com.feliapp.domain.model.product.Product
 import com.feliapp.domain.model.product.ProductAction
 import com.feliapp.domain.model.product.StockLevel
+import com.feliapp.domain.model.product.UrgencyLevel
 import com.feliapp.domain.model.product.expirationState
-import com.feliapp.domain.model.product.isSlowMover
+import com.feliapp.domain.model.product.salesPerDay
 import com.feliapp.domain.model.product.stockLevel
+import com.feliapp.domain.model.product.urgencyLevel
 import com.feliapp.ui.theme.StockEmptyColor
 import com.feliapp.ui.theme.StockLowColor
 import com.feliapp.ui.theme.StockOkColor
@@ -251,7 +253,43 @@ fun ProductItem(
                             null -> Unit
                         }
 
-                        if (product.isSlowMover()) StatusTag("Baja rotación")
+                        val urgency = product.urgencyLevel()
+                        val (urgencyBg, urgencyFg, urgencyText) = when (urgency) {
+                            UrgencyLevel.HIGH -> Triple(
+                                MaterialTheme.colorScheme.primaryContainer,
+                                MaterialTheme.colorScheme.onPrimaryContainer,
+                                "Alta rotación"
+                            )
+
+                            UrgencyLevel.MEDIUM -> Triple(
+                                MaterialTheme.colorScheme.tertiaryContainer,
+                                MaterialTheme.colorScheme.onTertiaryContainer,
+                                "Demanda media"
+                            )
+
+                            UrgencyLevel.LOW -> Triple(
+                                MaterialTheme.colorScheme.surfaceContainerHigh,
+                                MaterialTheme.colorScheme.onSurfaceVariant,
+                                "Baja rotación"
+                            )
+                        }
+                        StatusTag(
+                            text = urgencyText,
+                            containerColor = urgencyBg,
+                            contentColor = urgencyFg
+                        )
+
+                        val dailySales = product.salesPerDay()
+                        if (dailySales > 0.05f) {
+                            val unitLabel = if (product.saleWeight) "kg" else "u"
+                            StatusTag(
+                                text = "~${"%.1f".format(dailySales)} $unitLabel/día",
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(
+                                    alpha = 0.5f
+                                ),
+                                contentColor = MaterialTheme.colorScheme.secondary
+                            )
+                        }
                         if (product.pricingReviewPending) StatusTag(
                             text = "Revisar precio",
                             containerColor = MaterialTheme.colorScheme.tertiaryContainer,

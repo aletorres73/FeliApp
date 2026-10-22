@@ -76,24 +76,13 @@ fun FinanceDashboardScreen(
         ) {
             item {
                 FinanceFeedback(state)
-                Row(
+                Button(
+                    onClick = onNavigateToExpenses,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(bottom = 8.dp)
                 ) {
-                    Button(
-                        onClick = onNavigateToExpenses,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("+ Registrar Gasto", style = MaterialTheme.typography.labelMedium)
-                    }
-                    OutlinedButton(
-                        onClick = onNavigateToLedger,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Cuentas Corrientes", style = MaterialTheme.typography.labelMedium)
-                    }
+                    Text("+ Registrar Gasto", style = MaterialTheme.typography.labelMedium)
                 }
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),

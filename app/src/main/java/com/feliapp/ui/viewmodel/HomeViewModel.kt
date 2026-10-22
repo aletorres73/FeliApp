@@ -17,6 +17,9 @@ import com.feliapp.domain.usescases.product.DeleteProductUseCase
 import com.feliapp.domain.usescases.product.DestroyProductGroupUseCase
 import com.feliapp.domain.usescases.product.ObserveProductsUseCase
 import com.feliapp.domain.usescases.product.UpdateItemUseCase
+import com.feliapp.ui.screens.stock.products.ProductFilter
+import com.feliapp.ui.screens.stock.products.RotationSubFilter
+import com.feliapp.ui.screens.stock.products.StockAlertSubFilter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -58,7 +61,10 @@ class HomeViewModel @Inject constructor(
         val query: TextFieldValue = TextFieldValue(),
         val error: String? = null,
         val updateState: UpdateState = UpdateState.OK,
-        val unreadNotificationCount: Int = 0
+        val unreadNotificationCount: Int = 0,
+        val productFilter: ProductFilter = ProductFilter.ALL,
+        val rotationSubFilter: RotationSubFilter = RotationSubFilter.ALL,
+        val stockAlertSubFilter: StockAlertSubFilter = StockAlertSubFilter.ALL
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -252,6 +258,18 @@ class HomeViewModel @Inject constructor(
 
     fun cleanQuery() {
         _state.value = _state.value.copy(query = TextFieldValue())
+    }
+
+    fun setProductFilter(filter: ProductFilter) {
+        _state.update { it.copy(productFilter = filter) }
+    }
+
+    fun setRotationSubFilter(sub: RotationSubFilter) {
+        _state.update { it.copy(rotationSubFilter = sub) }
+    }
+
+    fun setStockAlertSubFilter(sub: StockAlertSubFilter) {
+        _state.update { it.copy(stockAlertSubFilter = sub) }
     }
 
     fun updateApk(context: Context) {

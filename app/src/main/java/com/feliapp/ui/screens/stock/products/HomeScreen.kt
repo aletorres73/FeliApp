@@ -28,6 +28,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -37,6 +38,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -48,9 +52,12 @@ import com.feliapp.domain.model.product.ExpirationState
 import com.feliapp.domain.model.product.Product
 import com.feliapp.domain.model.product.ProductAction
 import com.feliapp.domain.model.product.StockLevel
+import com.feliapp.domain.model.product.UrgencyLevel
+import com.feliapp.domain.model.product.dailyProfitImpact
 import com.feliapp.domain.model.product.expirationState
-import com.feliapp.domain.model.product.isSlowMover
+import com.feliapp.domain.model.product.salesPerDay
 import com.feliapp.domain.model.product.stockLevel
+import com.feliapp.domain.model.product.urgencyLevel
 import com.feliapp.ui.navigation.NavEditProduct
 import com.feliapp.ui.navigation.NavNewProduct
 import com.feliapp.ui.navigation.NavOrder
@@ -61,14 +68,27 @@ import com.feliapp.ui.screens.common.LoadingIndicator
 import com.feliapp.ui.screens.common.ParentProductSelectBottomSheet
 import com.feliapp.ui.viewmodel.HomeViewModel
 
-private enum class ProductFilter {
+enum class ProductFilter {
     ALL,
     GROUPED,
     EXPIRED,
     EXPIRING_SOON,
-    SLOW_MOVERS,
+    ROTATION,
     PRICE_REVIEW,
     LOW_STOCK
+}
+
+enum class RotationSubFilter {
+    ALL,
+    HIGH,
+    MEDIUM,
+    LOW
+}
+
+enum class StockAlertSubFilter {
+    ALL,
+    CRITICAL,
+    LOW
 }
 
 private data class StockProductGroup(
@@ -77,13 +97,27 @@ private data class StockProductGroup(
     val childCount: Int
 )
 
-private fun Product.matchesStockFilter(filter: ProductFilter, now: Long): Boolean = when (filter) {
+private fun Product.matchesStockFilter(
+    filter: ProductFilter,
+    now: Long,
+    rotationSubFilter: RotationSubFilter = RotationSubFilter.ALL,
+    stockAlertSubFilter: StockAlertSubFilter = StockAlertSubFilter.ALL
+): Boolean = when (filter) {
     ProductFilter.ALL, ProductFilter.GROUPED -> true
     ProductFilter.EXPIRED -> expirationState(now) == ExpirationState.EXPIRED
     ProductFilter.EXPIRING_SOON -> expirationState(now) == ExpirationState.EXPIRING_SOON
-    ProductFilter.SLOW_MOVERS -> isSlowMover(now)
+    ProductFilter.ROTATION -> when (rotationSubFilter) {
+        RotationSubFilter.ALL -> true
+        RotationSubFilter.HIGH -> urgencyLevel(now) == UrgencyLevel.HIGH
+        RotationSubFilter.MEDIUM -> urgencyLevel(now) == UrgencyLevel.MEDIUM
+        RotationSubFilter.LOW -> urgencyLevel(now) == UrgencyLevel.LOW
+    }
     ProductFilter.PRICE_REVIEW -> pricingReviewPending
-    ProductFilter.LOW_STOCK -> stockLevel() != StockLevel.OK
+    ProductFilter.LOW_STOCK -> when (stockAlertSubFilter) {
+        StockAlertSubFilter.ALL -> stockLevel() != StockLevel.OK
+        StockAlertSubFilter.CRITICAL -> stockLevel() == StockLevel.CRITICAL
+        StockAlertSubFilter.LOW -> stockLevel() == StockLevel.LOW
+    }
 }
 
 private fun Product.matchesStockSearch(query: String): Boolean =
@@ -98,10 +132,13 @@ fun HomeScreen(
     isStockScreen: Boolean,
     draftIsNotEmpty: Boolean,
     orderDraft: OrderDraft,
+    onBottomBarVisibilityChange: (Boolean) -> Unit = {},
     navigateTo: (Any) -> Unit
 ) {
     val state by vm.state.collectAsState()
-    var productFilter by remember { mutableStateOf(ProductFilter.ALL) }
+    val productFilter = state.productFilter
+    val rotationSubFilter = state.rotationSubFilter
+    val stockAlertSubFilter = state.stockAlertSubFilter
     var selectedProductIds by remember { mutableStateOf(emptySet<String>()) }
     var expandedGroupIds by remember { mutableStateOf(emptySet<String>()) }
     var collapsedGroupIds by remember { mutableStateOf(emptySet<String>()) }
@@ -110,7 +147,20 @@ fun HomeScreen(
     var groupToDissolve by remember { mutableStateOf<Product?>(null) }
 
     val snackBarHostState = remember { SnackbarHostState() }
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(rememberTopAppBarState())
+
+    val nestedScrollConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < -5f) {
+                    onBottomBarVisibilityChange(false)
+                } else if (available.y > 5f) {
+                    onBottomBarVisibilityChange(true)
+                }
+                return Offset.Zero
+            }
+        }
+    }
 
     val now = System.currentTimeMillis()
     val text = state.query.text.trim()
@@ -122,7 +172,7 @@ fun HomeScreen(
     val childrenByParent = state.products
         .filter { !it.parentId.isNullOrBlank() }
         .groupBy { it.parentId }
-    val filteredProductGroups = state.products
+    val rawProductGroups = state.products
         .filter { it.parentId.isNullOrBlank() }
         .mapNotNull { parent ->
             val allChildren = childrenByParent[parent.id].orEmpty()
@@ -131,9 +181,19 @@ fun HomeScreen(
 
             val parentMatchesSearch = parent.matchesStockSearch(text)
             val matchingChildren = allChildren.filter { child ->
-                child.matchesStockSearch(text) && child.matchesStockFilter(productFilter, now)
+                child.matchesStockSearch(text) && child.matchesStockFilter(
+                    productFilter,
+                    now,
+                    rotationSubFilter,
+                    stockAlertSubFilter
+                )
             }
-            val parentMatchesFilter = parent.matchesStockFilter(productFilter, now)
+            val parentMatchesFilter = parent.matchesStockFilter(
+                productFilter,
+                now,
+                rotationSubFilter,
+                stockAlertSubFilter
+            )
             val groupMatches = productFilter == ProductFilter.GROUPED && isGroup &&
                     (parentMatchesSearch || matchingChildren.isNotEmpty())
             if (!groupMatches && !(parentMatchesSearch && parentMatchesFilter) && matchingChildren.isEmpty()) {
@@ -141,13 +201,39 @@ fun HomeScreen(
             }
 
             val visibleChildren = if (text.isBlank() || parentMatchesSearch) {
-                allChildren.filter { it.matchesStockFilter(productFilter, now) }
+                allChildren.filter {
+                    it.matchesStockFilter(
+                        productFilter,
+                        now,
+                        rotationSubFilter,
+                        stockAlertSubFilter
+                    )
+                }
             } else {
                 matchingChildren
             }.sortedBy { it.expirationDate ?: Long.MAX_VALUE }
 
             StockProductGroup(parent, visibleChildren, allChildren.size)
         }
+
+    val filteredProductGroups = remember(
+        rawProductGroups, productFilter, rotationSubFilter, stockAlertSubFilter, now
+    ) {
+        when (productFilter) {
+            ProductFilter.ROTATION -> rawProductGroups.sortedWith(
+                compareBy<StockProductGroup> { it.parent.urgencyLevel(now) }
+                    .thenByDescending { it.parent.salesPerDay(now) }
+                    .thenByDescending { it.parent.dailyProfitImpact(now) }
+            )
+
+            ProductFilter.LOW_STOCK -> rawProductGroups.sortedWith(
+                compareBy<StockProductGroup> { it.parent.stockLevel() }
+                    .thenBy { it.parent.urgencyLevel(now) }
+            )
+
+            else -> rawProductGroups
+        }
+    }
 
     LaunchedEffect(state.message) {
         state.message?.let { message ->
@@ -182,6 +268,7 @@ fun HomeScreen(
         floatingActionButton = { Fab(onClick = { navigateTo(NavNewProduct) }) },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         modifier = Modifier
+            .nestedScroll(nestedScrollConnection)
             .nestedScroll(scrollBehavior.nestedScrollConnection)
     ) { padding ->
 
@@ -221,7 +308,7 @@ fun HomeScreen(
                     ProductFilter.entries.forEach { filter ->
                         FilterChip(
                             selected = productFilter == filter,
-                            onClick = { productFilter = filter },
+                            onClick = { vm.setProductFilter(filter) },
                             label = {
                                 Text(
                                     when (filter) {
@@ -229,13 +316,64 @@ fun HomeScreen(
                                         ProductFilter.GROUPED -> "Grupos"
                                         ProductFilter.EXPIRED -> "Vencidos"
                                         ProductFilter.EXPIRING_SOON -> "Vencen < 15 dias"
-                                        ProductFilter.SLOW_MOVERS -> "Baja rotacion"
+                                        ProductFilter.ROTATION -> "Rotación"
                                         ProductFilter.PRICE_REVIEW -> "Revisar precio"
                                         ProductFilter.LOW_STOCK -> "Alertas de stock"
                                     }
                                 )
                             }
                         )
+                    }
+                }
+
+                AnimatedVisibility(productFilter == ProductFilter.ROTATION) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        RotationSubFilter.entries.forEach { sub ->
+                            FilterChip(
+                                selected = rotationSubFilter == sub,
+                                onClick = { vm.setRotationSubFilter(sub) },
+                                label = {
+                                    Text(
+                                        when (sub) {
+                                            RotationSubFilter.ALL -> "Todas"
+                                            RotationSubFilter.HIGH -> "Alta rotación"
+                                            RotationSubFilter.MEDIUM -> "Demanda media"
+                                            RotationSubFilter.LOW -> "Baja rotación"
+                                        }
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+
+                AnimatedVisibility(productFilter == ProductFilter.LOW_STOCK) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        StockAlertSubFilter.entries.forEach { sub ->
+                            FilterChip(
+                                selected = stockAlertSubFilter == sub,
+                                onClick = { vm.setStockAlertSubFilter(sub) },
+                                label = {
+                                    Text(
+                                        when (sub) {
+                                            StockAlertSubFilter.ALL -> "Todas las alertas"
+                                            StockAlertSubFilter.CRITICAL -> "Sin stock"
+                                            StockAlertSubFilter.LOW -> "Bajo stock"
+                                        }
+                                    )
+                                }
+                            )
+                        }
                     }
                 }
 
@@ -285,7 +423,7 @@ fun HomeScreen(
                 }
 
                 LazyColumn(
-                    contentPadding = PaddingValues(vertical = 2.dp),
+                    contentPadding = PaddingValues(top = 2.dp, bottom = 88.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.weight(1f)
                 ) {

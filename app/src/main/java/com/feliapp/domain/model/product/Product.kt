@@ -113,7 +113,10 @@ fun Product.expirationState(now: Long = System.currentTimeMillis()): ExpirationS
 
 fun Product.isSlowMover(now: Long = System.currentTimeMillis()): Boolean {
     if (saleWeight && weight <= 0f || !saleWeight && stock <= 0) return false
-    val lastActivity = lastSoldAt?.takeIf { it > 0 } ?: createdAt.takeIf { it > 0 } ?: 0L
+    val lastActivity = lastSoldAt?.takeIf { it > 0 }
+        ?: updatedAt.takeIf { it > 0 }
+        ?: createdAt.takeIf { it > 0 }
+        ?: 0L
     return lastActivity == 0L || now - lastActivity > SLOW_MOVER_WINDOW_MS
 }
 
@@ -151,9 +154,13 @@ fun Product.daysSinceCreation(now: Long = System.currentTimeMillis()): Long {
     return maxOf(1L, days)
 }
 
+fun Product.analysisDaysWindow(now: Long = System.currentTimeMillis()): Long {
+    return minOf(daysSinceCreation(now), 30L)
+}
+
 fun Product.salesPerDay(now: Long = System.currentTimeMillis()): Float {
     val totalSold = if (saleWeight) weightSold else quantitySold.toFloat()
-    return totalSold / daysSinceCreation(now)
+    return totalSold / analysisDaysWindow(now)
 }
 
 fun Product.dailyProfitImpact(now: Long = System.currentTimeMillis()): Float {
@@ -169,8 +176,8 @@ fun Product.urgencyLevel(now: Long = System.currentTimeMillis()): UrgencyLevel {
     val sales = salesPerDay(now)
 
     return when {
-        impact > 300f || sales >= 1.0f -> UrgencyLevel.HIGH
-        impact > 50f || sales >= 0.1f -> UrgencyLevel.MEDIUM
+        impact > 100f || sales >= 0.4f -> UrgencyLevel.HIGH
+        impact > 30f || sales >= 0.1f -> UrgencyLevel.MEDIUM
         else -> UrgencyLevel.LOW
     }
 }

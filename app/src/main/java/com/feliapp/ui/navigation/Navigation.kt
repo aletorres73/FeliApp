@@ -1,17 +1,24 @@
 package com.feliapp.ui.navigation
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -75,6 +82,12 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
         NavStock, NavPending, NavLedger, NavDashboard
     )
 
+    var isBottomBarVisible by remember { mutableStateOf(true) }
+
+    LaunchedEffect(currentRouteObject) {
+        isBottomBarVisible = true
+    }
+
     BackHandler {
         if (navController.previousBackStackEntry != null) {
             navController.popBackStack()
@@ -83,30 +96,9 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
         }
     }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        bottomBar = {
-            if (isTopLevelScreen) {
-                AppBottomNavigationBar(
-                    currentRoute = currentRouteObject,
-                    onNavigate = { route ->
-                        navController.navigate(route) {
-                            popUpTo(navController.graph.findStartDestination().id) {
-                                saveState = true
-                            }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    }
-                )
-            }
-        }
-    ) { innerPadding ->
+    Box(modifier = Modifier.fillMaxSize()) {
         NavHost(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(bottom = innerPadding.calculateBottomPadding()),
+            modifier = Modifier.fillMaxSize(),
             navController = navController,
             startDestination = NavStock,
             enterTransition = { slideInHorizontally { fullWidth -> fullWidth } },
@@ -120,7 +112,8 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
                     addProduct = orderVm::addProduct,
                     isStockScreen = orderState.isStockScreen,
                     orderDraft = orderState.draft,
-                    draftIsNotEmpty = orderState.draftIsNotEmpty
+                    draftIsNotEmpty = orderState.draftIsNotEmpty,
+                    onBottomBarVisibilityChange = { isBottomBarVisible = it }
                 ) { nav ->
                     navController.navigate(nav)
                 }
@@ -180,7 +173,8 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
             composable<NavPending> {
                 OrderPendingScreen(
                     onBackPressed = { navController.popBackStack() },
-                    onNavigateToLedger = { navController.navigate(NavLedger) }
+                    onNavigateToLedger = { navController.navigate(NavLedger) },
+                    onBottomBarVisibilityChange = { isBottomBarVisible = it }
                 )
             }
             composable<NavPromotions> {
@@ -206,6 +200,28 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
             }
             composable<NavNotifications> {
                 NotificationsScreen(onBack = { navController.popBackStack() })
+            }
+        }
+
+        if (isTopLevelScreen) {
+            AnimatedVisibility(
+                visible = isBottomBarVisible,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+                exit = slideOutVertically(targetOffsetY = { it }) + fadeOut()
+            ) {
+                AppBottomNavigationBar(
+                    currentRoute = currentRouteObject,
+                    onNavigate = { route ->
+                        navController.navigate(route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
+                )
             }
         }
     }
