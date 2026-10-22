@@ -1,6 +1,7 @@
 package com.feliapp.ui.screens.stock.products
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -13,10 +14,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -24,7 +27,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -33,6 +39,12 @@ import com.feliapp.domain.model.product.Product
 import com.feliapp.domain.model.product.StockLevel
 import com.feliapp.domain.model.product.stockLevel
 
+enum class RestockFilter {
+    ALL,
+    CRITICAL,
+    LOW
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RestockReportScreen(
@@ -40,8 +52,18 @@ fun RestockReportScreen(
     onBackPressed: () -> Unit,
     onGoToProduct: (Product) -> Unit
 ) {
-    val critical = remember(items) { items.filter { it.stockLevel() == StockLevel.CRITICAL } }
-    val low = remember(items) { items.filter { it.stockLevel() == StockLevel.LOW } }
+    var selectedFilter by remember { mutableStateOf(RestockFilter.ALL) }
+
+    val criticalCount = remember(items) { items.count { it.stockLevel() == StockLevel.CRITICAL } }
+    val lowCount = remember(items) { items.count { it.stockLevel() == StockLevel.LOW } }
+
+    val filteredItems = remember(items, selectedFilter) {
+        when (selectedFilter) {
+            RestockFilter.ALL -> items
+            RestockFilter.CRITICAL -> items.filter { it.stockLevel() == StockLevel.CRITICAL }
+            RestockFilter.LOW -> items.filter { it.stockLevel() == StockLevel.LOW }
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -72,11 +94,35 @@ fun RestockReportScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = selectedFilter == RestockFilter.ALL,
+                        onClick = { selectedFilter = RestockFilter.ALL },
+                        label = { Text("Todos (${items.size})") }
+                    )
+                    FilterChip(
+                        selected = selectedFilter == RestockFilter.CRITICAL,
+                        onClick = { selectedFilter = RestockFilter.CRITICAL },
+                        label = { Text("Sin stock (${criticalCount})") }
+                    )
+                    FilterChip(
+                        selected = selectedFilter == RestockFilter.LOW,
+                        onClick = { selectedFilter = RestockFilter.LOW },
+                        label = { Text("Bajo stock (${lowCount})") }
+                    )
+                }
+
+                Spacer(Modifier.height(4.dp))
             }
 
-            // sección crítica
-            if (critical.isNotEmpty()) {
+            if (filteredItems.isNotEmpty()) {
                 item {
                     Row(
                         Modifier.fillMaxWidth(),
@@ -84,55 +130,38 @@ fun RestockReportScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            val dotColor = when (selectedFilter) {
+                                RestockFilter.ALL -> MaterialTheme.colorScheme.primary
+                                RestockFilter.CRITICAL -> MaterialTheme.colorScheme.error
+                                RestockFilter.LOW -> Color(0xFFFFB300)
+                            }
                             Box(
                                 Modifier
                                     .size(10.dp)
-                                    .background(MaterialTheme.colorScheme.error, CircleShape)
+                                    .background(dotColor, CircleShape)
                             )
                             Spacer(Modifier.width(8.dp))
-                            Text("Sin stock", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                when (selectedFilter) {
+                                    RestockFilter.ALL -> "Ordenados por urgencia"
+                                    RestockFilter.CRITICAL -> "Sin stock"
+                                    RestockFilter.LOW -> "Bajo stock"
+                                },
+                                style = MaterialTheme.typography.titleSmall
+                            )
                         }
-                        Text("${critical.size}", style = MaterialTheme.typography.titleSmall)
+                        Text("${filteredItems.size}", style = MaterialTheme.typography.titleSmall)
                     }
                 }
 
-                items(critical) { p ->
-                    RestockRow(p, StockLevel.CRITICAL, onGoToProduct)
+                items(filteredItems, key = { it.id }) { p ->
+                    RestockRow(p, p.stockLevel(), onGoToProduct)
                 }
-            }
-
-            // sección baja
-            if (low.isNotEmpty()) {
-                item {
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                Modifier
-                                    .size(10.dp)
-                                    .background(Color(0xFFFFB300), CircleShape)
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text("Bajo stock", style = MaterialTheme.typography.titleSmall)
-                        }
-                        Text("${low.size}", style = MaterialTheme.typography.titleSmall)
-                    }
-                }
-
-                items(low) { p ->
-                    RestockRow(p, StockLevel.LOW, onGoToProduct)
-                }
-            }
-
-            if (critical.isEmpty() && low.isEmpty()) {
+            } else {
                 item {
                     Spacer(Modifier.height(32.dp))
                     Text(
-                        "No hay productos que requieran reposición en este momento.",
+                        "No hay productos que requieran reposición en esta categoría.",
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

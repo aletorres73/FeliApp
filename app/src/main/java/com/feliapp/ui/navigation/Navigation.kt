@@ -23,8 +23,9 @@ import androidx.navigation.toRoute
 import com.feliapp.domain.model.product.Product
 import com.feliapp.domain.model.product.StockLevel
 import com.feliapp.domain.model.product.dailyProfitImpact
-import com.feliapp.domain.model.product.isSlowMover
+import com.feliapp.domain.model.product.salesPerDay
 import com.feliapp.domain.model.product.stockLevel
+import com.feliapp.domain.model.product.urgencyLevel
 import com.feliapp.ui.screens.common.AppBottomNavigationBar
 import com.feliapp.ui.screens.finance.CustomerLedgerScreen
 import com.feliapp.ui.screens.finance.ExpensesScreen
@@ -130,9 +131,10 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
                     homeState.products
                         .filter { it.stockLevel() != StockLevel.OK }
                         .sortedWith(
-                            compareBy<Product> { it.stockLevel() }
-                                .thenBy { it.isSlowMover(now) }
+                            compareBy<Product> { it.urgencyLevel(now) }
+                                .thenByDescending { it.salesPerDay(now) }
                                 .thenByDescending { it.dailyProfitImpact(now) }
+                                .thenBy { it.stockLevel() }
                         )
                 }
                 RestockReportScreen(
