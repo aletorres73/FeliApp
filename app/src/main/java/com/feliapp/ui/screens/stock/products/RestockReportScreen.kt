@@ -18,6 +18,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -50,7 +52,8 @@ enum class RestockFilter {
 fun RestockReportScreen(
     items: List<Product>,
     onBackPressed: () -> Unit,
-    onGoToProduct: (Product) -> Unit
+    onGoToProduct: (Product) -> Unit,
+    onGoToPurchases: (() -> Unit)? = null
 ) {
     var selectedFilter by remember { mutableStateOf(RestockFilter.ALL) }
 
@@ -117,6 +120,23 @@ fun RestockReportScreen(
                         onClick = { selectedFilter = RestockFilter.LOW },
                         label = { Text("Bajo stock (${lowCount})") }
                     )
+                }
+
+                if (onGoToPurchases != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = onGoToPurchases,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.medium
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ShoppingCart,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Ir a Compras / Cargar Pedido")
+                    }
                 }
 
                 Spacer(Modifier.height(4.dp))

@@ -6,10 +6,12 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.feliapp.data.repositories.FinanceRepository
+import com.feliapp.data.repositories.RotationSettingsRepository
 import com.feliapp.domain.entities.UpdateState
 import com.feliapp.domain.model.finance.Supplier
 import com.feliapp.domain.model.product.AddProductResult
 import com.feliapp.domain.model.product.Product
+import com.feliapp.domain.model.product.RotationSettings
 import com.feliapp.domain.usescases.InitConfigUseCase
 import com.feliapp.domain.usescases.product.AddProductUseCase
 import com.feliapp.domain.usescases.product.AssignProductsToGroupUseCase
@@ -39,7 +41,8 @@ class HomeViewModel @Inject constructor(
     private val updateItemUseCase: UpdateItemUseCase,
     private val observeProductsUseCase: ObserveProductsUseCase,
     private val initConfigUseCase: InitConfigUseCase,
-    private val financeRepository: FinanceRepository
+    private val financeRepository: FinanceRepository,
+    private val rotationSettingsRepository: RotationSettingsRepository
 ) : ViewModel() {
 
     // ----- Overlays -----
@@ -64,7 +67,8 @@ class HomeViewModel @Inject constructor(
         val unreadNotificationCount: Int = 0,
         val productFilter: ProductFilter = ProductFilter.ALL,
         val rotationSubFilter: RotationSubFilter = RotationSubFilter.ALL,
-        val stockAlertSubFilter: StockAlertSubFilter = StockAlertSubFilter.ALL
+        val stockAlertSubFilter: StockAlertSubFilter = StockAlertSubFilter.ALL,
+        val rotationSettings: RotationSettings = RotationSettings()
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -75,6 +79,15 @@ class HomeViewModel @Inject constructor(
         observeProducts()
         observeNotifications()
         loadSuppliers()
+        observeRotationSettings()
+    }
+
+    private fun observeRotationSettings() {
+        viewModelScope.launch {
+            rotationSettingsRepository.settings.collect { settings ->
+                _state.update { it.copy(rotationSettings = settings) }
+            }
+        }
     }
 
     private fun loadSuppliers() {

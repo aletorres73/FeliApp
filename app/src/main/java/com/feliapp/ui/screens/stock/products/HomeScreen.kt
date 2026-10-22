@@ -28,6 +28,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,6 +52,7 @@ import com.feliapp.domain.model.order.OrderDraft
 import com.feliapp.domain.model.product.ExpirationState
 import com.feliapp.domain.model.product.Product
 import com.feliapp.domain.model.product.ProductAction
+import com.feliapp.domain.model.product.RotationSettings
 import com.feliapp.domain.model.product.StockLevel
 import com.feliapp.domain.model.product.UrgencyLevel
 import com.feliapp.domain.model.product.dailyProfitImpact
@@ -62,6 +64,7 @@ import com.feliapp.ui.navigation.NavEditProduct
 import com.feliapp.ui.navigation.NavNewProduct
 import com.feliapp.ui.navigation.NavOrder
 import com.feliapp.ui.navigation.NavRestockReport
+import com.feliapp.ui.screens.common.AppNavigationBottomSheet
 import com.feliapp.ui.screens.common.CurrentOrderBottomBar
 import com.feliapp.ui.screens.common.Fab
 import com.feliapp.ui.screens.common.LoadingIndicator
@@ -101,16 +104,17 @@ private fun Product.matchesStockFilter(
     filter: ProductFilter,
     now: Long,
     rotationSubFilter: RotationSubFilter = RotationSubFilter.ALL,
-    stockAlertSubFilter: StockAlertSubFilter = StockAlertSubFilter.ALL
+    stockAlertSubFilter: StockAlertSubFilter = StockAlertSubFilter.ALL,
+    settings: RotationSettings = RotationSettings()
 ): Boolean = when (filter) {
     ProductFilter.ALL, ProductFilter.GROUPED -> true
     ProductFilter.EXPIRED -> expirationState(now) == ExpirationState.EXPIRED
     ProductFilter.EXPIRING_SOON -> expirationState(now) == ExpirationState.EXPIRING_SOON
     ProductFilter.ROTATION -> when (rotationSubFilter) {
         RotationSubFilter.ALL -> true
-        RotationSubFilter.HIGH -> urgencyLevel(now) == UrgencyLevel.HIGH
-        RotationSubFilter.MEDIUM -> urgencyLevel(now) == UrgencyLevel.MEDIUM
-        RotationSubFilter.LOW -> urgencyLevel(now) == UrgencyLevel.LOW
+        RotationSubFilter.HIGH -> urgencyLevel(now, settings) == UrgencyLevel.HIGH
+        RotationSubFilter.MEDIUM -> urgencyLevel(now, settings) == UrgencyLevel.MEDIUM
+        RotationSubFilter.LOW -> urgencyLevel(now, settings) == UrgencyLevel.LOW
     }
     ProductFilter.PRICE_REVIEW -> pricingReviewPending
     ProductFilter.LOW_STOCK -> when (stockAlertSubFilter) {
@@ -169,6 +173,7 @@ fun HomeScreen(
         expandedGroupIds = emptySet()
         collapsedGroupIds = emptySet()
     }
+    val rotationSettings = state.rotationSettings
     val childrenByParent = state.products
         .filter { !it.parentId.isNullOrBlank() }
         .groupBy { it.parentId }
@@ -185,14 +190,16 @@ fun HomeScreen(
                     productFilter,
                     now,
                     rotationSubFilter,
-                    stockAlertSubFilter
+                    stockAlertSubFilter,
+                    rotationSettings
                 )
             }
             val parentMatchesFilter = parent.matchesStockFilter(
                 productFilter,
                 now,
                 rotationSubFilter,
-                stockAlertSubFilter
+                stockAlertSubFilter,
+                rotationSettings
             )
             val groupMatches = productFilter == ProductFilter.GROUPED && isGroup &&
                     (parentMatchesSearch || matchingChildren.isNotEmpty())
@@ -206,7 +213,8 @@ fun HomeScreen(
                         productFilter,
                         now,
                         rotationSubFilter,
-                        stockAlertSubFilter
+                        stockAlertSubFilter,
+                        rotationSettings
                     )
                 }
             } else {
@@ -217,23 +225,33 @@ fun HomeScreen(
         }
 
     val filteredProductGroups = remember(
-        rawProductGroups, productFilter, rotationSubFilter, stockAlertSubFilter, now
+        rawProductGroups,
+        productFilter,
+        rotationSubFilter,
+        stockAlertSubFilter,
+        now,
+        rotationSettings
     ) {
         when (productFilter) {
             ProductFilter.ROTATION -> rawProductGroups.sortedWith(
-                compareBy<StockProductGroup> { it.parent.urgencyLevel(now) }
-                    .thenByDescending { it.parent.salesPerDay(now) }
-                    .thenByDescending { it.parent.dailyProfitImpact(now) }
+                compareBy<StockProductGroup> { it.parent.urgencyLevel(now, rotationSettings) }
+                    .thenByDescending { it.parent.salesPerDay(now, rotationSettings) }
+                    .thenByDescending { it.parent.dailyProfitImpact(now, rotationSettings) }
             )
 
             ProductFilter.LOW_STOCK -> rawProductGroups.sortedWith(
                 compareBy<StockProductGroup> { it.parent.stockLevel() }
-                    .thenBy { it.parent.urgencyLevel(now) }
+                    .thenBy { it.parent.urgencyLevel(now, rotationSettings) }
+                    .thenByDescending { it.parent.salesPerDay(now, rotationSettings) }
+                    .thenByDescending { it.parent.dailyProfitImpact(now, rotationSettings) }
             )
 
             else -> rawProductGroups
         }
     }
+
+    var showNavSheet by remember { mutableStateOf(false) }
+    val sheetState = rememberModalBottomSheetState()
 
     LaunchedEffect(state.message) {
         state.message?.let { message ->
@@ -251,6 +269,7 @@ fun HomeScreen(
                 vm = vm,
                 scrollBehavior = scrollBehavior,
                 onMenuIconClick = { nav -> navigateTo(nav) },
+                onOpenNavigationSheet = { showNavSheet = true },
                 onOpenRestockReport = { navigateTo(NavRestockReport) }
             )
         },
@@ -452,6 +471,7 @@ fun HomeScreen(
                                 } else null,
                                 canDelete = group.childCount == 0,
                                 isExpanded = isGroupExpanded,
+                                rotationSettings = rotationSettings,
                                 onStockClick = { action ->
                                     when (action) {
                                         ProductAction.Edit -> navigateTo(NavEditProduct(group.parent.id))
@@ -499,6 +519,7 @@ fun HomeScreen(
                                             modifier = Modifier.padding(start = 16.dp),
                                             selected = variation.id in selectedProductIds,
                                             selectionEnabled = true,
+                                            rotationSettings = rotationSettings,
                                             onSelectionChange = { checked ->
                                                 selectedProductIds = if (checked) {
                                                     selectedProductIds + variation.id
@@ -650,6 +671,14 @@ fun HomeScreen(
                 }
             }
         }
+    }
+
+    if (showNavSheet) {
+        AppNavigationBottomSheet(
+            sheetState = sheetState,
+            onDismissRequest = { showNavSheet = false },
+            onNavigate = { nav -> navigateTo(nav) }
+        )
     }
 }
 

@@ -37,3 +37,6 @@ data class NavEditProduct(val productId: String)
 
 @Serializable
 object NavNewProduct
+
+@Serializable
+object NavRotationSettings

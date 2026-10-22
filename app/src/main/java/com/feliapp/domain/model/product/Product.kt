@@ -100,7 +100,6 @@ enum class ExpirationState {
 }
 
 private const val EXPIRING_SOON_WINDOW_MS = 15L * 24 * 60 * 60 * 1000
-private const val SLOW_MOVER_WINDOW_MS = 20L * 24 * 60 * 60 * 1000
 
 fun Product.expirationState(now: Long = System.currentTimeMillis()): ExpirationState? {
     val date = expirationDate ?: return null
@@ -111,13 +110,18 @@ fun Product.expirationState(now: Long = System.currentTimeMillis()): ExpirationS
     }
 }
 
-fun Product.isSlowMover(now: Long = System.currentTimeMillis()): Boolean {
+fun Product.isSlowMover(
+    now: Long = System.currentTimeMillis(),
+    settings: RotationSettings = RotationSettings()
+): Boolean {
     if (saleWeight && weight <= 0f || !saleWeight && stock <= 0) return false
-    val lastActivity = lastSoldAt?.takeIf { it > 0 }
-        ?: updatedAt.takeIf { it > 0 }
-        ?: createdAt.takeIf { it > 0 }
-        ?: 0L
-    return lastActivity == 0L || now - lastActivity > SLOW_MOVER_WINDOW_MS
+    val inactivityMs = settings.inactivityDays * 24 * 60 * 60 * 1000L
+    val lastSale = lastSoldAt?.takeIf { it > 0 }
+    if (lastSale == null) {
+        val created = createdAt.takeIf { it > 0 } ?: 0L
+        return created == 0L || now - created > inactivityMs
+    }
+    return now - lastSale > inactivityMs
 }
 
 enum class StockLevel {
@@ -154,30 +158,44 @@ fun Product.daysSinceCreation(now: Long = System.currentTimeMillis()): Long {
     return maxOf(1L, days)
 }
 
-fun Product.analysisDaysWindow(now: Long = System.currentTimeMillis()): Long {
-    return minOf(daysSinceCreation(now), 30L)
+fun Product.analysisDaysWindow(
+    now: Long = System.currentTimeMillis(),
+    settings: RotationSettings = RotationSettings()
+): Long {
+    val totalDays = daysSinceCreation(now)
+    return minOf(totalDays, settings.analysisWindowDays.toLong())
 }
 
-fun Product.salesPerDay(now: Long = System.currentTimeMillis()): Float {
+fun Product.salesPerDay(
+    now: Long = System.currentTimeMillis(),
+    settings: RotationSettings = RotationSettings()
+): Float {
+    if (isSlowMover(now, settings)) return 0f
     val totalSold = if (saleWeight) weightSold else quantitySold.toFloat()
-    return totalSold / analysisDaysWindow(now)
+    return totalSold / analysisDaysWindow(now, settings)
 }
 
-fun Product.dailyProfitImpact(now: Long = System.currentTimeMillis()): Float {
-    return salesPerDay(now) * gains
+fun Product.dailyProfitImpact(
+    now: Long = System.currentTimeMillis(),
+    settings: RotationSettings = RotationSettings()
+): Float {
+    return salesPerDay(now, settings) * gains
 }
 
 enum class UrgencyLevel { HIGH, MEDIUM, LOW }
 
-fun Product.urgencyLevel(now: Long = System.currentTimeMillis()): UrgencyLevel {
-    if (isSlowMover(now)) return UrgencyLevel.LOW
+fun Product.urgencyLevel(
+    now: Long = System.currentTimeMillis(),
+    settings: RotationSettings = RotationSettings()
+): UrgencyLevel {
+    if (isSlowMover(now, settings)) return UrgencyLevel.LOW
 
-    val impact = dailyProfitImpact(now)
-    val sales = salesPerDay(now)
+    val impact = dailyProfitImpact(now, settings)
+    val sales = salesPerDay(now, settings)
 
     return when {
-        impact > 100f || sales >= 0.4f -> UrgencyLevel.HIGH
-        impact > 30f || sales >= 0.1f -> UrgencyLevel.MEDIUM
+        impact > 100f || sales >= settings.highRotationThreshold -> UrgencyLevel.HIGH
+        impact > 30f || sales >= settings.mediumRotationThreshold -> UrgencyLevel.MEDIUM
         else -> UrgencyLevel.LOW
     }
 }

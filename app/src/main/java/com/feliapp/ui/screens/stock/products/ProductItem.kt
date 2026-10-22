@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.feliapp.domain.model.product.ExpirationState
 import com.feliapp.domain.model.product.Product
 import com.feliapp.domain.model.product.ProductAction
+import com.feliapp.domain.model.product.RotationSettings
 import com.feliapp.domain.model.product.StockLevel
 import com.feliapp.domain.model.product.UrgencyLevel
 import com.feliapp.domain.model.product.expirationState
@@ -64,7 +65,8 @@ fun ProductItem(
     selectionEnabled: Boolean = false,
     onSelectionChange: ((Boolean) -> Unit)? = null,
     canDelete: Boolean = true,
-    isExpanded: Boolean = false
+    isExpanded: Boolean = false,
+    rotationSettings: RotationSettings = RotationSettings()
 ) {
     val level = product.stockLevel()
 
@@ -253,7 +255,7 @@ fun ProductItem(
                             null -> Unit
                         }
 
-                        val urgency = product.urgencyLevel()
+                        val urgency = product.urgencyLevel(settings = rotationSettings)
                         val (urgencyBg, urgencyFg, urgencyText) = when (urgency) {
                             UrgencyLevel.HIGH -> Triple(
                                 MaterialTheme.colorScheme.primaryContainer,
@@ -279,7 +281,7 @@ fun ProductItem(
                             contentColor = urgencyFg
                         )
 
-                        val dailySales = product.salesPerDay()
+                        val dailySales = product.salesPerDay(settings = rotationSettings)
                         if (dailySales > 0.05f) {
                             val unitLabel = if (product.saleWeight) "kg" else "u"
                             StatusTag(

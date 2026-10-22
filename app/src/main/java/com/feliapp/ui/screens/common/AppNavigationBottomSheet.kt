@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -37,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.feliapp.ui.navigation.NavExpenses
 import com.feliapp.ui.navigation.NavLedger
 import com.feliapp.ui.navigation.NavPurchases
+import com.feliapp.ui.navigation.NavRotationSettings
 import com.feliapp.ui.theme.LocalThemeController
 
 private data class NavSheetOption(
@@ -74,6 +76,12 @@ fun AppNavigationBottomSheet(
             "Registro de costos operativos",
             Icons.AutoMirrored.Filled.TrendingDown,
             NavExpenses
+        ),
+        NavSheetOption(
+            "Ajustes de Rotación",
+            "Parámetros de stock y ventas",
+            Icons.Default.Tune,
+            NavRotationSettings
         )
     )
 

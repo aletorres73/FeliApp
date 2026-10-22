@@ -55,6 +55,8 @@ import com.feliapp.domain.model.finance.Supplier
 import com.feliapp.domain.model.order.PaymentMethod
 import com.feliapp.domain.model.order.PaymentType
 import com.feliapp.domain.model.product.Product
+import com.feliapp.domain.model.product.StockLevel
+import com.feliapp.domain.model.product.stockLevel
 import com.feliapp.ui.viewmodel.FinanceViewModel
 
 @Composable
@@ -219,18 +221,59 @@ fun PurchasesScreen(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Spacer(Modifier.height(6.dp))
-                    OutlinedButton(
-                        onClick = { showProductPicker = true },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.medium
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(
-                            Icons.Default.ShoppingCart,
-                            contentDescription = "Agregar",
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text("Agregar producto a la compra")
+                        OutlinedButton(
+                            onClick = { showProductPicker = true },
+                            modifier = Modifier.weight(1f),
+                            shape = MaterialTheme.shapes.medium
+                        ) {
+                            Icon(
+                                Icons.Default.ShoppingCart,
+                                contentDescription = "Agregar",
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text("Agregar producto")
+                        }
+
+                        Button(
+                            onClick = {
+                                val lowStockProducts = state.products.filter { p ->
+                                    p.active && p.stockLevel() != StockLevel.OK
+                                }
+                                lowStockProducts.forEach { product ->
+                                    val exists = purchaseItems.any { it.productId == product.id }
+                                    if (!exists) {
+                                        val needed = if (product.saleWeight) {
+                                            if (product.weight <= 0f) 5.0 else 0.0
+                                        } else {
+                                            if (product.stock <= 0) 10.0 else (5 - product.stock).toDouble()
+                                                .coerceAtLeast(1.0)
+                                        }
+                                        if (needed > 0.0) {
+                                            purchaseItems.add(
+                                                PurchaseItem(
+                                                    productId = product.id,
+                                                    article = product.article,
+                                                    branch = product.branch,
+                                                    quantity = needed,
+                                                    saleWeight = product.saleWeight,
+                                                    unitCost = product.cost.toDouble(),
+                                                    subtotal = needed * product.cost.toDouble()
+                                                )
+                                            )
+                                        }
+                                    }
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = MaterialTheme.shapes.medium
+                        ) {
+                            Text("Cargar sugeridos")
+                        }
                     }
                 }
 

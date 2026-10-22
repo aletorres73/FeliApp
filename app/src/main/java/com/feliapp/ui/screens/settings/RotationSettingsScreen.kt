@@ -1,0 +1,221 @@
+package com.feliapp.ui.screens.settings
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.feliapp.data.repositories.RotationSettingsRepository
+import com.feliapp.domain.model.product.RotationSettings
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RotationSettingsScreen(
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current.applicationContext
+    val repository = remember(context) { RotationSettingsRepository(context) }
+    val current = remember(repository) { repository.getSettings() }
+
+    var analysisWindow by remember { mutableStateOf(current.analysisWindowDays.toString()) }
+    var inactivityDays by remember { mutableStateOf(current.inactivityDays.toString()) }
+    var highThreshold by remember { mutableStateOf(current.highRotationThreshold.toString()) }
+    var mediumThreshold by remember { mutableStateOf(current.mediumRotationThreshold.toString()) }
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            TopAppBar(
+                title = { Text("Ajustes de Rotación y Stock") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Volver"
+                        )
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(
+                "Configura los parámetros para el cálculo del ritmo de ventas por día y la clasificación de rotación en el catálogo y reporte.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        "Ventana de Análisis e Inactividad",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+
+                    OutlinedTextField(
+                        value = analysisWindow,
+                        onValueChange = { analysisWindow = it },
+                        label = { Text("Ventana de análisis de ventas (Días)") },
+                        supportingText = { Text("Límite de días para dividir las ventas históricas (Predeterminado: 30)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedTextField(
+                        value = inactivityDays,
+                        onValueChange = { inactivityDays = it },
+                        label = { Text("Período de inactividad sin ventas (Días)") },
+                        supportingText = { Text("Si un producto supera estos días sin ventas, pasa a Baja Rotación (Predeterminado: 20)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        "Umbrales de Clasificación de Demanda",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+
+                    OutlinedTextField(
+                        value = highThreshold,
+                        onValueChange = { highThreshold = it },
+                        label = { Text("Mínimo ventas/día para Alta Rotación") },
+                        supportingText = { Text("Ejemplo: 0.4 equivale a ~12 unidades o kg vendidas en el mes") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedTextField(
+                        value = mediumThreshold,
+                        onValueChange = { mediumThreshold = it },
+                        label = { Text("Mínimo ventas/día para Demanda Media") },
+                        supportingText = { Text("Ejemplo: 0.1 equivale a ~3 unidades o kg vendidas en el mes") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        repository.resetToDefaults()
+                        val defaults = RotationSettings()
+                        analysisWindow = defaults.analysisWindowDays.toString()
+                        inactivityDays = defaults.inactivityDays.toString()
+                        highThreshold = defaults.highRotationThreshold.toString()
+                        mediumThreshold = defaults.mediumRotationThreshold.toString()
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Valores predeterminados restablecidos")
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Restablecer")
+                }
+
+                Button(
+                    onClick = {
+                        val parsedWindow = analysisWindow.toIntOrNull() ?: 30
+                        val parsedInactivity = inactivityDays.toIntOrNull() ?: 20
+                        val parsedHigh = highThreshold.toFloatOrNull() ?: 0.4f
+                        val parsedMedium = mediumThreshold.toFloatOrNull() ?: 0.1f
+
+                        repository.saveSettings(
+                            RotationSettings(
+                                analysisWindowDays = parsedWindow,
+                                inactivityDays = parsedInactivity,
+                                highRotationThreshold = parsedHigh,
+                                mediumRotationThreshold = parsedMedium
+                            )
+                        )
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Parámetros guardados correctamente")
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Guardar")
+                }
+            }
+
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}

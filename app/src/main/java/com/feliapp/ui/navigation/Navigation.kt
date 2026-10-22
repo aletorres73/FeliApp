@@ -75,6 +75,7 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
         currentRouteName?.contains("NavRestockReport") == true -> NavRestockReport
         currentRouteName?.contains("NavEditProduct") == true -> NavEditProduct("")
         currentRouteName?.contains("NavNewProduct") == true -> NavNewProduct
+        currentRouteName?.contains("NavRotationSettings") == true -> NavRotationSettings
         else -> NavStock
     }
 
@@ -120,13 +121,14 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
             }
             composable<NavRestockReport> {
                 val now = System.currentTimeMillis()
-                val restockItems = remember(homeState.products) {
+                val settings = homeState.rotationSettings
+                val restockItems = remember(homeState.products, settings) {
                     homeState.products
                         .filter { it.stockLevel() != StockLevel.OK }
                         .sortedWith(
-                            compareBy<Product> { it.urgencyLevel(now) }
-                                .thenByDescending { it.salesPerDay(now) }
-                                .thenByDescending { it.dailyProfitImpact(now) }
+                            compareBy<Product> { it.urgencyLevel(now, settings) }
+                                .thenByDescending { it.salesPerDay(now, settings) }
+                                .thenByDescending { it.dailyProfitImpact(now, settings) }
                                 .thenBy { it.stockLevel() }
                         )
                 }
@@ -135,7 +137,8 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
                     onBackPressed = { navController.popBackStack() },
                     onGoToProduct = { product ->
                         navController.navigate(NavEditProduct(productId = product.id))
-                    }
+                    },
+                    onGoToPurchases = { navController.navigate(NavPurchases) }
                 )
             }
             composable<NavEditProduct> { backStackEntry ->
@@ -200,6 +203,9 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
             }
             composable<NavNotifications> {
                 NotificationsScreen(onBack = { navController.popBackStack() })
+            }
+            composable<NavRotationSettings> {
+                com.feliapp.ui.screens.settings.RotationSettingsScreen(onBack = { navController.popBackStack() })
             }
         }
 

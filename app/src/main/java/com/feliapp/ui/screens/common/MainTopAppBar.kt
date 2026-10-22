@@ -2,6 +2,7 @@ package com.feliapp.ui.screens.common
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
@@ -28,6 +29,8 @@ import androidx.compose.ui.text.font.FontWeight
 import com.feliapp.R
 import com.feliapp.ui.navigation.NavNotifications
 import com.feliapp.ui.navigation.NavPromotions
+import com.feliapp.ui.navigation.NavPurchases
+import com.feliapp.ui.navigation.NavRotationSettings
 import com.feliapp.ui.theme.LocalThemeController
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -50,6 +53,16 @@ fun MainTopAppBar(
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary
             )
+        },
+        navigationIcon = {
+            if (onOpenNavigationSheet != null) {
+                IconButton(onClick = onOpenNavigationSheet) {
+                    Icon(
+                        imageVector = Icons.Default.Menu,
+                        contentDescription = "Menú de navegación"
+                    )
+                }
+            }
         },
         scrollBehavior = scrollBehavior,
         colors = TopAppBarDefaults.topAppBarColors(
@@ -92,15 +105,7 @@ fun MainTopAppBar(
 
             Box {
                 var expanded by remember { mutableStateOf(false) }
-                IconButton(
-                    onClick = {
-                        if (onOpenNavigationSheet != null) {
-                            onOpenNavigationSheet()
-                        } else {
-                            expanded = true
-                        }
-                    }
-                ) {
+                IconButton(onClick = { expanded = true }) {
                     Icon(Icons.Default.MoreVert, contentDescription = "Menú de opciones")
                 }
 
@@ -117,6 +122,20 @@ fun MainTopAppBar(
                             }
                         )
                     }
+                    DropdownMenuItem(
+                        text = { Text("Ajustes de Rotación") },
+                        onClick = {
+                            expanded = false
+                            onMenuIconClick(NavRotationSettings)
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Compras y Proveedores") },
+                        onClick = {
+                            expanded = false
+                            onMenuIconClick(NavPurchases)
+                        }
+                    )
                     DropdownMenuItem(
                         text = { Text("Promociones y Ofertas") },
                         onClick = {
