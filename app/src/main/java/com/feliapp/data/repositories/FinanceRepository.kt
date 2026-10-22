@@ -135,6 +135,24 @@ class FinanceRepository @Inject constructor(firebase: FirebaseService) {
         .mapNotNull { it.toPurchase() }
         .sortedByDescending(Purchase::createdAt)
 
+    suspend fun getPurchasesForSupplier(
+        supplierId: String,
+        limit: Int = 10
+    ): Pair<List<Purchase>, Boolean> {
+        require(supplierId.isNotBlank()) { "El proveedor no es válido." }
+        val snapshot = db.collection("purchases")
+            .whereEqualTo("supplierId", supplierId)
+            .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+            .limit((limit + 1).toLong())
+            .get().await()
+
+        val documents = snapshot.documents
+        val hasMore = documents.size > limit
+        val purchasesToMap = documents.take(limit)
+        val purchases = purchasesToMap.mapNotNull { it.toPurchase() }
+        return Pair(purchases, hasMore)
+    }
+
     suspend fun saveSupplier(supplier: Supplier): String {
         require(supplier.name.isNotBlank()) { "El nombre del proveedor es obligatorio." }
         val ref = if (supplier.id.isBlank()) db.collection("suppliers").document()

@@ -33,8 +33,12 @@ class FinanceViewModel @Inject constructor(
         val ordersLimit: Int = 20,
         val transactionsLimit: Int = 20,
         val suppliers: List<Supplier> = emptyList(),
+        val selectedSupplier: Supplier? = null,
         val products: List<Product> = emptyList(),
         val purchases: List<Purchase> = emptyList(),
+        val supplierPurchases: List<Purchase> = emptyList(),
+        val supplierPurchasesLimit: Int = 10,
+        val hasMoreSupplierPurchases: Boolean = false,
         val expenses: List<Expense> = emptyList(),
         val notifications: List<com.feliapp.domain.model.finance.AppNotification> = emptyList(),
         val dashboard: FinanceDashboard? = null,
@@ -126,6 +130,49 @@ class FinanceViewModel @Inject constructor(
 
     fun loadPurchases() {
         load("No se pudieron cargar los proveedores y las compras.") { refreshPurchases() }
+    }
+
+    fun selectSupplier(supplier: Supplier?) {
+        _state.update {
+            it.copy(
+                selectedSupplier = supplier,
+                supplierPurchasesLimit = 10,
+                supplierPurchases = emptyList(),
+                hasMoreSupplierPurchases = false
+            )
+        }
+        if (supplier != null && supplier.id.isNotBlank()) {
+            loadSupplierPurchases(supplier.id, resetLimit = true)
+        }
+    }
+
+    fun loadSupplierPurchases(supplierId: String, resetLimit: Boolean = false) {
+        val newLimit = if (resetLimit) 10 else _state.value.supplierPurchasesLimit
+        _state.update { it.copy(supplierPurchasesLimit = newLimit) }
+        load("No se pudieron cargar los pedidos del proveedor.") {
+            val (purchases, hasMore) = repository.getPurchasesForSupplier(supplierId, newLimit)
+            _state.update {
+                it.copy(
+                    supplierPurchases = purchases,
+                    hasMoreSupplierPurchases = hasMore
+                )
+            }
+        }
+    }
+
+    fun loadMoreSupplierPurchases(supplierId: String) {
+        val currentLimit = _state.value.supplierPurchasesLimit
+        val newLimit = currentLimit + 10
+        _state.update { it.copy(supplierPurchasesLimit = newLimit) }
+        load("No se pudieron cargar más pedidos.") {
+            val (purchases, hasMore) = repository.getPurchasesForSupplier(supplierId, newLimit)
+            _state.update {
+                it.copy(
+                    supplierPurchases = purchases,
+                    hasMoreSupplierPurchases = hasMore
+                )
+            }
+        }
     }
 
     fun loadExpenses() {
@@ -264,6 +311,29 @@ class FinanceViewModel @Inject constructor(
         val suppliers = repository.getSuppliers()
         val products = repository.getProducts()
         val purchases = repository.getPurchases()
-        _state.update { it.copy(suppliers = suppliers, products = products, purchases = purchases) }
+        val currentSelected = _state.value.selectedSupplier
+        val updatedSelected = if (currentSelected != null) {
+            suppliers.find { it.id == currentSelected.id } ?: currentSelected
+        } else null
+
+        val (supPurchases, hasMore) = if (updatedSelected != null) {
+            repository.getPurchasesForSupplier(
+                updatedSelected.id,
+                _state.value.supplierPurchasesLimit
+            )
+        } else {
+            Pair(emptyList(), false)
+        }
+
+        _state.update {
+            it.copy(
+                suppliers = suppliers,
+                products = products,
+                purchases = purchases,
+                selectedSupplier = updatedSelected,
+                supplierPurchases = supPurchases,
+                hasMoreSupplierPurchases = hasMore
+            )
+        }
     }
 }
