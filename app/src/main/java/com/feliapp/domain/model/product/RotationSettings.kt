@@ -4,5 +4,6 @@ data class RotationSettings(
     val analysisWindowDays: Int = 30,
     val inactivityDays: Int = 20,
     val highRotationThreshold: Float = 0.4f,
-    val mediumRotationThreshold: Float = 0.1f
+    val mediumRotationThreshold: Float = 0.1f,
+    val targetDaysOfStock: Int = 14
 )

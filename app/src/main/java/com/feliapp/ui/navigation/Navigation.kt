@@ -114,6 +114,7 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
                     isStockScreen = orderState.isStockScreen,
                     orderDraft = orderState.draft,
                     draftIsNotEmpty = orderState.draftIsNotEmpty,
+                    isBottomBarVisible = isBottomBarVisible,
                     onBottomBarVisibilityChange = { isBottomBarVisible = it }
                 ) { nav ->
                     navController.navigate(nav)

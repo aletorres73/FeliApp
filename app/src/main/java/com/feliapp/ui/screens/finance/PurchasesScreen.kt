@@ -43,10 +43,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.feliapp.data.repositories.RotationSettingsRepository
 import com.feliapp.domain.model.finance.Purchase
 import com.feliapp.domain.model.finance.PurchaseItem
 import com.feliapp.domain.model.finance.PurchaseStatus
@@ -56,7 +58,10 @@ import com.feliapp.domain.model.order.PaymentMethod
 import com.feliapp.domain.model.order.PaymentType
 import com.feliapp.domain.model.product.Product
 import com.feliapp.domain.model.product.StockLevel
+import com.feliapp.domain.model.product.dailyProfitImpact
+import com.feliapp.domain.model.product.salesPerDay
 import com.feliapp.domain.model.product.stockLevel
+import com.feliapp.domain.model.product.urgencyLevel
 import com.feliapp.ui.viewmodel.FinanceViewModel
 
 @Composable
@@ -88,6 +93,21 @@ fun PurchasesScreen(
             purchaseItems.clear()
             draftId = ""
             paidAmount = "0"
+        }
+    }
+
+    val context = LocalContext.current.applicationContext
+    val rotationRepo = remember(context) { RotationSettingsRepository(context) }
+    val rotationSettings = remember(rotationRepo) { rotationRepo.getSettings() }
+    val now = System.currentTimeMillis()
+
+    val supplierProducts = remember(state.products, selectedSupplierId) {
+        if (selectedSupplierId.isBlank()) {
+            state.products.filter(Product::active)
+        } else {
+            val linked =
+                state.products.filter { it.active && it.lastSupplierId == selectedSupplierId }
+            if (linked.isNotEmpty()) linked else state.products.filter(Product::active)
         }
     }
 
@@ -241,17 +261,51 @@ fun PurchasesScreen(
 
                         Button(
                             onClick = {
-                                val lowStockProducts = state.products.filter { p ->
-                                    p.active && p.stockLevel() != StockLevel.OK
-                                }
-                                lowStockProducts.forEach { product ->
+                                val candidates = supplierProducts
+                                    .filter { p -> p.active && p.stockLevel() != StockLevel.OK }
+                                    .sortedWith(
+                                        compareBy<Product> {
+                                            it.urgencyLevel(
+                                                now,
+                                                rotationSettings
+                                            )
+                                        }
+                                            .thenByDescending {
+                                                it.salesPerDay(
+                                                    now,
+                                                    rotationSettings
+                                                )
+                                            }
+                                            .thenByDescending {
+                                                it.dailyProfitImpact(
+                                                    now,
+                                                    rotationSettings
+                                                )
+                                            }
+                                            .thenBy { it.stockLevel() }
+                                    )
+
+                                candidates.forEach { product ->
                                     val exists = purchaseItems.any { it.productId == product.id }
                                     if (!exists) {
+                                        val daily = product.salesPerDay(now, rotationSettings)
+                                        val targetDays = rotationSettings.targetDaysOfStock
                                         val needed = if (product.saleWeight) {
-                                            if (product.weight <= 0f) 5.0 else 0.0
+                                            val projectedKg = daily * targetDays
+                                            if (projectedKg > 0f) {
+                                                maxOf(projectedKg - product.weight, 5.0f).toDouble()
+                                            } else {
+                                                if (product.weight <= 0f) 5.0 else 0.0
+                                            }
                                         } else {
-                                            if (product.stock <= 0) 10.0 else (5 - product.stock).toDouble()
-                                                .coerceAtLeast(1.0)
+                                            val projectedUnits =
+                                                kotlin.math.ceil(daily * targetDays).toInt()
+                                            if (projectedUnits > 0) {
+                                                maxOf(projectedUnits - product.stock, 5).toDouble()
+                                            } else {
+                                                if (product.stock <= 0) 10.0 else (5 - product.stock).toDouble()
+                                                    .coerceAtLeast(1.0)
+                                            }
                                         }
                                         if (needed > 0.0) {
                                             purchaseItems.add(
@@ -296,8 +350,10 @@ fun PurchasesScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(Modifier.weight(1f)) {
+                                val itemTitle =
+                                    if (item.branch.isNotBlank()) "${item.article} · ${item.branch}" else item.article
                                 Text(
-                                    item.article,
+                                    itemTitle,
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -482,7 +538,7 @@ fun PurchasesScreen(
 
     if (showProductPicker) {
         ProductPickerDialog(
-            products = state.products.filter(Product::active),
+            products = supplierProducts,
             onDismiss = { showProductPicker = false },
             onSelect = { product ->
                 productForItem = product
@@ -579,13 +635,15 @@ private fun ProductPickerDialog(
                             .padding(vertical = 4.dp)
                     ) {
                         Column(modifier = Modifier.padding(12.dp)) {
+                            val titleText =
+                                if (product.branch.isNotBlank()) "${product.article} · ${product.branch}" else product.article
                             Text(
-                                product.article,
+                                titleText,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                "${product.branch} · Costo base: ${money(product.cost.toDouble())}",
+                                "Costo base: ${money(product.cost.toDouble())}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

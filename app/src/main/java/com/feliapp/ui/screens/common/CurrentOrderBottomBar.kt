@@ -24,6 +24,7 @@ import com.feliapp.domain.model.order.OrderPayStatus
 fun CurrentOrderBottomBar(
     enable: Boolean,
     confirmTextButton: String,
+    modifier: Modifier = Modifier,
     onStockScreen: Boolean = true,
     orderDraft: OrderDraft,
     navigateToOrderScreen: () -> Unit = {},
@@ -33,7 +34,7 @@ fun CurrentOrderBottomBar(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = 6.dp,
         shadowElevation = 8.dp,
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier

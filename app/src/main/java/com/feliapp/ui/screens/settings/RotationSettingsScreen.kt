@@ -55,6 +55,7 @@ fun RotationSettingsScreen(
     var inactivityDays by remember { mutableStateOf(current.inactivityDays.toString()) }
     var highThreshold by remember { mutableStateOf(current.highRotationThreshold.toString()) }
     var mediumThreshold by remember { mutableStateOf(current.mediumRotationThreshold.toString()) }
+    var targetDays by remember { mutableStateOf(current.targetDaysOfStock.toString()) }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -167,6 +168,35 @@ fun RotationSettingsScreen(
                 }
             }
 
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        "Proyección de Pedidos en Compras",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+
+                    OutlinedTextField(
+                        value = targetDays,
+                        onValueChange = { targetDays = it },
+                        label = { Text("Días de venta proyectados a cubrir en reposición") },
+                        supportingText = { Text("Días de ventas a reponer al cargar sugeridos en compras (Predeterminado: 14 días)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
             Spacer(Modifier.height(8.dp))
 
             Row(
@@ -181,6 +211,7 @@ fun RotationSettingsScreen(
                         inactivityDays = defaults.inactivityDays.toString()
                         highThreshold = defaults.highRotationThreshold.toString()
                         mediumThreshold = defaults.mediumRotationThreshold.toString()
+                        targetDays = defaults.targetDaysOfStock.toString()
                         scope.launch {
                             snackbarHostState.showSnackbar("Valores predeterminados restablecidos")
                         }
@@ -196,13 +227,15 @@ fun RotationSettingsScreen(
                         val parsedInactivity = inactivityDays.toIntOrNull() ?: 20
                         val parsedHigh = highThreshold.toFloatOrNull() ?: 0.4f
                         val parsedMedium = mediumThreshold.toFloatOrNull() ?: 0.1f
+                        val parsedTargetDays = targetDays.toIntOrNull() ?: 14
 
                         repository.saveSettings(
                             RotationSettings(
                                 analysisWindowDays = parsedWindow,
                                 inactivityDays = parsedInactivity,
                                 highRotationThreshold = parsedHigh,
-                                mediumRotationThreshold = parsedMedium
+                                mediumRotationThreshold = parsedMedium,
+                                targetDaysOfStock = parsedTargetDays
                             )
                         )
                         scope.launch {

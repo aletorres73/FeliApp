@@ -1,6 +1,11 @@
 package com.feliapp.ui.screens.stock.products
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,9 +14,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -136,6 +143,7 @@ fun HomeScreen(
     isStockScreen: Boolean,
     draftIsNotEmpty: Boolean,
     orderDraft: OrderDraft,
+    isBottomBarVisible: Boolean = true,
     onBottomBarVisibilityChange: (Boolean) -> Unit = {},
     navigateTo: (Any) -> Unit
 ) {
@@ -152,6 +160,12 @@ fun HomeScreen(
 
     val snackBarHostState = remember { SnackbarHostState() }
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(rememberTopAppBarState())
+
+    val navBarBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottomBarOffset by animateDpAsState(
+        targetValue = if (isBottomBarVisible) 88.dp + navBarBottomPadding else 0.dp,
+        label = "bottomBarOffset"
+    )
 
     val nestedScrollConnection = remember {
         object : NestedScrollConnection {
@@ -177,39 +191,36 @@ fun HomeScreen(
     val childrenByParent = state.products
         .filter { !it.parentId.isNullOrBlank() }
         .groupBy { it.parentId }
-    val rawProductGroups = state.products
-        .filter { it.parentId.isNullOrBlank() }
-        .mapNotNull { parent ->
-            val allChildren = childrenByParent[parent.id].orEmpty()
-            val isGroup = parent.isParent || allChildren.isNotEmpty()
-            if (productFilter == ProductFilter.GROUPED && !isGroup) return@mapNotNull null
-
-            val parentMatchesSearch = parent.matchesStockSearch(text)
-            val matchingChildren = allChildren.filter { child ->
-                child.matchesStockSearch(text) && child.matchesStockFilter(
+    val rawProductGroups = if (productFilter == ProductFilter.ROTATION) {
+        state.products.mapNotNull { product ->
+            if (product.matchesStockSearch(text) && product.matchesStockFilter(
                     productFilter,
                     now,
                     rotationSubFilter,
                     stockAlertSubFilter,
                     rotationSettings
                 )
+            ) {
+                StockProductGroup(
+                    parent = product,
+                    variations = emptyList(),
+                    childCount = 0
+                )
+            } else {
+                null
             }
-            val parentMatchesFilter = parent.matchesStockFilter(
-                productFilter,
-                now,
-                rotationSubFilter,
-                stockAlertSubFilter,
-                rotationSettings
-            )
-            val groupMatches = productFilter == ProductFilter.GROUPED && isGroup &&
-                    (parentMatchesSearch || matchingChildren.isNotEmpty())
-            if (!groupMatches && !(parentMatchesSearch && parentMatchesFilter) && matchingChildren.isEmpty()) {
-                return@mapNotNull null
-            }
+        }
+    } else {
+        state.products
+            .filter { it.parentId.isNullOrBlank() }
+            .mapNotNull { parent ->
+                val allChildren = childrenByParent[parent.id].orEmpty()
+                val isGroup = parent.isParent || allChildren.isNotEmpty()
+                if (productFilter == ProductFilter.GROUPED && !isGroup) return@mapNotNull null
 
-            val visibleChildren = if (text.isBlank() || parentMatchesSearch) {
-                allChildren.filter {
-                    it.matchesStockFilter(
+                val parentMatchesSearch = parent.matchesStockSearch(text)
+                val matchingChildren = allChildren.filter { child ->
+                    child.matchesStockSearch(text) && child.matchesStockFilter(
                         productFilter,
                         now,
                         rotationSubFilter,
@@ -217,12 +228,36 @@ fun HomeScreen(
                         rotationSettings
                     )
                 }
-            } else {
-                matchingChildren
-            }.sortedBy { it.expirationDate ?: Long.MAX_VALUE }
+                val parentMatchesFilter = parent.matchesStockFilter(
+                    productFilter,
+                    now,
+                    rotationSubFilter,
+                    stockAlertSubFilter,
+                    rotationSettings
+                )
+                val groupMatches = productFilter == ProductFilter.GROUPED && isGroup &&
+                        (parentMatchesSearch || matchingChildren.isNotEmpty())
+                if (!groupMatches && !(parentMatchesSearch && parentMatchesFilter) && matchingChildren.isEmpty()) {
+                    return@mapNotNull null
+                }
 
-            StockProductGroup(parent, visibleChildren, allChildren.size)
-        }
+                val visibleChildren = if (text.isBlank() || parentMatchesSearch) {
+                    allChildren.filter {
+                        it.matchesStockFilter(
+                            productFilter,
+                            now,
+                            rotationSubFilter,
+                            stockAlertSubFilter,
+                            rotationSettings
+                        )
+                    }
+                } else {
+                    matchingChildren
+                }.sortedBy { it.expirationDate ?: Long.MAX_VALUE }
+
+                StockProductGroup(parent, visibleChildren, allChildren.size)
+            }
+    }
 
     val filteredProductGroups = remember(
         rawProductGroups,
@@ -274,17 +309,27 @@ fun HomeScreen(
             )
         },
         bottomBar = {
-            AnimatedVisibility(draftIsNotEmpty) {
+            AnimatedVisibility(
+                visible = draftIsNotEmpty,
+                enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+                exit = slideOutVertically(targetOffsetY = { it }) + fadeOut()
+            ) {
                 CurrentOrderBottomBar(
                     enable = orderDraft.items.isNotEmpty(),
                     confirmTextButton = "Ir al carrito ➡️",
                     onStockScreen = isStockScreen,
                     orderDraft = orderDraft,
+                    modifier = Modifier.padding(bottom = bottomBarOffset),
                     navigateToOrderScreen = { navigateTo(NavOrder) }
                 )
             }
         },
-        floatingActionButton = { Fab(onClick = { navigateTo(NavNewProduct) }) },
+        floatingActionButton = {
+            Fab(
+                onClick = { navigateTo(NavNewProduct) },
+                modifier = Modifier.padding(bottom = bottomBarOffset)
+            )
+        },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         modifier = Modifier
             .nestedScroll(nestedScrollConnection)
@@ -442,7 +487,7 @@ fun HomeScreen(
                 }
 
                 LazyColumn(
-                    contentPadding = PaddingValues(top = 2.dp, bottom = 88.dp),
+                    contentPadding = PaddingValues(top = 2.dp, bottom = 180.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.weight(1f)
                 ) {
@@ -453,7 +498,8 @@ fun HomeScreen(
                             else -> text.isNotBlank() && group.variations.isNotEmpty()
                         }
 
-                        val isParentOrGroup = group.parent.isParent || group.childCount > 0
+                        val isParentOrGroup =
+                            productFilter != ProductFilter.ROTATION && (group.parent.isParent || group.childCount > 0)
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             ProductItem(
                                 product = group.parent,
@@ -553,7 +599,7 @@ fun HomeScreen(
 
             LoadingIndicator(
                 enabled = state.loading,
-                modifier = Modifier.align(Alignment.Center)
+                modifier = Modifier.align(Alignment.TopCenter)
             )
         }
     }

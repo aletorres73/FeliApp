@@ -145,6 +145,10 @@ fun OrderPendingScreen(
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
 
+            LoadingIndicator(
+                enabled = state.loading
+            )
+
             // Consolidated Horizontal Filter Bar
             ConsolidatedFilterBar(
                 state = state,
@@ -164,10 +168,6 @@ fun OrderPendingScreen(
                 state,
                 vm,
                 onClick = { bottomSheet = it }
-            )
-
-            LoadingIndicator(
-                enabled = state.loading,
             )
         }
     }
