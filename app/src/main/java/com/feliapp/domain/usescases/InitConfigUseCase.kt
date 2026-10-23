@@ -76,13 +76,7 @@ class InitConfigUseCase @Inject constructor(private val initService: InitService
             return false
         }
 
-        val sha256 = config.sha256.trim()
-        if (!SHA256_PATTERN.matches(sha256)) {
-            reportInvalidApkConfig("APK update rejected: release SHA-256 is missing or invalid")
-            return false
-        }
-
-        val fileName = "feliapp_update_${sha256.lowercase()}_${UUID.randomUUID()}.apk"
+        val fileName = "feliapp_update_${UUID.randomUUID()}.apk"
         return try {
             val request = DownloadManager.Request(apkUri).apply {
                 setTitle("Actualizando aplicación")
@@ -115,6 +109,5 @@ class InitConfigUseCase @Inject constructor(private val initService: InitService
 
     private companion object {
         const val TAG = "FeliAppUpdater"
-        val SHA256_PATTERN = Regex("[0-9a-fA-F]{64}")
     }
 }

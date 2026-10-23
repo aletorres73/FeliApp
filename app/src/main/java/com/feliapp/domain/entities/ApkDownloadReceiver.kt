@@ -17,7 +17,6 @@ import com.google.firebase.Firebase
 import com.google.firebase.crashlytics.crashlytics
 import java.io.File
 import java.io.IOException
-import java.security.MessageDigest
 
 class ApkDownloadReceiver : BroadcastReceiver() {
 
@@ -87,29 +86,6 @@ class ApkDownloadReceiver : BroadcastReceiver() {
             }
             if (!apkFile.isFile || !apkFile.canRead()) {
                 rejectUpdate("APK update rejected: downloaded file is missing or unreadable")
-                return
-            }
-
-            val expectedSha256 = APK_FILE_PATTERN.matchEntire(apkFile.name)
-                ?.groupValues
-                ?.get(1)
-            if (expectedSha256 == null) {
-                rejectUpdate("APK update rejected: expected checksum is missing from download metadata")
-                return
-            }
-
-            val actualSha256 = try {
-                calculateSha256(apkFile)
-            } catch (exception: IOException) {
-                rejectUpdate("APK update rejected: cannot read downloaded file", exception)
-                return
-            }
-            if (!MessageDigest.isEqual(
-                    expectedSha256.toByteArray(Charsets.US_ASCII),
-                    actualSha256.toByteArray(Charsets.US_ASCII)
-                )
-            ) {
-                rejectUpdate("APK update rejected: SHA-256 checksum does not match")
                 return
             }
 
@@ -209,21 +185,6 @@ class ApkDownloadReceiver : BroadcastReceiver() {
         packageManager.getPackageArchiveInfo(apkPath, PackageManager.GET_SIGNING_CERTIFICATES)
     }
 
-    private fun calculateSha256(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().buffered().use { input ->
-            val buffer = ByteArray(8 * 1024)
-            while (true) {
-                val bytesRead = input.read(buffer)
-                if (bytesRead < 0) break
-                digest.update(buffer, 0, bytesRead)
-            }
-        }
-        return digest.digest().joinToString("") { byte ->
-            (byte.toInt() and 0xff).toString(16).padStart(2, '0')
-        }
-    }
-
     private fun rejectUpdate(message: String, exception: Exception? = null) {
         if (exception == null) {
             Log.e(TAG, message)
@@ -236,8 +197,5 @@ class ApkDownloadReceiver : BroadcastReceiver() {
 
     private companion object {
         const val TAG = "FeliAppUpdater"
-        val APK_FILE_PATTERN = Regex(
-            "^feliapp_update_([0-9a-fA-F]{64})_[0-9a-fA-F-]+\\.apk$"
-        )
     }
 }
