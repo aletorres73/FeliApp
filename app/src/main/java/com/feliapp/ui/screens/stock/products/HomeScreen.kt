@@ -66,7 +66,6 @@ import com.feliapp.domain.model.product.urgencyLevel
 import com.feliapp.ui.navigation.NavEditProduct
 import com.feliapp.ui.navigation.NavNewProduct
 import com.feliapp.ui.navigation.NavOrder
-import com.feliapp.ui.navigation.NavRestockReport
 import com.feliapp.ui.screens.common.AppNavigationBottomSheet
 import com.feliapp.ui.screens.common.CurrentOrderBottomBar
 import com.feliapp.ui.screens.common.Fab
@@ -300,8 +299,7 @@ fun HomeScreen(
                 vm = vm,
                 scrollBehavior = scrollBehavior,
                 onMenuIconClick = { nav -> navigateTo(nav) },
-                onOpenNavigationSheet = { showNavSheet = true },
-                onOpenRestockReport = { navigateTo(NavRestockReport) }
+                onOpenNavigationSheet = { showNavSheet = true }
             )
         },
         bottomBar = {

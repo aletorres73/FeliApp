@@ -136,6 +136,8 @@ fun ProductForm(
                         onValueChange = { dispatch(ProductFormEvent.IdChanged(it)) },
                         label = { Text("Código de barras / ID") },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                        keyboardActions = KeyboardActions(onNext = { fr.branch.requestFocus() }),
                         trailingIcon = {
                             IconButton(onClick = { onScan?.invoke(state.id) }) {
                                 Icon(Icons.Filled.Scanner, contentDescription = "Escanear")
@@ -511,6 +513,8 @@ fun ProductForm(
                                 label = { Text("ID del producto padre (opcional)") },
                                 placeholder = { Text("Escribe el ID o busca en el inventario") },
                                 singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                                 trailingIcon = {
                                     IconButton(onClick = { showParentBottomSheet = true }) {
                                         Icon(
@@ -580,7 +584,11 @@ fun ProductForm(
                                     )
                                 },
                                 label = { Text("Factor de conversión") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Decimal,
+                                    imeAction = ImeAction.Done
+                                ),
+                                keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                                 singleLine = true
                             )
                         }
@@ -623,6 +631,7 @@ fun ProductForm(
                         value = state.comboProductIdInput,
                         onValueChange = { dispatch(ProductFormEvent.ComboProductIdChanged(it)) },
                         label = { Text("ID del producto componente") },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                         singleLine = true
                     )
                     val componentOptions = availableProducts.filter { it.id != state.id }
@@ -658,7 +667,10 @@ fun ProductForm(
                             value = state.comboQuantityInput,
                             onValueChange = { dispatch(ProductFormEvent.ComboQuantityChanged(it)) },
                             label = { Text("Cantidad") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Number,
+                                imeAction = ImeAction.Next
+                            ),
                             singleLine = true
                         )
                         OutlinedTextField(
@@ -667,7 +679,11 @@ fun ProductForm(
                             onValueChange = { dispatch(ProductFormEvent.ComboPriceChanged(it)) },
                             label = { Text("Precio componente") },
                             prefix = { Text("$") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Decimal,
+                                imeAction = ImeAction.Done
+                            ),
+                            keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                             singleLine = true
                         )
                     }
@@ -744,7 +760,10 @@ fun ProductForm(
                         value = state.unitsPerBulk,
                         onValueChange = { dispatch(ProductFormEvent.UnitsPerBulkChanged(it)) },
                         label = { Text("Unidades por bulto") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Next
+                        ),
                         singleLine = true
                     )
                     OutlinedTextField(
@@ -753,7 +772,11 @@ fun ProductForm(
                         onValueChange = { dispatch(ProductFormEvent.BulkCostChanged(it)) },
                         label = { Text("Costo del bulto") },
                         prefix = { Text("$") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Decimal,
+                            imeAction = ImeAction.Done
+                        ),
+                        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                         singleLine = true
                     )
                 }

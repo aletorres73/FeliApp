@@ -16,7 +16,9 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Tune
@@ -37,7 +39,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.feliapp.ui.navigation.NavExpenses
 import com.feliapp.ui.navigation.NavLedger
+import com.feliapp.ui.navigation.NavPromotions
 import com.feliapp.ui.navigation.NavPurchases
+import com.feliapp.ui.navigation.NavRestockReport
 import com.feliapp.ui.navigation.NavRotationSettings
 import com.feliapp.ui.theme.LocalThemeController
 
@@ -82,6 +86,18 @@ fun AppNavigationBottomSheet(
             "Parámetros de stock y ventas",
             Icons.Default.Tune,
             NavRotationSettings
+        ),
+        NavSheetOption(
+            "Reporte de reposición",
+            "Faltantes y alerta de stock",
+            Icons.Default.Inventory2,
+            NavRestockReport
+        ),
+        NavSheetOption(
+            "Promociones y Ofertas",
+            "Descuentos y combos especiales",
+            Icons.Default.LocalOffer,
+            NavPromotions
         )
     )
 
