@@ -185,6 +185,12 @@ fun Product.unitProfit(): Float {
     }
 }
 
+fun Product.salesMarginPercent(): Float {
+    if (price <= 0f) return 0f
+    val profit = unitProfit()
+    return (profit / price) * 100f
+}
+
 fun Product.dailyProfitImpact(
     now: Long = System.currentTimeMillis(),
     settings: RotationSettings = RotationSettings()

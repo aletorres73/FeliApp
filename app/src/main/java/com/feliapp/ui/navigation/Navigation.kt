@@ -31,6 +31,7 @@ import androidx.navigation.toRoute
 import com.feliapp.domain.model.product.Product
 import com.feliapp.domain.model.product.StockLevel
 import com.feliapp.domain.model.product.dailyProfitImpact
+import com.feliapp.domain.model.product.salesMarginPercent
 import com.feliapp.domain.model.product.salesPerDay
 import com.feliapp.domain.model.product.stockLevel
 import com.feliapp.domain.model.product.urgencyLevel
@@ -143,8 +144,9 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
                         .filter { it.stockLevel() != StockLevel.OK }
                         .sortedWith(
                             compareBy<Product> { it.urgencyLevel(now, settings) }
-                                .thenByDescending { it.salesPerDay(now, settings) }
                                 .thenByDescending { it.dailyProfitImpact(now, settings) }
+                                .thenByDescending { it.salesMarginPercent() }
+                                .thenByDescending { it.salesPerDay(now, settings) }
                                 .thenBy { it.stockLevel() }
                         )
                 }

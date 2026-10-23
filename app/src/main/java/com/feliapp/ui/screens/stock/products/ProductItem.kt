@@ -43,7 +43,9 @@ import com.feliapp.domain.model.product.ProductAction
 import com.feliapp.domain.model.product.RotationSettings
 import com.feliapp.domain.model.product.StockLevel
 import com.feliapp.domain.model.product.UrgencyLevel
+import com.feliapp.domain.model.product.dailyProfitImpact
 import com.feliapp.domain.model.product.expirationState
+import com.feliapp.domain.model.product.salesMarginPercent
 import com.feliapp.domain.model.product.salesPerDay
 import com.feliapp.domain.model.product.stockLevel
 import com.feliapp.domain.model.product.urgencyLevel
@@ -116,14 +118,14 @@ fun ProductItem(
                     .background(stockAccentColor)
             )
 
-            // Inner Content Column (Padding 10.dp horizontal, 8.dp vertical)
+            // Inner Content Column (Padding 12.dp horizontal, 10.dp vertical)
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                // Top Level: Product Identity & Commercial Module
+                // Top Level: Product Identity & Price/Action
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -132,7 +134,7 @@ fun ProductItem(
                     // Left Column: Name & Metadata
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(1.dp)
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -144,7 +146,7 @@ fun ProductItem(
                                     onCheckedChange = onSelectionChange,
                                     modifier = Modifier.size(24.dp)
                                 )
-                                Spacer(modifier = Modifier.width(4.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
                             }
                             Text(
                                 text = if (product.article.isBlank()) product.branch else product.article,
@@ -156,12 +158,23 @@ fun ProductItem(
                             )
                         }
 
+                        if (product.branch.isNotBlank()) {
+                            Text(
+                                text = product.branch,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
                         val inventoryText =
                             if (product.saleWeight) "Peso: ${product.weight} kg" else "Stock: ${product.stock} u"
                         val codeSuffix =
                             if (product.id.isNotBlank()) " · Cód: ${product.id}" else ""
                         Text(
-                            text = "${product.branch} · $inventoryText$codeSuffix",
+                            text = "$inventoryText$codeSuffix",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -169,7 +182,7 @@ fun ProductItem(
                         )
                     }
 
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(12.dp))
 
                     // Right Column: Price & Add Button
                     Row(
@@ -212,21 +225,49 @@ fun ProductItem(
 
                 // Section Divider
                 HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
                     thickness = 1.dp
                 )
 
-                // Bottom Level: Footer with Status Tags & Secondary Actions
+                // Commercial Performance Block (Unified metrics: Sales/day, Daily profit, Margin %)
+                val dailySales = product.salesPerDay(settings = rotationSettings)
+                val dailyProfit = product.dailyProfitImpact(settings = rotationSettings)
+                val salesMargin = product.salesMarginPercent()
+                val unitLabel = if (product.saleWeight) "kg" else "u"
+
+                if (dailySales > 0.05f) {
+                    val salesText = "~${"%.1f".format(dailySales)} $unitLabel/día"
+                    val profitText =
+                        if (dailyProfit >= 1f) "  ·  +$${"%.0f".format(dailyProfit)}/día" else ""
+                    val marginText =
+                        if (salesMargin > 0f) "  ·  ${"%.0f".format(salesMargin)}% margen" else ""
+
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f),
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "$salesText$profitText$marginText",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+
+                // Bottom Level: Status Pills & Secondary Actions
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Left: Attribute & Status Pills
+                    // Left: Status & Classification Pills
                     val expirationState = product.expirationState()
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier.weight(1f)
                     ) {
                         StatusTag(
@@ -234,26 +275,6 @@ fun ProductItem(
                             containerColor = badgeBg,
                             contentColor = badgeFg
                         )
-
-                        if (isGroup) StatusTag("Grupo")
-                        if (!product.parentId.isNullOrBlank()) StatusTag("Variante")
-                        if (product.isCombo) StatusTag("Combo: ${product.comboComponents.size}")
-
-                        when (expirationState) {
-                            ExpirationState.EXPIRED -> StatusTag(
-                                text = "Vencido",
-                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                                contentColor = MaterialTheme.colorScheme.onErrorContainer
-                            )
-
-                            ExpirationState.EXPIRING_SOON -> StatusTag(
-                                text = "Vence pronto",
-                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer
-                            )
-
-                            null -> Unit
-                        }
 
                         val urgency = product.urgencyLevel(settings = rotationSettings)
                         val (urgencyBg, urgencyFg, urgencyText) = when (urgency) {
@@ -281,17 +302,26 @@ fun ProductItem(
                             contentColor = urgencyFg
                         )
 
-                        val dailySales = product.salesPerDay(settings = rotationSettings)
-                        if (dailySales > 0.05f) {
-                            val unitLabel = if (product.saleWeight) "kg" else "u"
-                            StatusTag(
-                                text = "~${"%.1f".format(dailySales)} $unitLabel/día",
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(
-                                    alpha = 0.5f
-                                ),
-                                contentColor = MaterialTheme.colorScheme.secondary
+                        if (isGroup) StatusTag("Grupo")
+                        if (!product.parentId.isNullOrBlank()) StatusTag("Variante")
+                        if (product.isCombo) StatusTag("Combo: ${product.comboComponents.size}")
+
+                        when (expirationState) {
+                            ExpirationState.EXPIRED -> StatusTag(
+                                text = "Vencido",
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer
                             )
+
+                            ExpirationState.EXPIRING_SOON -> StatusTag(
+                                text = "Vence pronto",
+                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                            )
+
+                            null -> Unit
                         }
+
                         if (product.pricingReviewPending) StatusTag(
                             text = "Revisar precio",
                             containerColor = MaterialTheme.colorScheme.tertiaryContainer,
@@ -311,11 +341,11 @@ fun ProductItem(
                     }
 
                     // Right: Secondary Actions
-                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (product.pricingReviewPending) {
                             TextButton(
                                 onClick = { onStockClick(ProductAction.Edit) },
-                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
                             ) {
                                 Text(
                                     text = "Revisar",
@@ -332,7 +362,7 @@ fun ProductItem(
                                     onStockClick(ProductAction.ToggleExpand)
                                 }
                             },
-                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Text(
                                 text = if (canDelete) "Eliminar" else if (isExpanded) "Contraer" else "Desplegar",
@@ -369,7 +399,7 @@ private fun StatusTag(
             text = text,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
         )
     }
 }

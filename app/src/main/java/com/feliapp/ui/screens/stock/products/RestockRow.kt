@@ -28,6 +28,8 @@ import com.feliapp.domain.model.product.Product
 import com.feliapp.domain.model.product.RotationSettings
 import com.feliapp.domain.model.product.StockLevel
 import com.feliapp.domain.model.product.UrgencyLevel
+import com.feliapp.domain.model.product.dailyProfitImpact
+import com.feliapp.domain.model.product.salesMarginPercent
 import com.feliapp.domain.model.product.salesPerDay
 import com.feliapp.domain.model.product.urgencyLevel
 
@@ -66,6 +68,8 @@ fun RestockRow(
     }
 
     val dailySales = p.salesPerDay(settings = rotationSettings)
+    val dailyProfit = p.dailyProfitImpact(settings = rotationSettings)
+    val salesMargin = p.salesMarginPercent()
     val unitLabel = if (p.saleWeight) "kg" else "u"
 
     Card(
@@ -107,19 +111,32 @@ fun RestockRow(
 
                 Spacer(Modifier.height(6.dp))
 
+                if (p.branch.isNotBlank()) {
+                    Text(
+                        p.branch,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
                 val inventoryText =
                     if (p.saleWeight) "Peso: ${p.weight} kg" else "Stock: ${p.stock}"
 
                 Text(
-                    "${p.branch} · $inventoryText",
+                    inventoryText,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 if (dailySales > 0.05f) {
                     Spacer(Modifier.height(4.dp))
+                    val profitText =
+                        if (dailyProfit >= 1f) "  ·  +$${"%.0f".format(dailyProfit)}/día" else ""
+                    val marginText =
+                        if (salesMargin > 0f) "  ·  ${"%.0f".format(salesMargin)}% margen" else ""
                     Text(
-                        "Ventas: ~${"%.1f".format(dailySales)} $unitLabel/día",
+                        "Ventas: ~${"%.1f".format(dailySales)} $unitLabel/día$profitText$marginText",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary
                     )

@@ -60,6 +60,7 @@ import com.feliapp.domain.model.product.StockLevel
 import com.feliapp.domain.model.product.UrgencyLevel
 import com.feliapp.domain.model.product.dailyProfitImpact
 import com.feliapp.domain.model.product.expirationState
+import com.feliapp.domain.model.product.salesMarginPercent
 import com.feliapp.domain.model.product.salesPerDay
 import com.feliapp.domain.model.product.stockLevel
 import com.feliapp.domain.model.product.urgencyLevel
@@ -186,7 +187,8 @@ fun HomeScreen(
     val childrenByParent = state.products
         .filter { !it.parentId.isNullOrBlank() }
         .groupBy { it.parentId }
-    val rawProductGroups = if (productFilter == ProductFilter.ROTATION) {
+    val rawProductGroups =
+        if (productFilter == ProductFilter.ROTATION || productFilter == ProductFilter.LOW_STOCK) {
         state.products.mapNotNull { product ->
             if (product.matchesStockSearch(text) && product.matchesStockFilter(
                     productFilter,
@@ -265,15 +267,17 @@ fun HomeScreen(
         when (productFilter) {
             ProductFilter.ROTATION -> rawProductGroups.sortedWith(
                 compareBy<StockProductGroup> { it.parent.urgencyLevel(now, rotationSettings) }
-                    .thenByDescending { it.parent.salesPerDay(now, rotationSettings) }
                     .thenByDescending { it.parent.dailyProfitImpact(now, rotationSettings) }
+                    .thenByDescending { it.parent.salesMarginPercent() }
+                    .thenByDescending { it.parent.salesPerDay(now, rotationSettings) }
             )
 
             ProductFilter.LOW_STOCK -> rawProductGroups.sortedWith(
                 compareBy<StockProductGroup> { it.parent.stockLevel() }
                     .thenBy { it.parent.urgencyLevel(now, rotationSettings) }
-                    .thenByDescending { it.parent.salesPerDay(now, rotationSettings) }
                     .thenByDescending { it.parent.dailyProfitImpact(now, rotationSettings) }
+                    .thenByDescending { it.parent.salesMarginPercent() }
+                    .thenByDescending { it.parent.salesPerDay(now, rotationSettings) }
             )
 
             else -> rawProductGroups
@@ -493,7 +497,7 @@ fun HomeScreen(
                         }
 
                         val isParentOrGroup =
-                            productFilter != ProductFilter.ROTATION && (group.parent.isParent || group.childCount > 0)
+                            productFilter != ProductFilter.ROTATION && productFilter != ProductFilter.LOW_STOCK && (group.parent.isParent || group.childCount > 0)
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             ProductItem(
                                 product = group.parent,

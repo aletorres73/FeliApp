@@ -86,6 +86,7 @@ import com.feliapp.domain.model.order.PaymentType
 import com.feliapp.domain.model.product.Product
 import com.feliapp.domain.model.product.StockLevel
 import com.feliapp.domain.model.product.dailyProfitImpact
+import com.feliapp.domain.model.product.salesMarginPercent
 import com.feliapp.domain.model.product.salesPerDay
 import com.feliapp.domain.model.product.stockLevel
 import com.feliapp.domain.model.product.urgencyLevel
@@ -529,13 +530,14 @@ fun PurchasesScreen(
                                 .filter { p -> p.active && p.stockLevel() != StockLevel.OK }
                                 .sortedWith(
                                     compareBy<Product> { it.urgencyLevel(now, rotationSettings) }
-                                        .thenByDescending { it.salesPerDay(now, rotationSettings) }
                                         .thenByDescending {
                                             it.dailyProfitImpact(
                                                 now,
                                                 rotationSettings
                                             )
                                         }
+                                        .thenByDescending { it.salesMarginPercent() }
+                                        .thenByDescending { it.salesPerDay(now, rotationSettings) }
                                         .thenBy { it.stockLevel() }
                                 )
 

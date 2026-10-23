@@ -28,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -258,6 +259,46 @@ fun ProductForm(
                             }
                         )
                     )
+                }
+
+                val costVal = state.cost.toDoubleSafe() ?: 0.0
+                val priceVal = state.price.toDoubleSafe() ?: 0.0
+                val profitVal = priceVal - costVal
+                val salesMarginPercent = if (priceVal > 0.0 && profitVal > 0.0) {
+                    (profitVal / priceVal) * 100.0
+                } else {
+                    0.0
+                }
+
+                if (priceVal > 0.0 && costVal > 0.0) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f),
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Margen de Venta Real:",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = "${"%.1f".format(salesMarginPercent)}% sobre precio (+$${
+                                    "%.2f".format(
+                                        profitVal
+                                    )
+                                }/u)",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
                 }
             }
         }
