@@ -12,12 +12,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -50,11 +48,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import com.feliapp.domain.entities.UpdateState
 import com.feliapp.domain.model.order.OrderDraft
 import com.feliapp.domain.model.product.ExpirationState
 import com.feliapp.domain.model.product.Product
@@ -687,36 +683,6 @@ fun HomeScreen(
                 }
             )
         }
-
-        is HomeViewModel.HomeOverlay.UpdateApp -> {
-            when (val updateState = overlay.state) {
-                UpdateState.OK -> Unit
-                UpdateState.OPTIONAL_UPDATE -> {
-                    val context = LocalContext.current
-                    UpdateDialog(
-                        type = updateState,
-                        releaseNotes = overlay.releasesNotes,
-                        onUpdate = {
-                            vm.updateApk(context)
-                            vm.closeOverlay()
-                        },
-                        onDismiss = { vm.closeOverlay() }
-                    )
-                }
-
-                UpdateState.FORCE_UPDATE -> {
-                    val context = LocalContext.current
-                    UpdateDialog(type = updateState,
-                        releaseNotes = overlay.releasesNotes,
-                        onUpdate = {
-                            vm.updateApk(context)
-                            vm.closeOverlay()
-                        },
-                        onDismiss = { vm.closeOverlay() }
-                    )
-                }
-            }
-        }
     }
 
     if (showNavSheet) {
@@ -726,54 +692,4 @@ fun HomeScreen(
             onNavigate = { nav -> navigateTo(nav) }
         )
     }
-}
-
-@Composable
-fun UpdateDialog(
-    type: UpdateState,
-    releaseNotes: String,
-    onUpdate: () -> Unit,
-    onDismiss: () -> Unit
-) {
-
-    val force = type == UpdateState.FORCE_UPDATE
-
-    AlertDialog(
-        onDismissRequest = {
-            if (!force) onDismiss()
-        },
-        title = {
-            Text(
-                if (force) "Actualización requerida"
-                else "Nueva actualización disponible"
-            )
-        },
-        text = {
-            Column {
-                Text(
-                    if (force)
-                        "Debes actualizar la aplicación para continuar."
-                    else
-                        "Hay una nueva versión disponible."
-                )
-
-                if (releaseNotes.isNotBlank()) {
-                    Spacer(Modifier.height(12.dp))
-                    Text(releaseNotes)
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onUpdate) {
-                Text("Actualizar")
-            }
-        },
-        dismissButton = {
-            if (!force) {
-                TextButton(onClick = onDismiss) {
-                    Text("Más tarde")
-                }
-            }
-        }
-    )
 }

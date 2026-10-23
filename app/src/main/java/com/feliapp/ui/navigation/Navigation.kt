@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -46,6 +47,8 @@ import com.feliapp.ui.screens.stock.add.NewProductScreen
 import com.feliapp.ui.screens.stock.edit.EditProductScreen
 import com.feliapp.ui.screens.stock.products.HomeScreen
 import com.feliapp.ui.screens.stock.products.RestockReportScreen
+import com.feliapp.ui.screens.update.AppUpdateDialog
+import com.feliapp.ui.screens.update.AppUpdateViewModel
 import com.feliapp.ui.viewmodel.HomeViewModel
 import com.feliapp.ui.viewmodel.OrderViewModel
 
@@ -53,6 +56,18 @@ import com.feliapp.ui.viewmodel.OrderViewModel
 @Composable
 fun Navigation(onBackHandler: () -> Unit = {}) {
     val navController = rememberNavController()
+    val context = LocalContext.current
+
+    val appUpdateVm: AppUpdateViewModel = hiltViewModel()
+    val appUpdateState by appUpdateVm.uiState.collectAsState()
+
+    AppUpdateDialog(
+        uiState = appUpdateState,
+        onStartDownload = { appUpdateVm.startDownload(context) },
+        onDismiss = { appUpdateVm.dismissDialog() },
+        onClearError = { appUpdateVm.clearError() }
+    )
+
     val orderVm: OrderViewModel = hiltViewModel()
     val orderState by orderVm.state.collectAsState()
 

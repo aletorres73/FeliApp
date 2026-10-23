@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.provider.Settings
 import android.util.Log
 import androidx.core.content.FileProvider
 import com.google.firebase.Firebase
@@ -113,6 +114,22 @@ class ApkDownloadReceiver : BroadcastReceiver() {
             }
 
             if (!hasMatchingSigningCertificate(context, apkFile)) return
+
+            if (!context.packageManager.canRequestPackageInstalls()) {
+                Log.w(TAG, "Requesting unknown app sources permission for ${context.packageName}")
+                Firebase.crashlytics.log("ApkDownloadReceiver: Requesting unknown app sources permission")
+                try {
+                    val settingsIntent = Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:${context.packageName}")
+                    ).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                    }
+                    context.startActivity(settingsIntent)
+                } catch (exception: Exception) {
+                    Firebase.crashlytics.recordException(exception)
+                }
+            }
 
             val apkUri = FileProvider.getUriForFile(
                 context,

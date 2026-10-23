@@ -1,6 +1,5 @@
 package com.feliapp.ui.viewmodel
 
-import android.content.Context
 import android.util.Log
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.ViewModel
@@ -12,7 +11,6 @@ import com.feliapp.domain.model.finance.Supplier
 import com.feliapp.domain.model.product.AddProductResult
 import com.feliapp.domain.model.product.Product
 import com.feliapp.domain.model.product.RotationSettings
-import com.feliapp.domain.usescases.InitConfigUseCase
 import com.feliapp.domain.usescases.product.AddProductUseCase
 import com.feliapp.domain.usescases.product.AssignProductsToGroupUseCase
 import com.feliapp.domain.usescases.product.DeleteProductUseCase
@@ -40,7 +38,6 @@ class HomeViewModel @Inject constructor(
     private val destroyProductGroupUseCase: DestroyProductGroupUseCase,
     private val updateItemUseCase: UpdateItemUseCase,
     private val observeProductsUseCase: ObserveProductsUseCase,
-    private val initConfigUseCase: InitConfigUseCase,
     private val financeRepository: FinanceRepository,
     private val rotationSettingsRepository: RotationSettingsRepository
 ) : ViewModel() {
@@ -51,7 +48,6 @@ class HomeViewModel @Inject constructor(
         data object None : HomeOverlay
         data class AddToOrder(val product: Product) : HomeOverlay
         data class ConfirmDelete(val product: Product) : HomeOverlay
-        data class UpdateApp(val state: UpdateState, val releasesNotes: String) : HomeOverlay
     }
 
     data class UiState(
@@ -75,7 +71,6 @@ class HomeViewModel @Inject constructor(
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     init {
-        initConfig()
         observeProducts()
         observeNotifications()
         loadSuppliers()
@@ -98,18 +93,6 @@ class HomeViewModel @Inject constructor(
             } catch (e: Exception) {
                 Log.e("HomeViewModel", "Error loading suppliers: ${e.message}")
             }
-        }
-    }
-
-    private fun initConfig() {
-        viewModelScope.launch {
-            val (result, releaseNotes) = initConfigUseCase()
-            _state.value =
-                _state.value.copy(
-                    updateState = result,
-                    overlay = HomeOverlay.UpdateApp(result, releaseNotes)
-                )
-            Log.i("FeliAppOnly", "HomeViewModel --- initConfig: $result")
         }
     }
 
@@ -283,9 +266,5 @@ class HomeViewModel @Inject constructor(
 
     fun setStockAlertSubFilter(sub: StockAlertSubFilter) {
         _state.update { it.copy(stockAlertSubFilter = sub) }
-    }
-
-    fun updateApk(context: Context) {
-        viewModelScope.launch { initConfigUseCase.downloadApk(context) }
     }
 }

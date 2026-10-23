@@ -15,14 +15,25 @@ import java.util.UUID
 import javax.inject.Inject
 
 class InitConfigUseCase @Inject constructor(private val initService: InitService) {
+
     suspend operator fun invoke(): Pair<UpdateState, String> {
         val result = initService.init()
         return checkUpdate(result)
     }
 
+    suspend fun fetchAndEvaluate(): Triple<UpdateState, String, RemoteInitConfig> {
+        val config = initService.init()
+        val (state, notes) = checkUpdate(config)
+        return Triple(state, notes, config)
+    }
+
     private fun checkUpdate(
         remote: RemoteInitConfig
     ): Pair<UpdateState, String> {
+        if (!remote.enable) {
+            return UpdateState.OK to ""
+        }
+
         val currentVersion = BuildConfig.VERSION_NAME
 
         if (compareVersions(currentVersion, remote.minSupported) < 0) {
@@ -52,37 +63,49 @@ class InitConfigUseCase @Inject constructor(private val initService: InitService
         return 0
     }
 
-    suspend fun downloadApk(context: Context) {
+    suspend fun downloadApk(context: Context): Boolean {
         val config = initService.init()
+        if (config.apkUrl.isBlank()) {
+            reportInvalidApkConfig("APK update rejected: release URL is empty")
+            return false
+        }
+
         val apkUri = Uri.parse(config.apkUrl.trim())
         if (!apkUri.scheme.equals("https", ignoreCase = true) || apkUri.host.isNullOrBlank()) {
             reportInvalidApkConfig("APK update rejected: release URL must use HTTPS")
-            return
+            return false
         }
 
         val sha256 = config.sha256.trim()
         if (!SHA256_PATTERN.matches(sha256)) {
             reportInvalidApkConfig("APK update rejected: release SHA-256 is missing or invalid")
-            return
+            return false
         }
 
         val fileName = "feliapp_update_${sha256.lowercase()}_${UUID.randomUUID()}.apk"
-        val request = DownloadManager.Request(apkUri).apply {
-            setTitle("Actualizando aplicaci?n")
-            setDescription("Descargando nueva versi?n ${config.versionName}")
-            setNotificationVisibility(
-                DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
-            )
-            setDestinationInExternalFilesDir(
-                context,
-                Environment.DIRECTORY_DOWNLOADS,
-                fileName
-            )
-            setMimeType("application/vnd.android.package-archive")
-        }
+        return try {
+            val request = DownloadManager.Request(apkUri).apply {
+                setTitle("Actualizando aplicación")
+                setDescription("Descargando nueva versión ${config.versionName}")
+                setNotificationVisibility(
+                    DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+                )
+                setDestinationInExternalFilesDir(
+                    context,
+                    Environment.DIRECTORY_DOWNLOADS,
+                    fileName
+                )
+                setMimeType("application/vnd.android.package-archive")
+            }
 
-        val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        manager.enqueue(request)
+            val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            manager.enqueue(request)
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "Error enqueuing APK download", e)
+            Firebase.crashlytics.recordException(e)
+            false
+        }
     }
 
     private fun reportInvalidApkConfig(message: String) {
