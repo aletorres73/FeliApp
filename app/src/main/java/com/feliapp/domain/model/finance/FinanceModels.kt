@@ -15,6 +15,7 @@ data class Supplier(
 enum class PurchaseStatus { DRAFT, RECEIVED, CANCELLED }
 enum class PurchasePayStatus { PENDING, PAID }
 enum class PurchaseType { UNIT, BULK }
+enum class DiscountType { PERCENT, AMOUNT }
 
 data class PurchaseItem(
     val productId: String,
@@ -27,7 +28,11 @@ data class PurchaseItem(
     val purchaseType: PurchaseType = PurchaseType.UNIT,
     val unitCost: Double,
     val bulkCost: Double? = null,
-    val subtotal: Double
+    val rawUnitCost: Double = unitCost,
+    val discountType: DiscountType = DiscountType.AMOUNT,
+    val discountValue: Double = 0.0,
+    val subtotal: Double,
+    val rawSubtotal: Double = subtotal
 )
 
 data class Purchase(
@@ -35,6 +40,8 @@ data class Purchase(
     val supplierId: String,
     val status: PurchaseStatus = PurchaseStatus.DRAFT,
     val items: List<PurchaseItem>,
+    val totalDiscountType: DiscountType = DiscountType.AMOUNT,
+    val totalDiscountValue: Double = 0.0,
     val total: Double,
     val payed: Double = 0.0,
     val debt: Double = total,

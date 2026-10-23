@@ -467,6 +467,8 @@ class FinanceRepository @Inject constructor(firebase: FirebaseService) {
         "supplierId" to supplierId,
         "status" to status.name,
         "items" to items.map { it.toFirestoreMap() },
+        "totalDiscountType" to totalDiscountType.name,
+        "totalDiscountValue" to totalDiscountValue,
         "total" to total,
         "payed" to payed,
         "debt" to debt,
@@ -487,6 +489,10 @@ class FinanceRepository @Inject constructor(firebase: FirebaseService) {
         "purchaseType" to purchaseType.name,
         "unitCost" to unitCost,
         "bulkCost" to bulkCost,
+        "rawUnitCost" to rawUnitCost,
+        "rawSubtotal" to rawSubtotal,
+        "discountType" to discountType.name,
+        "discountValue" to discountValue,
         "subtotal" to subtotal
     )
 
@@ -509,6 +515,8 @@ class FinanceRepository @Inject constructor(firebase: FirebaseService) {
         val items = (data["items"] as? List<*>)?.mapNotNull { value ->
             val item = value as? Map<*, *> ?: return@mapNotNull null
             val productId = item["productId"] as? String ?: return@mapNotNull null
+            val unitCost = item["unitCost"].asDouble() ?: 0.0
+            val subtotal = item["subtotal"].asDouble() ?: 0.0
             PurchaseItem(
                 productId = productId,
                 article = item["article"] as? String ?: "Producto",
@@ -518,9 +526,16 @@ class FinanceRepository @Inject constructor(firebase: FirebaseService) {
                 bulks = item["bulks"].asDouble() ?: 0.0,
                 unitsPerBulk = item["unitsPerBulk"].asLong()?.toInt(),
                 purchaseType = enumValueOrDefault(item["purchaseType"], PurchaseType.UNIT),
-                unitCost = item["unitCost"].asDouble() ?: 0.0,
+                unitCost = unitCost,
                 bulkCost = item["bulkCost"].asDouble(),
-                subtotal = item["subtotal"].asDouble() ?: 0.0
+                rawUnitCost = item["rawUnitCost"].asDouble() ?: unitCost,
+                discountType = enumValueOrDefault(
+                    item["discountType"],
+                    com.feliapp.domain.model.finance.DiscountType.AMOUNT
+                ),
+                discountValue = item["discountValue"].asDouble() ?: 0.0,
+                subtotal = subtotal,
+                rawSubtotal = item["rawSubtotal"].asDouble() ?: subtotal
             )
         }.orEmpty()
         val total = data["total"].asDouble() ?: 0.0
@@ -531,6 +546,11 @@ class FinanceRepository @Inject constructor(firebase: FirebaseService) {
             supplierId = data["supplierId"] as? String ?: return null,
             status = enumValueOrDefault(data["status"], PurchaseStatus.RECEIVED),
             items = items,
+            totalDiscountType = enumValueOrDefault(
+                data["totalDiscountType"],
+                com.feliapp.domain.model.finance.DiscountType.AMOUNT
+            ),
+            totalDiscountValue = data["totalDiscountValue"].asDouble() ?: 0.0,
             total = total,
             payed = payed,
             debt = debt,

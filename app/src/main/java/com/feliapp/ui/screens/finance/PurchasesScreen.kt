@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -30,7 +31,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -47,6 +47,8 @@ import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -54,7 +56,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -70,6 +71,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.feliapp.data.repositories.RotationSettingsRepository
+import com.feliapp.domain.model.finance.DiscountType
 import com.feliapp.domain.model.finance.Purchase
 import com.feliapp.domain.model.finance.PurchaseItem
 import com.feliapp.domain.model.finance.PurchaseStatus
@@ -84,6 +86,7 @@ import com.feliapp.domain.model.product.salesPerDay
 import com.feliapp.domain.model.product.stockLevel
 import com.feliapp.domain.model.product.urgencyLevel
 import com.feliapp.ui.viewmodel.FinanceViewModel
+import kotlin.math.round
 
 enum class PurchasesViewMode {
     SUPPLIER_LIST,
@@ -99,15 +102,14 @@ fun PurchasesScreen(
 ) {
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current
-    val purchaseItems = remember { mutableStateListOf<PurchaseItem>() }
 
     var viewMode by remember { mutableStateOf(PurchasesViewMode.SUPPLIER_LIST) }
     var supplierSearchQuery by remember { mutableStateOf("") }
+    var productSearchQuery by remember { mutableStateOf("") }
 
     // BottomSheet controls
     var showSupplierBottomSheet by remember { mutableStateOf(false) }
     var editingSupplier by remember { mutableStateOf<Supplier?>(null) }
-    var showProductPickerBottomSheet by remember { mutableStateOf(false) }
     var productForItem by remember { mutableStateOf<Product?>(null) }
     var showPaymentFor by remember { mutableStateOf<Purchase?>(null) }
     var showQuoteFor by remember { mutableStateOf<Purchase?>(null) }
@@ -116,17 +118,10 @@ fun PurchasesScreen(
     var showDeleteConfirmFor by remember { mutableStateOf<Purchase?>(null) }
     var showCostReviewFor by remember { mutableStateOf<Pair<Purchase, Long>?>(null) }
 
-    var draftId by remember { mutableStateOf("") }
-    var paidAmount by remember { mutableStateOf("0") }
-    var paymentType by remember { mutableStateOf(PaymentType.CASH) }
-
     LaunchedEffect(Unit) { viewModel.loadPurchases() }
 
     LaunchedEffect(state.message) {
         if (state.message == "Compra confirmada y stock actualizado." || state.message == "Borrador de compra guardado.") {
-            purchaseItems.clear()
-            draftId = ""
-            paidAmount = "0"
             if (viewMode == PurchasesViewMode.PURCHASE_NEW) {
                 viewMode = PurchasesViewMode.PURCHASE_HISTORY
             }
@@ -146,18 +141,53 @@ fun PurchasesScreen(
     }
 
     val selectedSupplier = state.selectedSupplier
+    val allActiveProducts = remember(state.products) { state.products.filter(Product::active) }
 
-    val supplierProducts = remember(state.products, selectedSupplier?.id) {
+    val supplierProducts = remember(allActiveProducts, selectedSupplier?.id) {
         val suppId = selectedSupplier?.id.orEmpty()
         if (suppId.isBlank()) {
-            state.products.filter(Product::active)
+            allActiveProducts
         } else {
-            val linked = state.products.filter { it.active && it.lastSupplierId == suppId }
-            if (linked.isNotEmpty()) linked else state.products.filter(Product::active)
+            val linked = allActiveProducts.filter { it.lastSupplierId == suppId }
+            if (linked.isNotEmpty()) linked else allActiveProducts
         }
     }
 
-    val cartTotal = purchaseItems.sumOf(PurchaseItem::subtotal)
+    val productSuggestions = remember(allActiveProducts, productSearchQuery) {
+        val q = productSearchQuery.trim()
+        if (q.isBlank()) emptyList()
+        else allActiveProducts.filter {
+            it.article.contains(q, ignoreCase = true) ||
+                    it.branch.contains(q, ignoreCase = true) ||
+                    it.id.contains(q, ignoreCase = true)
+        }.take(8)
+    }
+
+    val cartItems = state.draftItems
+    val itemsSubtotal = cartItems.sumOf { it.subtotal }
+    val totalDiscountAmount = calculateDiscountAmount(
+        itemsSubtotal,
+        state.draftTotalDiscountType,
+        state.draftTotalDiscountValue.toDoubleOrNull() ?: 0.0
+    )
+    val cartTotal = (itemsSubtotal - totalDiscountAmount).coerceAtLeast(0.0)
+
+    val draftCash = state.draftCashPayment.toDoubleOrNull() ?: 0.0
+    val draftTransfer = state.draftTransferPayment.toDoubleOrNull() ?: 0.0
+    val draftCard = state.draftCardPayment.toDoubleOrNull() ?: 0.0
+    val draftQr = state.draftQrPayment.toDoubleOrNull() ?: 0.0
+
+    val draftPaymentMethods = remember(draftCash, draftTransfer, draftCard, draftQr) {
+        listOf(
+            PaymentMethod(PaymentType.CASH, draftCash),
+            PaymentMethod(PaymentType.TRANSFER, draftTransfer),
+            PaymentMethod(PaymentType.CARD, draftCard),
+            PaymentMethod(PaymentType.QR, draftQr)
+        ).filter { it.amount > 0.0 }
+    }
+    val paid = if (state.isDraftMode) 0.0 else draftPaymentMethods.sumOf { it.amount }
+        .coerceIn(0.0, cartTotal)
+    val debt = if (state.isDraftMode) cartTotal else (cartTotal - paid).coerceAtLeast(0.0)
 
     FinancePage("Compras y Proveedores", onBack) { modifier ->
         LazyColumn(
@@ -173,7 +203,6 @@ fun PurchasesScreen(
             // =========================================================================
             if (viewMode == PurchasesViewMode.SUPPLIER_LIST) {
                 item {
-                    // Buscador de proveedores a ancho completo
                     OutlinedTextField(
                         value = supplierSearchQuery,
                         onValueChange = { supplierSearchQuery = it },
@@ -294,7 +323,6 @@ fun PurchasesScreen(
             // =========================================================================
             if (viewMode != PurchasesViewMode.SUPPLIER_LIST && selectedSupplier != null) {
                 item {
-                    // Botón de Navegación Contextual
                     OutlinedButton(
                         onClick = {
                             viewMode = PurchasesViewMode.SUPPLIER_LIST
@@ -327,7 +355,7 @@ fun PurchasesScreen(
             // VISTA 2: FORMULARIO DE NUEVO PEDIDO / COMPRA (PURCHASE_NEW)
             // =========================================================================
             if (viewMode == PurchasesViewMode.PURCHASE_NEW && selectedSupplier != null) {
-                if (draftId.isNotBlank()) {
+                if (!state.editingPurchaseId.isNullOrBlank()) {
                     item {
                         Card(
                             colors = CardDefaults.cardColors(
@@ -348,7 +376,7 @@ fun PurchasesScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        "✏️ Editando Pedido: $draftId",
+                                        "✏️ Editando Pedido: ${state.editingPurchaseId}",
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.tertiary
@@ -360,11 +388,7 @@ fun PurchasesScreen(
                                     )
                                 }
                                 OutlinedButton(
-                                    onClick = {
-                                        draftId = ""
-                                        purchaseItems.clear()
-                                        paidAmount = "0"
-                                    }
+                                    onClick = { viewModel.clearDraft() }
                                 ) {
                                     Text("✕ Cancelar", style = MaterialTheme.typography.labelSmall)
                                 }
@@ -392,152 +416,220 @@ fun PurchasesScreen(
                             Text("Ver Historial")
                         }
                     }
-                    Spacer(Modifier.height(6.dp))
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        OutlinedButton(
-                            onClick = { showProductPickerBottomSheet = true },
-                            modifier = Modifier.weight(1f),
-                            shape = MaterialTheme.shapes.large
-                        ) {
-                            Icon(
-                                Icons.Default.ShoppingCart,
-                                contentDescription = "Agregar",
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text("Agregar producto")
-                        }
 
-                        Button(
-                            onClick = {
-                                val candidates = supplierProducts
-                                    .filter { p -> p.active && p.stockLevel() != StockLevel.OK }
-                                    .sortedWith(
-                                        compareBy<Product> {
-                                            it.urgencyLevel(
+                    // BUSCADOR / ESCÁNER RÁPIDO DIRECTO EN PANTALLA
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = productSearchQuery,
+                        onValueChange = { productSearchQuery = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Buscar o escanear producto...") },
+                        placeholder = { Text("Código, marca o artículo...") },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Default.Search,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        },
+                        trailingIcon = {
+                            if (productSearchQuery.isNotEmpty()) {
+                                IconButton(onClick = { productSearchQuery = "" }) {
+                                    Icon(Icons.Default.Clear, contentDescription = "Limpiar")
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = MaterialTheme.shapes.large
+                    )
+
+                    // SUGERENCIAS DE AUTOCOMPLETADO DIRECTO
+                    if (productSuggestions.isNotEmpty()) {
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                            ),
+                            shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp)
+                        ) {
+                            Column(modifier = Modifier.padding(8.dp)) {
+                                productSuggestions.forEach { product ->
+                                    val isSupplierHabitual =
+                                        selectedSupplier?.id?.isNotBlank() == true && product.lastSupplierId == selectedSupplier.id
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                addFastProductToDraft(product, viewModel)
+                                                productSearchQuery = ""
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = if (product.branch.isNotBlank()) "${product.article} · ${product.branch}" else product.article,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "Costo base: ${money(product.cost.toDouble())}",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                if (isSupplierHabitual) {
+                                                    Surface(
+                                                        shape = CircleShape,
+                                                        color = MaterialTheme.colorScheme.primaryContainer
+                                                    ) {
+                                                        Text(
+                                                            "⭐ Habitual",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                            modifier = Modifier.padding(
+                                                                horizontal = 6.dp,
+                                                                vertical = 2.dp
+                                                            )
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        Text(
+                                            "+ Añadir",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    HorizontalDivider(
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(
+                                            alpha = 0.3f
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = {
+                            val candidates = supplierProducts
+                                .filter { p -> p.active && p.stockLevel() != StockLevel.OK }
+                                .sortedWith(
+                                    compareBy<Product> { it.urgencyLevel(now, rotationSettings) }
+                                        .thenByDescending { it.salesPerDay(now, rotationSettings) }
+                                        .thenByDescending {
+                                            it.dailyProfitImpact(
                                                 now,
                                                 rotationSettings
                                             )
                                         }
-                                            .thenByDescending {
-                                                it.salesPerDay(
-                                                    now,
-                                                    rotationSettings
-                                                )
-                                            }
-                                            .thenByDescending {
-                                                it.dailyProfitImpact(
-                                                    now,
-                                                    rotationSettings
-                                                )
-                                            }
-                                            .thenBy { it.stockLevel() }
-                                    )
+                                        .thenBy { it.stockLevel() }
+                                )
 
-                                candidates.forEach { product ->
-                                    val exists = purchaseItems.any { it.productId == product.id }
-                                    if (!exists) {
-                                        val daily = product.salesPerDay(now, rotationSettings)
-                                        val targetDays = rotationSettings.targetDaysOfStock
-                                        val needed = if (product.saleWeight) {
-                                            val projectedKg = daily * targetDays
-                                            if (projectedKg > 0f) {
-                                                maxOf(projectedKg - product.weight, 5.0f).toDouble()
-                                            } else {
-                                                if (product.weight <= 0f) 5.0 else 0.0
-                                            }
+                            candidates.forEach { product ->
+                                val exists = cartItems.any { it.productId == product.id }
+                                if (!exists) {
+                                    val daily = product.salesPerDay(now, rotationSettings)
+                                    val targetDays = rotationSettings.targetDaysOfStock
+                                    val needed = if (product.saleWeight) {
+                                        val projectedKg = daily * targetDays
+                                        if (projectedKg > 0f) {
+                                            maxOf(projectedKg - product.weight, 5.0f).toDouble()
                                         } else {
-                                            val projectedUnits =
-                                                kotlin.math.ceil(daily * targetDays).toInt()
-                                            if (projectedUnits > 0) {
-                                                maxOf(projectedUnits - product.stock, 5).toDouble()
-                                            } else {
-                                                if (product.stock <= 0) 10.0 else (5 - product.stock).toDouble()
-                                                    .coerceAtLeast(1.0)
-                                            }
+                                            if (product.weight <= 0f) 5.0 else 0.0
                                         }
-                                        if (needed > 0.0) {
-                                            purchaseItems.add(
-                                                PurchaseItem(
-                                                    productId = product.id,
-                                                    article = product.article,
-                                                    branch = product.branch,
-                                                    quantity = needed,
-                                                    saleWeight = product.saleWeight,
-                                                    unitCost = product.cost.toDouble(),
-                                                    subtotal = needed * product.cost.toDouble()
-                                                )
-                                            )
+                                    } else {
+                                        val projectedUnits =
+                                            kotlin.math.ceil(daily * targetDays).toInt()
+                                        if (projectedUnits > 0) {
+                                            maxOf(projectedUnits - product.stock, 5).toDouble()
+                                        } else {
+                                            if (product.stock <= 0) 10.0 else (5 - product.stock).toDouble()
+                                                .coerceAtLeast(1.0)
                                         }
                                     }
-                                }
-                            },
-                            modifier = Modifier.weight(1f),
-                            shape = MaterialTheme.shapes.large
-                        ) {
-                            Text("Cargar sugeridos")
-                        }
-                    }
-                }
-
-                items(
-                    purchaseItems,
-                    key = { "cart-${it.productId}-${purchaseItems.indexOf(it)}" }
-                ) { item ->
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                        ),
-                        shape = MaterialTheme.shapes.large,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .padding(12.dp)
-                                .fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                val itemTitle =
-                                    if (item.branch.isNotBlank()) "${item.article} · ${item.branch}" else item.article
-                                Text(
-                                    itemTitle,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    "Cantidad: ${formatQuantity(item.quantity)} ${if (item.saleWeight) "kg" else "uds"} · Costo u: ${
-                                        money(
-                                            item.unitCost
+                                    if (needed > 0.0) {
+                                        val rawCost = roundMoney(product.cost.toDouble())
+                                        val rawSubtotal =
+                                            roundMoney(if (product.saleWeight) rawCost * 10.0 else rawCost)
+                                        viewModel.addDraftItem(
+                                            PurchaseItem(
+                                                productId = product.id,
+                                                article = product.article,
+                                                branch = product.branch,
+                                                quantity = needed,
+                                                saleWeight = product.saleWeight,
+                                                unitCost = rawCost,
+                                                rawUnitCost = rawCost,
+                                                rawSubtotal = rawSubtotal,
+                                                discountType = DiscountType.AMOUNT,
+                                                discountValue = 0.0,
+                                                subtotal = rawSubtotal
+                                            )
                                         )
-                                    }",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    "Subtotal: ${money(item.subtotal)}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
+                                    }
+                                }
                             }
-                            TextButton(onClick = { purchaseItems.remove(item) }) {
-                                Text("Quitar", color = MaterialTheme.colorScheme.error)
-                            }
-                        }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.large
+                    ) {
+                        Text("Cargar sugeridos")
                     }
                 }
 
-                if (purchaseItems.isNotEmpty()) {
+                // TARJETAS INTERACTIVAS DEL CARRITO CON EDICIÓN DINÁMICA
+                items(
+                    cartItems,
+                    key = { "cart-${it.productId}" }
+                ) { item ->
+                    InteractiveCartItemCard(
+                        item = item,
+                        onUpdate = { transform ->
+                            viewModel.updateDraftItem(
+                                item.productId,
+                                transform
+                            )
+                        },
+                        onRemove = { viewModel.removeDraftItem(item.productId) }
+                    )
+                }
+
+                if (cartItems.isEmpty()) {
+                    item {
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                            ),
+                            shape = MaterialTheme.shapes.large,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                "Escanea, busca o selecciona un producto para comenzar.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(28.dp),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                        }
+                    }
+                } else {
                     item {
                         Card(
                             colors = CardDefaults.cardColors(
                                 containerColor = MaterialTheme.colorScheme.primaryContainer.copy(
-                                    alpha = 0.4f
+                                    alpha = 0.35f
                                 )
                             ),
                             shape = MaterialTheme.shapes.large,
@@ -546,42 +638,202 @@ fun PurchasesScreen(
                                 .padding(vertical = 4.dp)
                         ) {
                             Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Text(
-                                    "Total de la Compra: ${money(cartTotal)}",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                OutlinedTextField(
-                                    value = paidAmount,
-                                    onValueChange = { paidAmount = it },
-                                    label = { Text("Pago inicial abonado (0 para crédito)") },
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    singleLine = true
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    FilterChip(
-                                        selected = paymentType == PaymentType.CASH,
-                                        onClick = { paymentType = PaymentType.CASH },
-                                        label = { Text("Efectivo") }
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "Resumen de Orden",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
                                     )
-                                    FilterChip(
-                                        selected = paymentType == PaymentType.TRANSFER,
-                                        onClick = { paymentType = PaymentType.TRANSFER },
-                                        label = { Text("Transferencia") }
+
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = if (state.isDraftMode) "📝 Pedido" else "📥 Ingreso",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (state.isDraftMode) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Switch(
+                                            checked = state.isDraftMode,
+                                            onCheckedChange = { viewModel.setDraftMode(it) },
+                                            colors = SwitchDefaults.colors(
+                                                checkedThumbColor = MaterialTheme.colorScheme.tertiary,
+                                                checkedTrackColor = MaterialTheme.colorScheme.tertiaryContainer
+                                            )
+                                        )
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        "Subtotal acumulado",
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                    Text(
+                                        money(itemsSubtotal),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold
                                     )
                                 }
+
+                                // DESCUENTO TOTAL DE ORDEN
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "Dto total",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    FilterChip(
+                                        selected = state.draftTotalDiscountType == DiscountType.PERCENT,
+                                        onClick = { viewModel.setDraftTotalDiscountType(DiscountType.PERCENT) },
+                                        label = { Text("%") }
+                                    )
+                                    FilterChip(
+                                        selected = state.draftTotalDiscountType == DiscountType.AMOUNT,
+                                        onClick = { viewModel.setDraftTotalDiscountType(DiscountType.AMOUNT) },
+                                        label = { Text("$") }
+                                    )
+                                    OutlinedTextField(
+                                        value = state.draftTotalDiscountValue,
+                                        onValueChange = { viewModel.setDraftTotalDiscountValue(it) },
+                                        label = { Text("Valor dto") },
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f),
+                                        shape = MaterialTheme.shapes.large
+                                    )
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "Total Estimado",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        money(cartTotal),
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = if (state.isDraftMode) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
+                                    )
+                                }
+
+                                if (!state.isDraftMode) {
+                                    Text(
+                                        "Desglose de Pago (Efectivo / Transferencia / Tarjeta / QR):",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedTextField(
+                                            value = state.draftCashPayment,
+                                            onValueChange = { viewModel.setDraftCashPayment(it) },
+                                            label = { Text("Efectivo") },
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                            singleLine = true,
+                                            modifier = Modifier.weight(1f),
+                                            shape = MaterialTheme.shapes.large
+                                        )
+                                        OutlinedTextField(
+                                            value = state.draftTransferPayment,
+                                            onValueChange = { viewModel.setDraftTransferPayment(it) },
+                                            label = { Text("Transferencia") },
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                            singleLine = true,
+                                            modifier = Modifier.weight(1f),
+                                            shape = MaterialTheme.shapes.large
+                                        )
+                                    }
+
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedTextField(
+                                            value = state.draftCardPayment,
+                                            onValueChange = { viewModel.setDraftCardPayment(it) },
+                                            label = { Text("Tarjeta") },
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                            singleLine = true,
+                                            modifier = Modifier.weight(1f),
+                                            shape = MaterialTheme.shapes.large
+                                        )
+                                        OutlinedTextField(
+                                            value = state.draftQrPayment,
+                                            onValueChange = { viewModel.setDraftQrPayment(it) },
+                                            label = { Text("QR") },
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                            singleLine = true,
+                                            modifier = Modifier.weight(1f),
+                                            shape = MaterialTheme.shapes.large
+                                        )
+                                    }
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            "Pago Abonado Total",
+                                            style = MaterialTheme.typography.bodyMedium
+                                        )
+                                        Text(
+                                            money(paid),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            "Saldo que irá a deuda",
+                                            style = MaterialTheme.typography.bodyMedium
+                                        )
+                                        Text(
+                                            money(debt),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (debt > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+
                                 Button(
                                     onClick = {
-                                        val activePurchase = buildPurchase(
-                                            draftId.ifBlank { "PUR-${System.currentTimeMillis()}" },
-                                            selectedSupplier.id,
-                                            purchaseItems.toList(),
-                                            cartTotal
+                                        val activePurchase = buildPurchaseObject(
+                                            docId = state.editingPurchaseId
+                                                ?: "PUR-${System.currentTimeMillis()}",
+                                            supplierId = selectedSupplier.id,
+                                            items = cartItems,
+                                            totalDiscountType = state.draftTotalDiscountType,
+                                            totalDiscountValue = state.draftTotalDiscountValue.toDoubleOrNull()
+                                                ?: 0.0,
+                                            total = cartTotal,
+                                            isDraft = state.isDraftMode,
+                                            paid = paid,
+                                            paymentMethods = draftPaymentMethods
                                         )
                                         showQuoteFor = activePurchase
                                     },
@@ -603,6 +855,7 @@ fun PurchasesScreen(
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
+
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     modifier = Modifier.fillMaxWidth()
@@ -611,11 +864,18 @@ fun PurchasesScreen(
                                         enabled = !state.isActionInProgress,
                                         onClick = {
                                             viewModel.savePurchaseDraft(
-                                                buildPurchase(
-                                                    draftId.ifBlank { "PUR-${System.currentTimeMillis()}" },
-                                                    selectedSupplier.id,
-                                                    purchaseItems.toList(),
-                                                    cartTotal
+                                                buildPurchaseObject(
+                                                    docId = state.editingPurchaseId
+                                                        ?: "PUR-${System.currentTimeMillis()}",
+                                                    supplierId = selectedSupplier.id,
+                                                    items = cartItems,
+                                                    totalDiscountType = state.draftTotalDiscountType,
+                                                    totalDiscountValue = state.draftTotalDiscountValue.toDoubleOrNull()
+                                                        ?: 0.0,
+                                                    total = cartTotal,
+                                                    isDraft = true,
+                                                    paid = 0.0,
+                                                    paymentMethods = null
                                                 )
                                             )
                                         },
@@ -626,24 +886,20 @@ fun PurchasesScreen(
                                     Button(
                                         enabled = !state.isActionInProgress,
                                         onClick = {
-                                            val paid = paidAmount.toDoubleOrNull() ?: 0.0
-                                            val methods = if (paid > 0.0) listOf(
-                                                PaymentMethod(
-                                                    paymentType,
-                                                    paid
-                                                )
-                                            ) else null
-                                            val purchaseToConfirm = buildPurchase(
-                                                draftId.ifBlank { "PUR-${System.currentTimeMillis()}" },
-                                                selectedSupplier.id,
-                                                purchaseItems.toList(),
-                                                cartTotal
-                                            ).copy(
-                                                payed = paid,
-                                                debt = cartTotal - paid,
-                                                paymentMethod = methods
+                                            val purchaseToConfirm = buildPurchaseObject(
+                                                docId = state.editingPurchaseId
+                                                    ?: "PUR-${System.currentTimeMillis()}",
+                                                supplierId = selectedSupplier.id,
+                                                items = cartItems,
+                                                totalDiscountType = state.draftTotalDiscountType,
+                                                totalDiscountValue = state.draftTotalDiscountValue.toDoubleOrNull()
+                                                    ?: 0.0,
+                                                total = cartTotal,
+                                                isDraft = state.isDraftMode,
+                                                paid = paid,
+                                                paymentMethods = draftPaymentMethods
                                             )
-                                            val hasCostChanges = purchaseItems.any { item ->
+                                            val hasCostChanges = cartItems.any { item ->
                                                 val old =
                                                     state.products.find { it.id == item.productId }
                                                 old != null && kotlin.math.abs(old.cost.toDouble() - item.unitCost) > 0.001
@@ -654,12 +910,24 @@ fun PurchasesScreen(
                                                     System.currentTimeMillis()
                                                 )
                                             } else {
-                                                viewModel.confirmPurchase(purchaseToConfirm)
+                                                if (state.isDraftMode) {
+                                                    viewModel.savePurchaseDraft(purchaseToConfirm)
+                                                } else {
+                                                    viewModel.confirmPurchase(purchaseToConfirm)
+                                                }
                                             }
                                         },
                                         modifier = Modifier.weight(1f),
                                         shape = MaterialTheme.shapes.large
-                                    ) { Text("Confirmar") }
+                                    ) {
+                                        Text(
+                                            if (state.editingPurchaseId != null) {
+                                                if (state.isDraftMode) "💾 Guardar Pedido" else "📥 Confirmar Ingreso"
+                                            } else {
+                                                if (state.isDraftMode) "Guardar Borrador" else "Confirmar Ingreso"
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -680,16 +948,14 @@ fun PurchasesScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            "Historial de Pedidos de ${selectedSupplier.name}",
+                            "Historial de Pedidos",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
                         TextButton(
                             onClick = {
-                                purchaseItems.clear()
-                                draftId = ""
-                                paidAmount = "0"
+                                viewModel.clearDraft()
                                 viewMode = PurchasesViewMode.PURCHASE_NEW
                             }
                         ) {
@@ -721,9 +987,7 @@ fun PurchasesScreen(
                                 )
                                 Button(
                                     onClick = {
-                                        purchaseItems.clear()
-                                        draftId = ""
-                                        paidAmount = "0"
+                                        viewModel.clearDraft()
                                         viewMode = PurchasesViewMode.PURCHASE_NEW
                                     },
                                     modifier = Modifier.padding(top = 8.dp)
@@ -738,7 +1002,7 @@ fun PurchasesScreen(
                 items(supplierPurchases, key = { "purchase-${it.docId}" }) { purchase ->
                     PurchaseHistoryCard(
                         purchase = purchase,
-                        isBeingEdited = draftId == purchase.docId,
+                        isBeingEdited = state.editingPurchaseId == purchase.docId,
                         busy = state.isActionInProgress,
                         onViewDetail = {
                             if (purchase.status == PurchaseStatus.DRAFT) {
@@ -748,10 +1012,7 @@ fun PurchasesScreen(
                             }
                         },
                         onResume = {
-                            draftId = purchase.docId
-                            purchaseItems.clear()
-                            purchaseItems.addAll(purchase.items)
-                            paidAmount = "0"
+                            viewModel.loadPurchaseForEditing(purchase)
                             viewMode = PurchasesViewMode.PURCHASE_NEW
                         },
                         onReceive = {
@@ -786,7 +1047,7 @@ fun PurchasesScreen(
     }
 
     // =========================================================================
-    // BOTTOM SHEETS DE LA PANTALLA (Material 3 ModalBottomSheet)
+    // BOTTOM SHEETS DE LA PANTALLA
     // =========================================================================
 
     if (showSupplierBottomSheet) {
@@ -807,27 +1068,7 @@ fun PurchasesScreen(
         )
     }
 
-    if (showProductPickerBottomSheet) {
-        ProductPickerBottomSheet(
-            products = supplierProducts,
-            onDismiss = { showProductPickerBottomSheet = false },
-            onSelect = { product ->
-                productForItem = product
-                showProductPickerBottomSheet = false
-            }
-        )
-    }
 
-    productForItem?.let { product ->
-        PurchaseItemBottomSheet(
-            product = product,
-            onDismiss = { productForItem = null },
-            onAdd = { item ->
-                purchaseItems.add(item)
-                productForItem = null
-            }
-        )
-    }
 
     showQuoteFor?.let { purchase ->
         val supp = state.suppliers.find { it.id == purchase.supplierId } ?: selectedSupplier
@@ -839,11 +1080,7 @@ fun PurchasesScreen(
             onDismiss = { showQuoteFor = null },
             onEditInScreen = if (purchase.status == PurchaseStatus.DRAFT) {
                 {
-                    viewModel.selectSupplier(supp)
-                    draftId = purchase.docId
-                    purchaseItems.clear()
-                    purchaseItems.addAll(purchase.items)
-                    paidAmount = "0"
+                    viewModel.loadPurchaseForEditing(purchase)
                     viewMode = PurchasesViewMode.PURCHASE_NEW
                     showQuoteFor = null
                 }
@@ -870,14 +1107,12 @@ fun PurchasesScreen(
             supplierName = supp?.name.orEmpty(),
             busy = state.isActionInProgress,
             onDismiss = { showReceiveFor = null },
-            onConfirmReceive = { initialPaid, type, selectedDate ->
-                val methods =
-                    if (initialPaid > 0.0) listOf(PaymentMethod(type, initialPaid)) else null
+            onConfirmReceive = { initialPaid, paymentMethods, selectedDate ->
                 val purchaseToConfirm = purchase.copy(
                     status = PurchaseStatus.RECEIVED,
                     payed = initialPaid,
                     debt = purchase.total - initialPaid,
-                    paymentMethod = methods,
+                    paymentMethod = paymentMethods.ifEmpty { null },
                     receivedAt = selectedDate
                 )
                 val hasCostChanges = purchase.items.any { item ->
@@ -893,11 +1128,7 @@ fun PurchasesScreen(
             },
             onRegisterPayment = null,
             onEditInScreen = {
-                viewModel.selectSupplier(supp)
-                draftId = purchase.docId
-                purchaseItems.clear()
-                purchaseItems.addAll(purchase.items)
-                paidAmount = "0"
+                viewModel.loadPurchaseForEditing(purchase)
                 viewMode = PurchasesViewMode.PURCHASE_NEW
                 showReceiveFor = null
             }
@@ -929,12 +1160,12 @@ fun PurchasesScreen(
             busy = state.isActionInProgress,
             onDismiss = { showDetailModalFor = null },
             onConfirmReceive = null,
-            onRegisterPayment = { amount, type, selectedDate ->
+            onRegisterPayment = { amount, methods, selectedDate ->
                 viewModel.registerPurchasePayment(
                     purchase.docId,
                     purchase.supplierId,
                     amount,
-                    listOf(PaymentMethod(type, amount)),
+                    methods,
                     selectedDate
                 )
                 showDetailModalFor = null
@@ -947,12 +1178,12 @@ fun PurchasesScreen(
             purchase = purchase,
             busy = state.isActionInProgress,
             onDismiss = { showPaymentFor = null },
-            onPay = { amount, type ->
+            onPay = { amount, methods ->
                 viewModel.registerPurchasePayment(
                     purchase.docId,
                     purchase.supplierId,
                     amount,
-                    listOf(PaymentMethod(type, amount))
+                    methods
                 )
                 showPaymentFor = null
             }
@@ -965,19 +1196,434 @@ fun PurchasesScreen(
             onDismiss = { showDeleteConfirmFor = null },
             onConfirmDelete = {
                 viewModel.deletePurchaseDraft(purchase.docId)
-                if (draftId == purchase.docId) {
-                    draftId = ""
-                    purchaseItems.clear()
-                }
                 showDeleteConfirmFor = null
             }
         )
     }
 }
 
+private fun roundMoney(v: Double): Double = round(v * 100.0) / 100.0
+
+private fun formatInputNumber(value: Double?): String {
+    if (value == null || value == 0.0) return "0"
+    val rounded = round(value * 100.0) / 100.0
+    return if (rounded == rounded.toLong().toDouble()) {
+        rounded.toLong().toString()
+    } else {
+        String.format(java.util.Locale.US, "%.2f", rounded).trimEnd('0').trimEnd('.')
+    }
+}
+
 // =========================================================================
-// TARJETA DE LISTADO DE PROVEEDORES CON ACCIONES DIRECTAS
+// TARJETA INTERACTIVA DE ÍTEM DEL CARRITO CON EDICIÓN DIRECTA
 // =========================================================================
+
+@Composable
+private fun InteractiveCartItemCard(
+    item: PurchaseItem,
+    onUpdate: ((PurchaseItem) -> PurchaseItem) -> Unit,
+    onRemove: () -> Unit
+) {
+    val isBulk = item.purchaseType == PurchaseType.BULK
+
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        ),
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    if (item.branch.isNotBlank()) {
+                        Text(
+                            item.branch.uppercase(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Text(
+                        item.article,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                IconButton(onClick = onRemove) {
+                    Icon(
+                        Icons.Default.Clear,
+                        contentDescription = "Quitar",
+                        tint = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+
+            // CONMUTADOR POR UNIDAD / POR BULTO
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = !isBulk,
+                    onClick = {
+                        onUpdate { current ->
+                            val rawCost = roundMoney(current.rawUnitCost)
+                            val qty = 1.0
+                            val rawSub = roundMoney(qty * rawCost)
+                            val sub = roundMoney(
+                                (rawSub - calculateDiscountAmount(
+                                    rawSub,
+                                    current.discountType,
+                                    current.discountValue
+                                )).coerceAtLeast(0.0)
+                            )
+                            current.copy(
+                                purchaseType = PurchaseType.UNIT,
+                                bulks = 0.0,
+                                bulkCost = null,
+                                quantity = qty,
+                                unitCost = if (qty > 0) roundMoney(sub / qty) else rawCost,
+                                rawSubtotal = rawSub,
+                                subtotal = sub
+                            )
+                        }
+                    },
+                    label = { Text("Por Unidad") }
+                )
+                FilterChip(
+                    selected = isBulk,
+                    onClick = {
+                        onUpdate { current ->
+                            val units = current.unitsPerBulk ?: 1
+                            val bCost =
+                                roundMoney(current.bulkCost ?: (current.rawUnitCost * units))
+                            val bulks = 1.0
+                            val qty = bulks * units
+                            val rawSub = roundMoney(bulks * bCost)
+                            val rawCost =
+                                if (units > 0) roundMoney(bCost / units) else current.rawUnitCost
+                            val sub = roundMoney(
+                                (rawSub - calculateDiscountAmount(
+                                    rawSub,
+                                    current.discountType,
+                                    current.discountValue
+                                )).coerceAtLeast(0.0)
+                            )
+                            current.copy(
+                                purchaseType = PurchaseType.BULK,
+                                bulks = bulks,
+                                bulkCost = bCost,
+                                quantity = qty,
+                                rawUnitCost = rawCost,
+                                unitCost = if (qty > 0) roundMoney(sub / qty) else rawCost,
+                                rawSubtotal = rawSub,
+                                subtotal = sub
+                            )
+                        }
+                    },
+                    label = { Text("Por Bulto") }
+                )
+            }
+
+            if (isBulk) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = item.unitsPerBulk?.let { formatInputNumber(it.toDouble()) } ?: "",
+                        onValueChange = { valStr ->
+                            val units = valStr.toIntOrNull() ?: 1
+                            onUpdate { current ->
+                                val bulks = current.bulks
+                                val bCost =
+                                    roundMoney(current.bulkCost ?: (current.rawUnitCost * units))
+                                val qty = bulks * units
+                                val rawSub = roundMoney(bulks * bCost)
+                                val rawCost =
+                                    if (units > 0) roundMoney(bCost / units) else current.rawUnitCost
+                                val sub = roundMoney(
+                                    (rawSub - calculateDiscountAmount(
+                                        rawSub,
+                                        current.discountType,
+                                        current.discountValue
+                                    )).coerceAtLeast(0.0)
+                                )
+                                current.copy(
+                                    unitsPerBulk = units,
+                                    quantity = qty,
+                                    rawUnitCost = rawCost,
+                                    rawSubtotal = rawSub,
+                                    subtotal = sub,
+                                    unitCost = if (qty > 0) roundMoney(sub / qty) else rawCost
+                                )
+                            }
+                        },
+                        label = { Text("U/Bulto") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                        shape = MaterialTheme.shapes.large
+                    )
+
+                    OutlinedTextField(
+                        value = item.bulkCost?.let { formatInputNumber(it) } ?: "",
+                        onValueChange = { valStr ->
+                            val bCost = roundMoney(valStr.toDoubleOrNull() ?: 0.0)
+                            onUpdate { current ->
+                                val units = current.unitsPerBulk ?: 1
+                                val bulks = current.bulks
+                                val qty = bulks * units
+                                val rawSub = roundMoney(bulks * bCost)
+                                val rawCost = if (units > 0) roundMoney(bCost / units) else 0.0
+                                val sub = roundMoney(
+                                    (rawSub - calculateDiscountAmount(
+                                        rawSub,
+                                        current.discountType,
+                                        current.discountValue
+                                    )).coerceAtLeast(0.0)
+                                )
+                                current.copy(
+                                    bulkCost = bCost,
+                                    rawUnitCost = rawCost,
+                                    rawSubtotal = rawSub,
+                                    subtotal = sub,
+                                    unitCost = if (qty > 0) roundMoney(sub / qty) else rawCost
+                                )
+                            }
+                        },
+                        label = { Text("Costo x bulto") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                        shape = MaterialTheme.shapes.large
+                    )
+
+                    OutlinedTextField(
+                        value = formatInputNumber(item.bulks),
+                        onValueChange = { valStr ->
+                            val bulks = valStr.toDoubleOrNull() ?: 0.0
+                            onUpdate { current ->
+                                val units = current.unitsPerBulk ?: 1
+                                val bCost =
+                                    roundMoney(current.bulkCost ?: (current.rawUnitCost * units))
+                                val qty = bulks * units
+                                val rawSub = roundMoney(bulks * bCost)
+                                val sub = roundMoney(
+                                    (rawSub - calculateDiscountAmount(
+                                        rawSub,
+                                        current.discountType,
+                                        current.discountValue
+                                    )).coerceAtLeast(0.0)
+                                )
+                                current.copy(
+                                    bulks = bulks,
+                                    quantity = qty,
+                                    rawSubtotal = rawSub,
+                                    subtotal = sub,
+                                    unitCost = if (qty > 0) roundMoney(sub / qty) else current.rawUnitCost
+                                )
+                            }
+                        },
+                        label = { Text("Bultos") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                        shape = MaterialTheme.shapes.large
+                    )
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = formatInputNumber(item.quantity),
+                        onValueChange = { valStr ->
+                            val qty = valStr.toDoubleOrNull() ?: 0.0
+                            onUpdate { current ->
+                                val rawSub = roundMoney(qty * current.rawUnitCost)
+                                val sub = roundMoney(
+                                    (rawSub - calculateDiscountAmount(
+                                        rawSub,
+                                        current.discountType,
+                                        current.discountValue
+                                    )).coerceAtLeast(0.0)
+                                )
+                                current.copy(
+                                    quantity = qty,
+                                    rawSubtotal = rawSub,
+                                    subtotal = sub,
+                                    unitCost = if (qty > 0) roundMoney(sub / qty) else current.rawUnitCost
+                                )
+                            }
+                        },
+                        label = { Text(if (item.saleWeight) "Cant. (kg)" else "Cantidad") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                        shape = MaterialTheme.shapes.large
+                    )
+
+                    OutlinedTextField(
+                        value = formatInputNumber(item.rawUnitCost),
+                        onValueChange = { valStr ->
+                            val rawCost = roundMoney(valStr.toDoubleOrNull() ?: 0.0)
+                            onUpdate { current ->
+                                val rawSub = roundMoney(current.quantity * rawCost)
+                                val sub = roundMoney(
+                                    (rawSub - calculateDiscountAmount(
+                                        rawSub,
+                                        current.discountType,
+                                        current.discountValue
+                                    )).coerceAtLeast(0.0)
+                                )
+                                current.copy(
+                                    rawUnitCost = rawCost,
+                                    rawSubtotal = rawSub,
+                                    subtotal = sub,
+                                    unitCost = if (current.quantity > 0) roundMoney(sub / current.quantity) else rawCost
+                                )
+                            }
+                        },
+                        label = { Text("Costo unitario") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                        shape = MaterialTheme.shapes.large
+                    )
+                }
+            }
+
+            // CONTROLES DE DESCUENTO POR ÍTEM (% / $)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Descuento:",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FilterChip(
+                    selected = item.discountType == DiscountType.PERCENT,
+                    onClick = {
+                        onUpdate { current ->
+                            val sub = (current.rawSubtotal - calculateDiscountAmount(
+                                current.rawSubtotal,
+                                DiscountType.PERCENT,
+                                current.discountValue
+                            )).coerceAtLeast(0.0)
+                            current.copy(
+                                discountType = DiscountType.PERCENT,
+                                subtotal = sub,
+                                unitCost = if (current.quantity > 0) sub / current.quantity else current.rawUnitCost
+                            )
+                        }
+                    },
+                    label = { Text("%") }
+                )
+                FilterChip(
+                    selected = item.discountType == DiscountType.AMOUNT,
+                    onClick = {
+                        onUpdate { current ->
+                            val sub = (current.rawSubtotal - calculateDiscountAmount(
+                                current.rawSubtotal,
+                                DiscountType.AMOUNT,
+                                current.discountValue
+                            )).coerceAtLeast(0.0)
+                            current.copy(
+                                discountType = DiscountType.AMOUNT,
+                                subtotal = sub,
+                                unitCost = if (current.quantity > 0) sub / current.quantity else current.rawUnitCost
+                            )
+                        }
+                    },
+                    label = { Text("$") }
+                )
+                OutlinedTextField(
+                    value = formatInputNumber(item.discountValue),
+                    onValueChange = { valStr ->
+                        val dVal = valStr.toDoubleOrNull() ?: 0.0
+                        onUpdate { current ->
+                            val sub = (current.rawSubtotal - calculateDiscountAmount(
+                                current.rawSubtotal,
+                                current.discountType,
+                                dVal
+                            )).coerceAtLeast(0.0)
+                            current.copy(
+                                discountValue = dVal,
+                                subtotal = sub,
+                                unitCost = if (current.quantity > 0) sub / current.quantity else current.rawUnitCost
+                            )
+                        }
+                    },
+                    label = { Text("Valor dto") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                    shape = MaterialTheme.shapes.large
+                )
+            }
+
+            // BANDEROLA DE SUBTOTAL DEL ÍTEM
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Subtotal ítem",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            money(item.subtotal),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                    Text(
+                        "Cantidad total: ${formatQuantity(item.quantity)} ${if (item.saleWeight) "kg" else "uds"} · Costo u. efec: ${
+                            money(
+                                item.unitCost
+                            )
+                        }",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+// =========================================================================
+// TARJETAS Y COMPONENTES SECUNDARIOS
+// =========================================================================
+
+private fun getSupplierInitials(name: String): String {
+    val parts = name.split(" ").filter(String::isNotBlank)
+    return when {
+        parts.size >= 2 -> (parts[0].take(1) + parts[1].take(1)).uppercase()
+        parts.size == 1 -> parts[0].take(2).uppercase()
+        else -> "P"
+    }
+}
 
 @Composable
 private fun SupplierListItemCard(
@@ -1100,10 +1746,6 @@ private fun SupplierListItemCard(
         }
     }
 }
-
-// =========================================================================
-// TARJETA DE RESUMEN DE PROVEEDOR SELECCIONADO
-// =========================================================================
 
 @Composable
 private fun SupplierSummaryCard(
@@ -1237,19 +1879,6 @@ private fun SupplierSummaryCard(
         }
     }
 }
-
-private fun getSupplierInitials(name: String): String {
-    val parts = name.split(" ").filter(String::isNotBlank)
-    return when {
-        parts.size >= 2 -> (parts[0].take(1) + parts[1].take(1)).uppercase()
-        parts.size == 1 -> parts[0].take(2).uppercase()
-        else -> "P"
-    }
-}
-
-// =========================================================================
-// TARJETA DE ITEM DEL HISTORIAL DE COMPRAS
-// =========================================================================
 
 @Composable
 private fun PurchaseHistoryCard(
@@ -1465,7 +2094,7 @@ private fun PurchaseHistoryCard(
 }
 
 // =========================================================================
-// MODALES BOTTOM SHEET
+// MODALES BOTTOM SHEET (CON SOPORTE PARA PAGOS MIXTOS MULTI-MEDIO)
 // =========================================================================
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1534,233 +2163,7 @@ private fun SupplierBottomSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ProductPickerBottomSheet(
-    products: List<Product>,
-    onDismiss: () -> Unit,
-    onSelect: (Product) -> Unit
-) {
-    var query by remember { mutableStateOf("") }
-    val filteredProducts = remember(products, query) {
-        if (query.isBlank()) products
-        else products.filter {
-            it.article.contains(query, ignoreCase = true) || it.branch.contains(
-                query,
-                ignoreCase = true
-            )
-        }
-    }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                "Seleccionar Producto para Compra",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Buscar producto") },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                singleLine = true,
-                shape = MaterialTheme.shapes.large
-            )
-
-            HorizontalDivider()
-
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(300.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                items(filteredProducts, key = Product::id) { product ->
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                        ),
-                        shape = MaterialTheme.shapes.large,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelect(product) }
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            val titleText =
-                                if (product.branch.isNotBlank()) "${product.article} · ${product.branch}" else product.article
-                            Text(
-                                titleText,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                "Costo base: ${money(product.cost.toDouble())}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun PurchaseItemBottomSheet(
-    product: Product,
-    onDismiss: () -> Unit,
-    onAdd: (PurchaseItem) -> Unit
-) {
-    var bulk by remember(product) { mutableStateOf(false) }
-    var quantity by remember(product) { mutableStateOf("1") }
-    var unitCost by remember(product) { mutableStateOf(product.cost.toString()) }
-    var unitsPerBulk by remember(product) { mutableStateOf((product.unitsPerBulk ?: 1).toString()) }
-    var bulkCost by remember(product) {
-        mutableStateOf(
-            (product.bulkCost ?: (product.cost * (product.unitsPerBulk ?: 1))).toString()
-        )
-    }
-    val parsedQuantity = quantity.toDoubleOrNull() ?: 0.0
-    val units = unitsPerBulk.toIntOrNull() ?: 0
-    val parsedCost = unitCost.toDoubleOrNull() ?: 0.0
-    val parsedBulkCost = bulkCost.toDoubleOrNull() ?: 0.0
-    val quantityIsValid =
-        parsedQuantity > 0.0 && (product.saleWeight || parsedQuantity == parsedQuantity.toLong()
-            .toDouble())
-    val valid = quantityIsValid && if (bulk) units > 0 && parsedBulkCost > 0.0 else parsedCost > 0.0
-
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                product.article + if (product.branch.isNotBlank()) " · ${product.branch}" else "",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-            HorizontalDivider()
-
-            if (!product.saleWeight) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = !bulk,
-                        onClick = { bulk = false },
-                        label = { Text("Por Unidad") }
-                    )
-                    FilterChip(
-                        selected = bulk,
-                        onClick = { bulk = true },
-                        label = { Text("Por Bulto") }
-                    )
-                }
-            }
-            OutlinedTextField(
-                value = quantity,
-                onValueChange = { quantity = it },
-                label = { Text(if (bulk) "Cantidad de bultos" else "Cantidad${if (product.saleWeight) " (kg)" else ""}") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large
-            )
-            if (bulk) {
-                OutlinedTextField(
-                    value = unitsPerBulk,
-                    onValueChange = { unitsPerBulk = it },
-                    label = { Text("Unidades por bulto") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large
-                )
-                OutlinedTextField(
-                    value = bulkCost,
-                    onValueChange = { bulkCost = it },
-                    label = { Text("Costo por bulto") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large
-                )
-            } else {
-                OutlinedTextField(
-                    value = unitCost,
-                    onValueChange = { unitCost = it },
-                    label = { Text("Costo unitario") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large
-                )
-            }
-            Text(
-                "Subtotal: ${money(if (bulk) parsedQuantity * parsedBulkCost else parsedQuantity * parsedCost)}",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
-
-            Row(
-                horizontalArrangement = Arrangement.End,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                TextButton(onClick = onDismiss) { Text("Cancelar") }
-                Spacer(Modifier.width(8.dp))
-                Button(
-                    enabled = valid,
-                    onClick = {
-                        val actualQuantity = if (bulk) parsedQuantity * units else parsedQuantity
-                        val itemCost = if (bulk) parsedBulkCost / units else parsedCost
-                        val subtotal =
-                            if (bulk) parsedQuantity * parsedBulkCost else parsedQuantity * parsedCost
-                        onAdd(
-                            PurchaseItem(
-                                productId = product.id,
-                                article = product.article,
-                                branch = product.branch,
-                                quantity = actualQuantity,
-                                saleWeight = product.saleWeight,
-                                bulks = if (bulk) parsedQuantity else 0.0,
-                                unitsPerBulk = if (bulk) units else product.unitsPerBulk,
-                                purchaseType = if (bulk) PurchaseType.BULK else PurchaseType.UNIT,
-                                unitCost = itemCost,
-                                bulkCost = if (bulk) parsedBulkCost else null,
-                                subtotal = subtotal
-                            )
-                        )
-                    },
-                    shape = MaterialTheme.shapes.large
-                ) {
-                    Text("Agregar al Carrito")
-                }
-            }
-        }
-    }
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1911,7 +2314,6 @@ private fun PurchaseQuoteBottomSheet(
                 )
             }
 
-            // Opciones Inteligentes de Compartir
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -1994,6 +2396,7 @@ private fun PurchaseQuoteBottomSheet(
     }
 }
 
+// BOTTOM SHEET CON SOPORTE COMPLETO PARA PAGOS MIXTOS (Efectivo, Transferencia, Tarjeta, QR)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PurchaseDetailBottomSheet(
@@ -2001,19 +2404,36 @@ private fun PurchaseDetailBottomSheet(
     supplierName: String,
     busy: Boolean,
     onDismiss: () -> Unit,
-    onConfirmReceive: ((Double, PaymentType, Long) -> Unit)?,
-    onRegisterPayment: ((Double, PaymentType, Long) -> Unit)?,
+    onConfirmReceive: ((Double, List<PaymentMethod>, Long) -> Unit)?,
+    onRegisterPayment: ((Double, List<PaymentMethod>, Long) -> Unit)?,
     onEditInScreen: (() -> Unit)? = null
 ) {
     val isDraft = purchase.status == PurchaseStatus.DRAFT
     val hasPendingDebt = purchase.debt > 0.0
 
-    var paidAmountText by remember(purchase.docId) {
-        mutableStateOf(if (isDraft) "0" else if (hasPendingDebt) purchase.debt.toString() else "0")
-    }
-    var selectedType by remember(purchase.docId) { mutableStateOf(PaymentType.CASH) }
+    var cashAmountText by remember(purchase.docId) { mutableStateOf("") }
+    var transferAmountText by remember(purchase.docId) { mutableStateOf("") }
+    var cardAmountText by remember(purchase.docId) { mutableStateOf("") }
+    var qrAmountText by remember(purchase.docId) { mutableStateOf("") }
     var paymentDate by remember(purchase.docId) { mutableStateOf(System.currentTimeMillis()) }
-    val parsedAmount = paidAmountText.toDoubleOrNull() ?: 0.0
+
+    val cash = cashAmountText.toDoubleOrNull() ?: 0.0
+    val transfer = transferAmountText.toDoubleOrNull() ?: 0.0
+    val card = cardAmountText.toDoubleOrNull() ?: 0.0
+    val qr = qrAmountText.toDoubleOrNull() ?: 0.0
+
+    val totalPaymentCalculated = cash + transfer + card + qr
+    val targetTotal = if (isDraft) purchase.total else purchase.debt
+
+    val paymentMethods = remember(cash, transfer, card, qr) {
+        listOf(
+            PaymentMethod(PaymentType.CASH, cash),
+            PaymentMethod(PaymentType.TRANSFER, transfer),
+            PaymentMethod(PaymentType.CARD, card),
+            PaymentMethod(PaymentType.QR, qr)
+        ).filter { it.amount > 0.0 }
+    }
+
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val modalTitle = when {
@@ -2073,7 +2493,6 @@ private fun PurchaseDetailBottomSheet(
                 }
             }
 
-            // Lista de Artículos comprados
             Text(
                 "Artículos del pedido (${purchase.items.size}):",
                 style = MaterialTheme.typography.titleSmall,
@@ -2138,23 +2557,48 @@ private fun PurchaseDetailBottomSheet(
 
             HorizontalDivider()
 
-            Text(
-                "Fecha de pago / recepción: ${dateOnly(paymentDate)}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontWeight = FontWeight.SemiBold
-            )
-
-            val saldoText = when {
-                isDraft -> ""
-                else -> " · Saldo: ${money(purchase.debt)}"
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    "Total Compra",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    money(purchase.total),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
             }
 
-            Text(
-                "Total Compra: ${money(purchase.total)}$saldoText",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold
-            )
+            if (!isDraft) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Monto pagado", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        money(purchase.payed),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Saldo pendiente", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        money(purchase.debt),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (purchase.debt > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
 
             if (!isDraft && !hasPendingDebt) {
                 Row(
@@ -2168,53 +2612,101 @@ private fun PurchaseDetailBottomSheet(
                     }
                 }
             } else {
-                OutlinedTextField(
-                    value = paidAmountText,
-                    onValueChange = { paidAmountText = it },
-                    label = { Text(if (isDraft) "Pago abonado en este acto (0 para crédito)" else "Monto a abonar") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large
+                Text(
+                    "Desglose de Pago (Efectivo / Transferencia / Tarjeta / QR):",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = selectedType == PaymentType.CASH,
-                        onClick = { selectedType = PaymentType.CASH },
-                        label = { Text("Efectivo") }
+                    OutlinedTextField(
+                        value = cashAmountText,
+                        onValueChange = { cashAmountText = it },
+                        label = { Text("Efectivo") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                        shape = MaterialTheme.shapes.large
                     )
-                    FilterChip(
-                        selected = selectedType == PaymentType.TRANSFER,
-                        onClick = { selectedType = PaymentType.TRANSFER },
-                        label = { Text("Transferencia") }
+                    OutlinedTextField(
+                        value = transferAmountText,
+                        onValueChange = { transferAmountText = it },
+                        label = { Text("Transferencia") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                        shape = MaterialTheme.shapes.large
                     )
                 }
 
-                if (isDraft) {
-                    val remainingDebt = purchase.total - parsedAmount
-                    Text(
-                        "Saldo que quedará: ${money(remainingDebt)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (remainingDebt > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = cardAmountText,
+                        onValueChange = { cardAmountText = it },
+                        label = { Text("Tarjeta") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                        shape = MaterialTheme.shapes.large
+                    )
+                    OutlinedTextField(
+                        value = qrAmountText,
+                        onValueChange = { qrAmountText = it },
+                        label = { Text("QR") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                        shape = MaterialTheme.shapes.large
                     )
                 }
 
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Total Abonado Ahora:",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        money(totalPaymentCalculated),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                val remainingDebt = (targetTotal - totalPaymentCalculated).coerceAtLeast(0.0)
+                Text(
+                    "Saldo que quedará pendiente: ${money(remainingDebt)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (remainingDebt > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                )
+
+                Row(
                     horizontalArrangement = Arrangement.End,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp)
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     TextButton(onClick = onDismiss) { Text("Cancelar") }
                     Spacer(Modifier.width(8.dp))
                     Button(
-                        enabled = !busy && if (isDraft) parsedAmount >= 0.0 && parsedAmount <= purchase.total else parsedAmount > 0.0 && parsedAmount <= purchase.debt,
+                        enabled = !busy && totalPaymentCalculated >= 0.0 && totalPaymentCalculated <= targetTotal && (isDraft || totalPaymentCalculated > 0.0),
                         onClick = {
                             if (isDraft) {
-                                onConfirmReceive?.invoke(parsedAmount, selectedType, paymentDate)
+                                onConfirmReceive?.invoke(
+                                    totalPaymentCalculated,
+                                    paymentMethods,
+                                    paymentDate
+                                )
                             } else {
-                                onRegisterPayment?.invoke(parsedAmount, selectedType, paymentDate)
+                                onRegisterPayment?.invoke(
+                                    totalPaymentCalculated,
+                                    paymentMethods,
+                                    paymentDate
+                                )
                             }
                         },
                         shape = MaterialTheme.shapes.large
@@ -2330,11 +2822,28 @@ private fun PurchasePaymentBottomSheet(
     purchase: Purchase,
     busy: Boolean,
     onDismiss: () -> Unit,
-    onPay: (Double, PaymentType) -> Unit
+    onPay: (Double, List<PaymentMethod>) -> Unit
 ) {
-    var amount by remember(purchase.docId) { mutableStateOf(maxOf(0.0, purchase.debt).toString()) }
-    var type by remember(purchase.docId) { mutableStateOf(PaymentType.CASH) }
-    val value = amount.toDoubleOrNull() ?: 0.0
+    var cashText by remember(purchase.docId) { mutableStateOf("") }
+    var transferText by remember(purchase.docId) { mutableStateOf("") }
+    var cardText by remember(purchase.docId) { mutableStateOf("") }
+    var qrText by remember(purchase.docId) { mutableStateOf("") }
+
+    val cash = cashText.toDoubleOrNull() ?: 0.0
+    val transfer = transferText.toDoubleOrNull() ?: 0.0
+    val card = cardText.toDoubleOrNull() ?: 0.0
+    val qr = qrText.toDoubleOrNull() ?: 0.0
+
+    val totalCalculated = cash + transfer + card + qr
+    val paymentMethods = remember(cash, transfer, card, qr) {
+        listOf(
+            PaymentMethod(PaymentType.CASH, cash),
+            PaymentMethod(PaymentType.TRANSFER, transfer),
+            PaymentMethod(PaymentType.CARD, card),
+            PaymentMethod(PaymentType.QR, qr)
+        ).filter { it.amount > 0.0 }
+    }
+
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
@@ -2357,9 +2866,10 @@ private fun PurchasePaymentBottomSheet(
             HorizontalDivider()
 
             Text(
-                "Saldo con proveedor: ${money(purchase.debt)}",
+                "Deuda pendiente: ${money(purchase.debt)}",
                 style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.error
             )
 
             if (purchase.debt <= 0) {
@@ -2379,25 +2889,68 @@ private fun PurchasePaymentBottomSheet(
                     }
                 }
             } else {
-                OutlinedTextField(
-                    value = amount,
-                    onValueChange = { amount = it },
-                    label = { Text("Importe a abonar") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large
+                Text(
+                    "Ingresa los importes por medio de pago:",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold
                 )
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = type == PaymentType.CASH,
-                        onClick = { type = PaymentType.CASH },
-                        label = { Text("Efectivo") }
+                    OutlinedTextField(
+                        value = cashText,
+                        onValueChange = { cashText = it },
+                        label = { Text("Efectivo") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                        shape = MaterialTheme.shapes.large
                     )
-                    FilterChip(
-                        selected = type == PaymentType.TRANSFER,
-                        onClick = { type = PaymentType.TRANSFER },
-                        label = { Text("Transferencia") }
+                    OutlinedTextField(
+                        value = transferText,
+                        onValueChange = { transferText = it },
+                        label = { Text("Transferencia") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                        shape = MaterialTheme.shapes.large
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = cardText,
+                        onValueChange = { cardText = it },
+                        label = { Text("Tarjeta") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                        shape = MaterialTheme.shapes.large
+                    )
+                    OutlinedTextField(
+                        value = qrText,
+                        onValueChange = { qrText = it },
+                        label = { Text("QR") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                        shape = MaterialTheme.shapes.large
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        "Total Abonado:",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        money(totalCalculated),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
 
@@ -2410,8 +2963,8 @@ private fun PurchasePaymentBottomSheet(
                     TextButton(onClick = onDismiss) { Text("Cancelar") }
                     Spacer(Modifier.width(8.dp))
                     Button(
-                        enabled = !busy && value > 0.0 && value <= purchase.debt,
-                        onClick = { onPay(value, type) },
+                        enabled = !busy && totalCalculated > 0.0 && totalCalculated <= purchase.debt,
+                        onClick = { onPay(totalCalculated, paymentMethods) },
                         shape = MaterialTheme.shapes.large
                     ) {
                         Text("Registrar Pago")
@@ -2479,58 +3032,75 @@ private fun DeleteDraftConfirmBottomSheet(
 }
 
 // =========================================================================
-// HELPER FUNCTIONS
+// FUNCIONES AUXILIARES DE CÁLCULO Y CONSTRUCCIÓN
 // =========================================================================
 
-private fun buildPurchase(
-    id: String,
+private fun addFastProductToDraft(product: Product, viewModel: FinanceViewModel) {
+    val rawCost = roundMoney(product.cost.toDouble())
+    val rawSubtotal = roundMoney(if (product.saleWeight) rawCost * 10.0 else rawCost)
+    val newItem = PurchaseItem(
+        productId = product.id,
+        article = product.article,
+        branch = product.branch,
+        quantity = 1.0,
+        saleWeight = product.saleWeight,
+        bulks = 0.0,
+        unitsPerBulk = product.unitsPerBulk,
+        purchaseType = PurchaseType.UNIT,
+        unitCost = rawCost,
+        bulkCost = product.bulkCost,
+        rawUnitCost = rawCost,
+        rawSubtotal = rawSubtotal,
+        discountType = DiscountType.AMOUNT,
+        discountValue = 0.0,
+        subtotal = rawSubtotal
+    )
+    viewModel.addDraftItem(newItem)
+}
+
+private fun buildPurchaseObject(
+    docId: String,
     supplierId: String,
     items: List<PurchaseItem>,
-    total: Double
-) = Purchase(
-    docId = id,
-    supplierId = supplierId,
-    status = PurchaseStatus.DRAFT,
-    items = items,
-    total = total,
-    debt = total
-)
+    totalDiscountType: DiscountType,
+    totalDiscountValue: Double,
+    total: Double,
+    isDraft: Boolean,
+    paid: Double,
+    paymentMethods: List<PaymentMethod>?
+): Purchase {
+    val methods = if (!isDraft && paid > 0.0) paymentMethods else null
+    val debt = if (isDraft) total else (total - paid).coerceAtLeast(0.0)
+    val status = if (isDraft) PurchaseStatus.DRAFT else PurchaseStatus.RECEIVED
+    return Purchase(
+        docId = docId,
+        supplierId = supplierId,
+        status = status,
+        items = items,
+        totalDiscountType = totalDiscountType,
+        totalDiscountValue = totalDiscountValue,
+        total = total,
+        payed = if (isDraft) 0.0 else paid,
+        debt = debt,
+        payStatus = if (isDraft) com.feliapp.domain.model.finance.PurchasePayStatus.PENDING else (if (debt <= 0.0) com.feliapp.domain.model.finance.PurchasePayStatus.PAID else com.feliapp.domain.model.finance.PurchasePayStatus.PENDING),
+        paymentMethod = methods,
+        createdAt = System.currentTimeMillis()
+    )
+}
 
-private fun generateWhatsAppText(
-    purchase: Purchase,
-    supplierName: String
-): String {
-    val dateStr = dateOnly(purchase.createdAt)
-    val sb = StringBuilder()
-    sb.append("📦 *PEDIDO DE MERCADERÍA*\n")
-    if (purchase.docId.isNotBlank()) sb.append("ID: ${purchase.docId}\n")
-    sb.append("Fecha: $dateStr\n")
-    if (supplierName.isNotBlank()) sb.append("Proveedor: $supplierName\n")
-    sb.append("----------------------------------------\n")
-
-    purchase.items.forEachIndexed { index, item ->
-        val branchText = if (item.branch.isNotBlank()) "[${item.branch.uppercase()}] " else ""
-        sb.append("${index + 1}. *${branchText}${item.article}*\n")
-        if (item.purchaseType == PurchaseType.BULK) {
-            val bulksStr = formatQuantity(item.bulks)
-            val totalQtyStr = formatQuantity(item.quantity)
-            val unitLabel = if (item.saleWeight) "kg" else "uds"
-            val unitsPerBulk = item.unitsPerBulk ?: 1
-            sb.append("   • Cantidad: $bulksStr bulto(s) ($unitsPerBulk u/bulto = $totalQtyStr $unitLabel)\n")
-            val bulkCost = item.bulkCost ?: (item.unitCost * unitsPerBulk)
-            sb.append("   • Precio x bulto: ${money(bulkCost)} (Unit: ${money(item.unitCost)})\n")
-        } else {
-            val qtyStr = formatQuantity(item.quantity)
-            val unitLabel = if (item.saleWeight) "kg" else "unidades"
-            sb.append("   • Cantidad: $qtyStr $unitLabel\n")
-            sb.append("   • Precio unitario: ${money(item.unitCost)}\n")
-        }
-        sb.append("   • Subtotal: ${money(item.subtotal)}\n\n")
+private fun calculateDiscountAmount(
+    rawValue: Double,
+    discountType: DiscountType,
+    discountValue: Double
+): Double {
+    val value = discountValue.coerceAtLeast(0.0)
+    val discounted = if (discountType == DiscountType.PERCENT) {
+        rawValue * (1.0 - (value.coerceAtMost(100.0) / 100.0))
+    } else {
+        rawValue - value
     }
-
-    sb.append("----------------------------------------\n")
-    sb.append("💰 *TOTAL ESTIMADO: ${money(purchase.total)}*")
-    return sb.toString()
+    val discountAmount = rawValue - discounted
+    return round(discountAmount.coerceAtLeast(0.0) * 100.0) / 100.0
 }
 
 private fun shareViaWhatsApp(context: Context, phone: String, text: String) {
@@ -2575,4 +3145,51 @@ private fun shareViaShareSheet(context: Context, text: String, title: String = "
     } catch (e: Exception) {
         Toast.makeText(context, "No se pudo compartir: ${e.message}", Toast.LENGTH_SHORT).show()
     }
+}
+
+private fun generateWhatsAppText(
+    purchase: Purchase,
+    supplierName: String
+): String {
+    val dateStr = dateOnly(purchase.createdAt)
+    val sb = StringBuilder()
+    sb.append("📦 *PEDIDO DE MERCADERÍA*\n")
+    if (purchase.docId.isNotBlank()) sb.append("ID: ${purchase.docId}\n")
+    sb.append("Fecha: $dateStr\n")
+    if (supplierName.isNotBlank()) sb.append("Proveedor: $supplierName\n")
+    sb.append("----------------------------------------\n")
+
+    purchase.items.forEachIndexed { index, item ->
+        val branchText = if (item.branch.isNotBlank()) "[${item.branch.uppercase()}] " else ""
+        sb.append("${index + 1}. *${branchText}${item.article}*\n")
+        if (item.purchaseType == PurchaseType.BULK) {
+            val bulksStr = formatQuantity(item.bulks)
+            val totalQtyStr = formatQuantity(item.quantity)
+            val unitLabel = if (item.saleWeight) "kg" else "uds"
+            val unitsPerBulk = item.unitsPerBulk ?: 1
+            sb.append("   • Cantidad: $bulksStr bulto(s) ($unitsPerBulk u/bulto = $totalQtyStr $unitLabel)\n")
+            val bulkCost = item.bulkCost ?: (item.unitCost * unitsPerBulk)
+            sb.append("   • Precio x bulto: ${money(bulkCost)} (Unit: ${money(item.unitCost)})\n")
+        } else {
+            val qtyStr = formatQuantity(item.quantity)
+            val unitLabel = if (item.saleWeight) "kg" else "unidades"
+            sb.append("   • Cantidad: $qtyStr $unitLabel\n")
+            sb.append("   • Precio unitario: ${money(item.unitCost)}\n")
+        }
+        if (item.discountValue > 0) {
+            val discLabel =
+                if (item.discountType == DiscountType.PERCENT) "${item.discountValue}%" else "$${item.discountValue}"
+            sb.append("   • Descuento: $discLabel\n")
+        }
+        sb.append("   • Subtotal: ${money(item.subtotal)}\n\n")
+    }
+
+    sb.append("----------------------------------------\n")
+    if (purchase.totalDiscountValue > 0) {
+        val totalDiscLabel =
+            if (purchase.totalDiscountType == DiscountType.PERCENT) "${purchase.totalDiscountValue}%" else "$${purchase.totalDiscountValue}"
+        sb.append("🏷️ Descuento general: $totalDiscLabel\n")
+    }
+    sb.append("💰 *TOTAL ESTIMADO: ${money(purchase.total)}*")
+    return sb.toString()
 }

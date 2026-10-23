@@ -39,6 +39,15 @@ class FinanceViewModel @Inject constructor(
         val supplierPurchases: List<Purchase> = emptyList(),
         val supplierPurchasesLimit: Int = 10,
         val hasMoreSupplierPurchases: Boolean = false,
+        val draftItems: List<com.feliapp.domain.model.finance.PurchaseItem> = emptyList(),
+        val isDraftMode: Boolean = false,
+        val editingPurchaseId: String? = null,
+        val draftCashPayment: String = "",
+        val draftTransferPayment: String = "",
+        val draftCardPayment: String = "",
+        val draftQrPayment: String = "",
+        val draftTotalDiscountType: com.feliapp.domain.model.finance.DiscountType = com.feliapp.domain.model.finance.DiscountType.AMOUNT,
+        val draftTotalDiscountValue: String = "0",
         val expenses: List<Expense> = emptyList(),
         val notifications: List<com.feliapp.domain.model.finance.AppNotification> = emptyList(),
         val dashboard: FinanceDashboard? = null,
@@ -175,6 +184,153 @@ class FinanceViewModel @Inject constructor(
         }
     }
 
+    fun setDraftItems(items: List<com.feliapp.domain.model.finance.PurchaseItem>) {
+        _state.update { it.copy(draftItems = items) }
+    }
+
+    fun addDraftItem(item: com.feliapp.domain.model.finance.PurchaseItem) {
+        _state.update { current ->
+            val existingIndex = current.draftItems.indexOfFirst { it.productId == item.productId }
+            val updatedItems = if (existingIndex >= 0) {
+                current.draftItems.mapIndexed { index, existing ->
+                    if (index == existingIndex) {
+                        val newQty = existing.quantity + item.quantity
+                        val rawSubtotal = newQty * existing.rawUnitCost
+                        val discountedSubtotal = applyDiscount(
+                            rawSubtotal,
+                            existing.discountType,
+                            existing.discountValue
+                        )
+                        existing.copy(
+                            quantity = newQty,
+                            rawSubtotal = rawSubtotal,
+                            subtotal = discountedSubtotal
+                        )
+                    } else existing
+                }
+            } else {
+                current.draftItems + item
+            }
+            current.copy(draftItems = updatedItems)
+        }
+    }
+
+    fun updateDraftItem(
+        productId: String,
+        transform: (com.feliapp.domain.model.finance.PurchaseItem) -> com.feliapp.domain.model.finance.PurchaseItem
+    ) {
+        _state.update { current ->
+            val updated = current.draftItems.map { item ->
+                if (item.productId == productId) transform(item) else item
+            }
+            current.copy(draftItems = updated)
+        }
+    }
+
+    fun removeDraftItem(productId: String) {
+        _state.update { current ->
+            current.copy(draftItems = current.draftItems.filter { it.productId != productId })
+        }
+    }
+
+    fun setDraftMode(isDraft: Boolean) {
+        _state.update { it.copy(isDraftMode = isDraft) }
+    }
+
+    fun setEditingPurchaseId(id: String?) {
+        _state.update { it.copy(editingPurchaseId = id) }
+    }
+
+    fun setDraftCashPayment(value: String) {
+        _state.update { it.copy(draftCashPayment = value) }
+    }
+
+    fun setDraftTransferPayment(value: String) {
+        _state.update { it.copy(draftTransferPayment = value) }
+    }
+
+    fun setDraftCardPayment(value: String) {
+        _state.update { it.copy(draftCardPayment = value) }
+    }
+
+    fun setDraftQrPayment(value: String) {
+        _state.update { it.copy(draftQrPayment = value) }
+    }
+
+    fun setDraftTotalDiscountType(type: com.feliapp.domain.model.finance.DiscountType) {
+        _state.update { it.copy(draftTotalDiscountType = type) }
+    }
+
+    fun setDraftTotalDiscountValue(value: String) {
+        _state.update { it.copy(draftTotalDiscountValue = value) }
+    }
+
+    fun clearDraft() {
+        _state.update {
+            it.copy(
+                draftItems = emptyList(),
+                isDraftMode = false,
+                editingPurchaseId = null,
+                draftCashPayment = "",
+                draftTransferPayment = "",
+                draftCardPayment = "",
+                draftQrPayment = "",
+                draftTotalDiscountValue = "0"
+            )
+        }
+    }
+
+    fun loadPurchaseForEditing(purchase: Purchase) {
+        val mappedItems = purchase.items.map { item ->
+            item.copy(
+                rawUnitCost = if (item.rawUnitCost > 0) item.rawUnitCost else item.unitCost,
+                rawSubtotal = if (item.rawSubtotal > 0) item.rawSubtotal else item.subtotal
+            )
+        }
+        val cash =
+            purchase.paymentMethod?.find { it.type == com.feliapp.domain.model.order.PaymentType.CASH }?.amount?.takeIf { it > 0 }
+                ?.toString().orEmpty()
+        val transfer =
+            purchase.paymentMethod?.find { it.type == com.feliapp.domain.model.order.PaymentType.TRANSFER }?.amount?.takeIf { it > 0 }
+                ?.toString().orEmpty()
+        val card =
+            purchase.paymentMethod?.find { it.type == com.feliapp.domain.model.order.PaymentType.CARD }?.amount?.takeIf { it > 0 }
+                ?.toString().orEmpty()
+        val qr =
+            purchase.paymentMethod?.find { it.type == com.feliapp.domain.model.order.PaymentType.QR }?.amount?.takeIf { it > 0 }
+                ?.toString().orEmpty()
+
+        _state.update {
+            it.copy(
+                draftItems = mappedItems,
+                selectedSupplier = it.suppliers.find { s -> s.id == purchase.supplierId }
+                    ?: it.selectedSupplier,
+                isDraftMode = true,
+                editingPurchaseId = purchase.docId,
+                draftCashPayment = cash,
+                draftTransferPayment = transfer,
+                draftCardPayment = card,
+                draftQrPayment = qr,
+                draftTotalDiscountType = purchase.totalDiscountType,
+                draftTotalDiscountValue = purchase.totalDiscountValue.toString()
+            )
+        }
+    }
+
+    private fun applyDiscount(
+        rawVal: Double,
+        type: com.feliapp.domain.model.finance.DiscountType,
+        valStr: Double
+    ): Double {
+        val value = valStr.coerceAtLeast(0.0)
+        val discounted = if (type == com.feliapp.domain.model.finance.DiscountType.PERCENT) {
+            rawVal * (1.0 - (value.coerceAtMost(100.0) / 100.0))
+        } else {
+            rawVal - value
+        }
+        return kotlin.math.round(discounted.coerceAtLeast(0.0) * 100.0) / 100.0
+    }
+
     fun loadExpenses() {
         load("No se pudieron cargar los gastos.") {
             _state.update { it.copy(expenses = repository.getExpenses()) }
@@ -199,15 +355,26 @@ class FinanceViewModel @Inject constructor(
 
     fun savePurchaseDraft(purchase: Purchase) = action("Borrador de compra guardado.", {
         repository.savePurchaseDraft(purchase)
-    }, ::refreshPurchases)
+    }) {
+        clearDraft()
+        refreshPurchases()
+    }
 
     fun confirmPurchase(purchase: Purchase) = action("Compra confirmada y stock actualizado.", {
         repository.confirmPurchase(purchase)
-    }, ::refreshPurchases)
+    }) {
+        clearDraft()
+        refreshPurchases()
+    }
 
     fun deletePurchaseDraft(purchaseId: String) = action("Borrador eliminado.", {
         repository.deletePurchaseDraft(purchaseId)
-    }, ::refreshPurchases)
+    }) {
+        if (_state.value.editingPurchaseId == purchaseId) {
+            clearDraft()
+        }
+        refreshPurchases()
+    }
 
     fun registerPurchasePayment(
         purchaseId: String,
