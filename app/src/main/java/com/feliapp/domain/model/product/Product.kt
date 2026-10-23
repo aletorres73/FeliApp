@@ -175,11 +175,21 @@ fun Product.salesPerDay(
     return totalSold / analysisDaysWindow(now, settings)
 }
 
+fun Product.unitProfit(): Float {
+    return if (price > 0f && cost > 0f && price >= cost) {
+        price - cost
+    } else if (cost > 0f && gains > 0f) {
+        cost * (gains / 100f)
+    } else {
+        gains
+    }
+}
+
 fun Product.dailyProfitImpact(
     now: Long = System.currentTimeMillis(),
     settings: RotationSettings = RotationSettings()
 ): Float {
-    return salesPerDay(now, settings) * gains
+    return salesPerDay(now, settings) * unitProfit()
 }
 
 enum class UrgencyLevel { HIGH, MEDIUM, LOW }
@@ -194,8 +204,8 @@ fun Product.urgencyLevel(
     val sales = salesPerDay(now, settings)
 
     return when {
-        impact > 100f || sales >= settings.highRotationThreshold -> UrgencyLevel.HIGH
-        impact > 30f || sales >= settings.mediumRotationThreshold -> UrgencyLevel.MEDIUM
+        impact >= settings.highDailyProfitThreshold || sales >= settings.highRotationThreshold -> UrgencyLevel.HIGH
+        impact >= settings.mediumDailyProfitThreshold || sales >= settings.mediumRotationThreshold -> UrgencyLevel.MEDIUM
         else -> UrgencyLevel.LOW
     }
 }

@@ -5,5 +5,7 @@ data class RotationSettings(
     val inactivityDays: Int = 20,
     val highRotationThreshold: Float = 0.4f,
     val mediumRotationThreshold: Float = 0.1f,
-    val targetDaysOfStock: Int = 14
+    val targetDaysOfStock: Int = 14,
+    val highDailyProfitThreshold: Float = 5000f,
+    val mediumDailyProfitThreshold: Float = 1500f
 )

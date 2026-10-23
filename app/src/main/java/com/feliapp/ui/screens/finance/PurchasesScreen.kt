@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
@@ -36,10 +37,12 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -61,16 +64,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import com.feliapp.data.repositories.RotationSettingsRepository
 import com.feliapp.domain.model.finance.DiscountType
 import com.feliapp.domain.model.finance.Purchase
 import com.feliapp.domain.model.finance.PurchaseItem
@@ -101,7 +105,6 @@ fun PurchasesScreen(
     onBack: () -> Unit
 ) {
     val state by viewModel.state.collectAsState()
-    val context = LocalContext.current
 
     var viewMode by remember { mutableStateOf(PurchasesViewMode.SUPPLIER_LIST) }
     var supplierSearchQuery by remember { mutableStateOf("") }
@@ -128,8 +131,7 @@ fun PurchasesScreen(
         }
     }
 
-    val rotationRepo = remember(context) { RotationSettingsRepository(context) }
-    val rotationSettings = remember(rotationRepo) { rotationRepo.getSettings() }
+    val rotationSettings = state.rotationSettings
     val now = System.currentTimeMillis()
 
     val filteredSuppliers = remember(state.suppliers, supplierSearchQuery) {
@@ -537,7 +539,7 @@ fun PurchasesScreen(
                                         .thenBy { it.stockLevel() }
                                 )
 
-                            candidates.forEach { product ->
+                            candidates.reversed().forEach { product ->
                                 val exists = cartItems.any { it.productId == product.id }
                                 if (!exists) {
                                     val daily = product.salesPerDay(now, rotationSettings)
@@ -561,8 +563,7 @@ fun PurchasesScreen(
                                     }
                                     if (needed > 0.0) {
                                         val rawCost = roundMoney(product.cost.toDouble())
-                                        val rawSubtotal =
-                                            roundMoney(if (product.saleWeight) rawCost * 10.0 else rawCost)
+                                        val rawSubtotal = roundMoney(needed * rawCost)
                                         viewModel.addDraftItem(
                                             PurchaseItem(
                                                 productId = product.id,
@@ -570,12 +571,15 @@ fun PurchasesScreen(
                                                 branch = product.branch,
                                                 quantity = needed,
                                                 saleWeight = product.saleWeight,
+                                                unitsPerBulk = product.unitsPerBulk,
+                                                bulkCost = product.bulkCost,
                                                 unitCost = rawCost,
                                                 rawUnitCost = rawCost,
                                                 rawSubtotal = rawSubtotal,
                                                 discountType = DiscountType.AMOUNT,
                                                 discountValue = 0.0,
-                                                subtotal = rawSubtotal
+                                                subtotal = rawSubtotal,
+                                                previousCost = product.cost.toDouble()
                                             )
                                         )
                                     }
@@ -594,8 +598,11 @@ fun PurchasesScreen(
                     cartItems,
                     key = { "cart-${it.productId}" }
                 ) { item ->
+                    val product = state.products.find { it.id == item.productId }
+                    val prevCost = product?.cost?.toDouble() ?: item.previousCost
                     InteractiveCartItemCard(
                         item = item,
+                        previousCost = prevCost,
                         onUpdate = { transform ->
                             viewModel.updateDraftItem(
                                 item.productId,
@@ -1215,12 +1222,108 @@ private fun formatInputNumber(value: Double?): String {
 }
 
 // =========================================================================
-// TARJETA INTERACTIVA DE ÍTEM DEL CARRITO CON EDICIÓN DIRECTA
+// TARJETA INTERACTIVA DE ÍTEM DEL CARRITO CON EDICIÓN DIRECTA Y STEPPERS
 // =========================================================================
+
+@Composable
+private fun NumericStepperField(
+    value: Double,
+    onValueChange: (Double) -> Unit,
+    label: String,
+    step: Double = 1.0,
+    minVal: Double = 0.0,
+    modifier: Modifier = Modifier
+) {
+    var textState by remember { mutableStateOf(formatInputNumber(value)) }
+    var isFocused by remember { mutableStateOf(false) }
+
+    LaunchedEffect(value) {
+        if (!isFocused) {
+            textState = formatInputNumber(value)
+        }
+    }
+
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        FilledIconButton(
+            onClick = {
+                val newVal = (value - step).coerceAtLeast(minVal)
+                val rounded = roundMoney(newVal)
+                textState = formatInputNumber(rounded)
+                onValueChange(rounded)
+            },
+            enabled = value > minVal,
+            modifier = Modifier.size(28.dp),
+            colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        ) {
+            Icon(
+                imageVector = Icons.Default.Remove,
+                contentDescription = "Restar $label",
+                modifier = Modifier.size(14.dp)
+            )
+        }
+
+        OutlinedTextField(
+            value = textState,
+            onValueChange = { input ->
+                textState = input
+                val normalized = input.replace(',', '.').trim()
+                if (normalized.isEmpty()) {
+                    onValueChange(0.0)
+                } else {
+                    val parsed = normalized.toDoubleOrNull()
+                    if (parsed != null && parsed >= minVal) {
+                        onValueChange(roundMoney(parsed))
+                    }
+                }
+            },
+            label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            singleLine = true,
+            modifier = Modifier
+                .weight(1f)
+                .onFocusChanged { focusState ->
+                    isFocused = focusState.isFocused
+                    if (!focusState.isFocused) {
+                        textState = formatInputNumber(value)
+                    }
+                },
+            shape = MaterialTheme.shapes.medium,
+            textStyle = MaterialTheme.typography.bodyMedium.copy(textAlign = TextAlign.Center)
+        )
+
+        FilledIconButton(
+            onClick = {
+                val newVal = value + step
+                val rounded = roundMoney(newVal)
+                textState = formatInputNumber(rounded)
+                onValueChange(rounded)
+            },
+            modifier = Modifier.size(28.dp),
+            colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        ) {
+            Icon(
+                imageVector = Icons.Default.Add,
+                contentDescription = "Sumar $label",
+                modifier = Modifier.size(14.dp)
+            )
+        }
+    }
+}
 
 @Composable
 private fun InteractiveCartItemCard(
     item: PurchaseItem,
+    previousCost: Double? = null,
     onUpdate: ((PurchaseItem) -> PurchaseItem) -> Unit,
     onRemove: () -> Unit
 ) {
@@ -1256,6 +1359,14 @@ private fun InteractiveCartItemCard(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
+                    val displayPreviousCost = previousCost ?: item.previousCost
+                    if (displayPreviousCost != null && displayPreviousCost > 0.0) {
+                        Text(
+                            "Costo anterior u.: ${money(displayPreviousCost)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
                 IconButton(onClick = onRemove) {
                     Icon(
@@ -1331,47 +1442,81 @@ private fun InteractiveCartItemCard(
             }
 
             if (isBulk) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = item.unitsPerBulk?.let { formatInputNumber(it.toDouble()) } ?: "",
-                        onValueChange = { valStr ->
-                            val units = valStr.toIntOrNull() ?: 1
-                            onUpdate { current ->
-                                val bulks = current.bulks
-                                val bCost =
-                                    roundMoney(current.bulkCost ?: (current.rawUnitCost * units))
-                                val qty = bulks * units
-                                val rawSub = roundMoney(bulks * bCost)
-                                val rawCost =
-                                    if (units > 0) roundMoney(bCost / units) else current.rawUnitCost
-                                val sub = roundMoney(
-                                    (rawSub - calculateDiscountAmount(
-                                        rawSub,
-                                        current.discountType,
-                                        current.discountValue
-                                    )).coerceAtLeast(0.0)
-                                )
-                                current.copy(
-                                    unitsPerBulk = units,
-                                    quantity = qty,
-                                    rawUnitCost = rawCost,
-                                    rawSubtotal = rawSub,
-                                    subtotal = sub,
-                                    unitCost = if (qty > 0) roundMoney(sub / qty) else rawCost
-                                )
-                            }
-                        },
-                        label = { Text("U/Bulto") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.large
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        NumericStepperField(
+                            value = (item.unitsPerBulk ?: 1).toDouble(),
+                            onValueChange = { valNum ->
+                                val units = valNum.toInt().coerceAtLeast(1)
+                                onUpdate { current ->
+                                    val bulks = current.bulks
+                                    val bCost =
+                                        roundMoney(
+                                            current.bulkCost ?: (current.rawUnitCost * units)
+                                        )
+                                    val qty = bulks * units
+                                    val rawSub = roundMoney(bulks * bCost)
+                                    val rawCost =
+                                        if (units > 0) roundMoney(bCost / units) else current.rawUnitCost
+                                    val sub = roundMoney(
+                                        (rawSub - calculateDiscountAmount(
+                                            rawSub,
+                                            current.discountType,
+                                            current.discountValue
+                                        )).coerceAtLeast(0.0)
+                                    )
+                                    current.copy(
+                                        unitsPerBulk = units,
+                                        quantity = qty,
+                                        rawUnitCost = rawCost,
+                                        rawSubtotal = rawSub,
+                                        subtotal = sub,
+                                        unitCost = if (qty > 0) roundMoney(sub / qty) else rawCost
+                                    )
+                                }
+                            },
+                            label = "U/Bulto",
+                            step = 1.0,
+                            minVal = 1.0,
+                            modifier = Modifier.weight(1f)
+                        )
 
-                    OutlinedTextField(
-                        value = item.bulkCost?.let { formatInputNumber(it) } ?: "",
-                        onValueChange = { valStr ->
-                            val bCost = roundMoney(valStr.toDoubleOrNull() ?: 0.0)
+                        NumericStepperField(
+                            value = item.bulks,
+                            onValueChange = { bulks ->
+                                onUpdate { current ->
+                                    val units = current.unitsPerBulk ?: 1
+                                    val bCost =
+                                        roundMoney(
+                                            current.bulkCost ?: (current.rawUnitCost * units)
+                                        )
+                                    val qty = bulks * units
+                                    val rawSub = roundMoney(bulks * bCost)
+                                    val sub = roundMoney(
+                                        (rawSub - calculateDiscountAmount(
+                                            rawSub,
+                                            current.discountType,
+                                            current.discountValue
+                                        )).coerceAtLeast(0.0)
+                                    )
+                                    current.copy(
+                                        bulks = bulks,
+                                        quantity = qty,
+                                        rawSubtotal = rawSub,
+                                        subtotal = sub,
+                                        unitCost = if (qty > 0) roundMoney(sub / qty) else current.rawUnitCost
+                                    )
+                                }
+                            },
+                            label = "Bultos",
+                            step = 1.0,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    NumericStepperField(
+                        value = item.bulkCost ?: 0.0,
+                        onValueChange = { bCost ->
                             onUpdate { current ->
                                 val units = current.unitsPerBulk ?: 1
                                 val bulks = current.bulks
@@ -1394,52 +1539,16 @@ private fun InteractiveCartItemCard(
                                 )
                             }
                         },
-                        label = { Text("Costo x bulto") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.large
-                    )
-
-                    OutlinedTextField(
-                        value = formatInputNumber(item.bulks),
-                        onValueChange = { valStr ->
-                            val bulks = valStr.toDoubleOrNull() ?: 0.0
-                            onUpdate { current ->
-                                val units = current.unitsPerBulk ?: 1
-                                val bCost =
-                                    roundMoney(current.bulkCost ?: (current.rawUnitCost * units))
-                                val qty = bulks * units
-                                val rawSub = roundMoney(bulks * bCost)
-                                val sub = roundMoney(
-                                    (rawSub - calculateDiscountAmount(
-                                        rawSub,
-                                        current.discountType,
-                                        current.discountValue
-                                    )).coerceAtLeast(0.0)
-                                )
-                                current.copy(
-                                    bulks = bulks,
-                                    quantity = qty,
-                                    rawSubtotal = rawSub,
-                                    subtotal = sub,
-                                    unitCost = if (qty > 0) roundMoney(sub / qty) else current.rawUnitCost
-                                )
-                            }
-                        },
-                        label = { Text("Bultos") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.large
+                        label = "Costo x bulto",
+                        step = 100.0,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = formatInputNumber(item.quantity),
-                        onValueChange = { valStr ->
-                            val qty = valStr.toDoubleOrNull() ?: 0.0
+                    NumericStepperField(
+                        value = item.quantity,
+                        onValueChange = { qty ->
                             onUpdate { current ->
                                 val rawSub = roundMoney(qty * current.rawUnitCost)
                                 val sub = roundMoney(
@@ -1457,17 +1566,14 @@ private fun InteractiveCartItemCard(
                                 )
                             }
                         },
-                        label = { Text(if (item.saleWeight) "Cant. (kg)" else "Cantidad") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.large
+                        label = if (item.saleWeight) "Cant. (kg)" else "Cantidad",
+                        step = if (item.saleWeight) 0.5 else 1.0,
+                        modifier = Modifier.weight(1f)
                     )
 
-                    OutlinedTextField(
-                        value = formatInputNumber(item.rawUnitCost),
-                        onValueChange = { valStr ->
-                            val rawCost = roundMoney(valStr.toDoubleOrNull() ?: 0.0)
+                    NumericStepperField(
+                        value = item.rawUnitCost,
+                        onValueChange = { rawCost ->
                             onUpdate { current ->
                                 val rawSub = roundMoney(current.quantity * rawCost)
                                 val sub = roundMoney(
@@ -1485,11 +1591,9 @@ private fun InteractiveCartItemCard(
                                 )
                             }
                         },
-                        label = { Text("Costo unitario") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.large
+                        label = "Costo unitario",
+                        step = 100.0,
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
@@ -1541,10 +1645,9 @@ private fun InteractiveCartItemCard(
                     },
                     label = { Text("$") }
                 )
-                OutlinedTextField(
-                    value = formatInputNumber(item.discountValue),
-                    onValueChange = { valStr ->
-                        val dVal = valStr.toDoubleOrNull() ?: 0.0
+                NumericStepperField(
+                    value = item.discountValue,
+                    onValueChange = { dVal ->
                         onUpdate { current ->
                             val sub = (current.rawSubtotal - calculateDiscountAmount(
                                 current.rawSubtotal,
@@ -1558,11 +1661,9 @@ private fun InteractiveCartItemCard(
                             )
                         }
                     },
-                    label = { Text("Valor dto") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                    shape = MaterialTheme.shapes.large
+                    label = "Valor dto",
+                    step = if (item.discountType == DiscountType.PERCENT) 1.0 else 100.0,
+                    modifier = Modifier.weight(1f)
                 )
             }
 
@@ -3037,7 +3138,7 @@ private fun DeleteDraftConfirmBottomSheet(
 
 private fun addFastProductToDraft(product: Product, viewModel: FinanceViewModel) {
     val rawCost = roundMoney(product.cost.toDouble())
-    val rawSubtotal = roundMoney(if (product.saleWeight) rawCost * 10.0 else rawCost)
+    val rawSubtotal = roundMoney(1.0 * rawCost)
     val newItem = PurchaseItem(
         productId = product.id,
         article = product.article,
@@ -3053,7 +3154,8 @@ private fun addFastProductToDraft(product: Product, viewModel: FinanceViewModel)
         rawSubtotal = rawSubtotal,
         discountType = DiscountType.AMOUNT,
         discountValue = 0.0,
-        subtotal = rawSubtotal
+        subtotal = rawSubtotal,
+        previousCost = product.cost.toDouble()
     )
     viewModel.addDraftItem(newItem)
 }

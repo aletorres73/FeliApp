@@ -28,34 +28,44 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.feliapp.data.repositories.RotationSettingsRepository
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.feliapp.domain.model.product.RotationSettings
+import com.feliapp.ui.viewmodel.RotationSettingsViewModel
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RotationSettingsScreen(
+    viewModel: RotationSettingsViewModel = hiltViewModel(),
     onBack: () -> Unit
 ) {
-    val context = LocalContext.current.applicationContext
-    val repository = remember(context) { RotationSettingsRepository(context) }
-    val current = remember(repository) { repository.getSettings() }
+    val current by viewModel.settings.collectAsState()
 
-    var analysisWindow by remember { mutableStateOf(current.analysisWindowDays.toString()) }
-    var inactivityDays by remember { mutableStateOf(current.inactivityDays.toString()) }
-    var highThreshold by remember { mutableStateOf(current.highRotationThreshold.toString()) }
-    var mediumThreshold by remember { mutableStateOf(current.mediumRotationThreshold.toString()) }
-    var targetDays by remember { mutableStateOf(current.targetDaysOfStock.toString()) }
+    var analysisWindow by remember(current) { mutableStateOf(current.analysisWindowDays.toString()) }
+    var inactivityDays by remember(current) { mutableStateOf(current.inactivityDays.toString()) }
+    var highThreshold by remember(current) { mutableStateOf(current.highRotationThreshold.toString()) }
+    var mediumThreshold by remember(current) { mutableStateOf(current.mediumRotationThreshold.toString()) }
+    var targetDays by remember(current) { mutableStateOf(current.targetDaysOfStock.toString()) }
+    var highDailyProfit by remember(current) {
+        mutableStateOf(
+            current.highDailyProfitThreshold.toInt().toString()
+        )
+    }
+    var mediumDailyProfit by remember(current) {
+        mutableStateOf(
+            current.mediumDailyProfitThreshold.toInt().toString()
+        )
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -85,7 +95,7 @@ fun RotationSettingsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Text(
-                "Configura los parámetros para el cálculo del ritmo de ventas por día y la clasificación de rotación en el catálogo y reporte.",
+                "Configura los parámetros para el cálculo del ritmo de ventas por día, ganancia esperada y la clasificación de rotación en el catálogo.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -140,7 +150,7 @@ fun RotationSettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        "Umbrales de Clasificación de Demanda",
+                        "Umbrales por Unidades/Día Vendidas",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
@@ -162,6 +172,45 @@ fun RotationSettingsScreen(
                         label = { Text("Mínimo ventas/día para Demanda Media") },
                         supportingText = { Text("Ejemplo: 0.1 equivale a ~3 unidades o kg vendidas en el mes") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        "Umbrales por Ganancia Diaria Generada ($)",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+
+                    OutlinedTextField(
+                        value = highDailyProfit,
+                        onValueChange = { highDailyProfit = it },
+                        label = { Text("Mínimo ganancia $/día para Alta Rotación") },
+                        supportingText = { Text("Si un producto genera esta ganancia diaria o más, se marca como Alta Rotación (Predeterminado: $5000)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedTextField(
+                        value = mediumDailyProfit,
+                        onValueChange = { mediumDailyProfit = it },
+                        label = { Text("Mínimo ganancia $/día para Demanda Media") },
+                        supportingText = { Text("Si un producto genera esta ganancia diaria o más, pasa a Demanda Media (Predeterminado: $1500)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -205,13 +254,7 @@ fun RotationSettingsScreen(
             ) {
                 OutlinedButton(
                     onClick = {
-                        repository.resetToDefaults()
-                        val defaults = RotationSettings()
-                        analysisWindow = defaults.analysisWindowDays.toString()
-                        inactivityDays = defaults.inactivityDays.toString()
-                        highThreshold = defaults.highRotationThreshold.toString()
-                        mediumThreshold = defaults.mediumRotationThreshold.toString()
-                        targetDays = defaults.targetDaysOfStock.toString()
+                        viewModel.resetToDefaults()
                         scope.launch {
                             snackbarHostState.showSnackbar("Valores predeterminados restablecidos")
                         }
@@ -225,22 +268,26 @@ fun RotationSettingsScreen(
                     onClick = {
                         val parsedWindow = analysisWindow.toIntOrNull() ?: 30
                         val parsedInactivity = inactivityDays.toIntOrNull() ?: 20
-                        val parsedHigh = highThreshold.toFloatOrNull() ?: 0.4f
-                        val parsedMedium = mediumThreshold.toFloatOrNull() ?: 0.1f
+                        val parsedHigh = highThreshold.replace(',', '.').toFloatOrNull() ?: 0.4f
+                        val parsedMedium = mediumThreshold.replace(',', '.').toFloatOrNull() ?: 0.1f
                         val parsedTargetDays = targetDays.toIntOrNull() ?: 14
+                        val parsedHighDailyProfit =
+                            highDailyProfit.replace(',', '.').toFloatOrNull() ?: 5000f
+                        val parsedMediumDailyProfit =
+                            mediumDailyProfit.replace(',', '.').toFloatOrNull() ?: 1500f
 
-                        repository.saveSettings(
+                        viewModel.saveSettings(
                             RotationSettings(
                                 analysisWindowDays = parsedWindow,
                                 inactivityDays = parsedInactivity,
                                 highRotationThreshold = parsedHigh,
                                 mediumRotationThreshold = parsedMedium,
-                                targetDaysOfStock = parsedTargetDays
+                                targetDaysOfStock = parsedTargetDays,
+                                highDailyProfitThreshold = parsedHighDailyProfit,
+                                mediumDailyProfitThreshold = parsedMediumDailyProfit
                             )
                         )
-                        scope.launch {
-                            snackbarHostState.showSnackbar("Parámetros guardados correctamente")
-                        }
+                        onBack()
                     },
                     modifier = Modifier.weight(1f)
                 ) {

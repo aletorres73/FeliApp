@@ -154,7 +154,8 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
                     onGoToProduct = { product ->
                         navController.navigate(NavEditProduct(productId = product.id))
                     },
-                    onGoToPurchases = { navController.navigate(NavPurchases) }
+                    onGoToPurchases = { navController.navigate(NavPurchases) },
+                    rotationSettings = settings
                 )
             }
             composable<NavEditProduct> { backStackEntry ->

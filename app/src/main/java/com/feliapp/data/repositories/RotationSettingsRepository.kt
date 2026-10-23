@@ -27,7 +27,9 @@ class RotationSettingsRepository @Inject constructor(
             inactivityDays = prefs.getInt(KEY_INACTIVITY_DAYS, 20),
             highRotationThreshold = prefs.getFloat(KEY_HIGH_THRESHOLD, 0.4f),
             mediumRotationThreshold = prefs.getFloat(KEY_MEDIUM_THRESHOLD, 0.1f),
-            targetDaysOfStock = prefs.getInt(KEY_TARGET_DAYS_OF_STOCK, 14)
+            targetDaysOfStock = prefs.getInt(KEY_TARGET_DAYS_OF_STOCK, 14),
+            highDailyProfitThreshold = prefs.getFloat(KEY_HIGH_DAILY_PROFIT, 5000f),
+            mediumDailyProfitThreshold = prefs.getFloat(KEY_MEDIUM_DAILY_PROFIT, 1500f)
         )
     }
 
@@ -38,6 +40,8 @@ class RotationSettingsRepository @Inject constructor(
             putFloat(KEY_HIGH_THRESHOLD, settings.highRotationThreshold)
             putFloat(KEY_MEDIUM_THRESHOLD, settings.mediumRotationThreshold)
             putInt(KEY_TARGET_DAYS_OF_STOCK, settings.targetDaysOfStock)
+            putFloat(KEY_HIGH_DAILY_PROFIT, settings.highDailyProfitThreshold)
+            putFloat(KEY_MEDIUM_DAILY_PROFIT, settings.mediumDailyProfitThreshold)
         }
         _settings.value = settings
     }
@@ -52,5 +56,7 @@ class RotationSettingsRepository @Inject constructor(
         private const val KEY_HIGH_THRESHOLD = "rotation_high_threshold"
         private const val KEY_MEDIUM_THRESHOLD = "rotation_medium_threshold"
         private const val KEY_TARGET_DAYS_OF_STOCK = "rotation_target_days_of_stock"
+        private const val KEY_HIGH_DAILY_PROFIT = "rotation_high_daily_profit"
+        private const val KEY_MEDIUM_DAILY_PROFIT = "rotation_medium_daily_profit"
     }
 }

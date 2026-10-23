@@ -32,7 +32,8 @@ data class PurchaseItem(
     val discountType: DiscountType = DiscountType.AMOUNT,
     val discountValue: Double = 0.0,
     val subtotal: Double,
-    val rawSubtotal: Double = subtotal
+    val rawSubtotal: Double = subtotal,
+    val previousCost: Double? = null
 )
 
 data class Purchase(

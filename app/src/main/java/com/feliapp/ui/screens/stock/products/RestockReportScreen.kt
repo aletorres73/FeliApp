@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.feliapp.domain.model.product.Product
+import com.feliapp.domain.model.product.RotationSettings
 import com.feliapp.domain.model.product.StockLevel
 import com.feliapp.domain.model.product.stockLevel
 
@@ -53,7 +54,8 @@ fun RestockReportScreen(
     items: List<Product>,
     onBackPressed: () -> Unit,
     onGoToProduct: (Product) -> Unit,
-    onGoToPurchases: (() -> Unit)? = null
+    onGoToPurchases: (() -> Unit)? = null,
+    rotationSettings: RotationSettings = RotationSettings()
 ) {
     var selectedFilter by remember { mutableStateOf(RestockFilter.ALL) }
 
@@ -175,7 +177,7 @@ fun RestockReportScreen(
                 }
 
                 items(filteredItems, key = { it.id }) { p ->
-                    RestockRow(p, p.stockLevel(), onGoToProduct)
+                    RestockRow(p, p.stockLevel(), onGoToProduct, rotationSettings)
                 }
             } else {
                 item {

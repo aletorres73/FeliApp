@@ -493,7 +493,8 @@ class FinanceRepository @Inject constructor(firebase: FirebaseService) {
         "rawSubtotal" to rawSubtotal,
         "discountType" to discountType.name,
         "discountValue" to discountValue,
-        "subtotal" to subtotal
+        "subtotal" to subtotal,
+        "previousCost" to previousCost
     )
 
     private fun Expense.toFirestoreMap(): Map<String, Any?> = mapOf(
@@ -535,7 +536,8 @@ class FinanceRepository @Inject constructor(firebase: FirebaseService) {
                 ),
                 discountValue = item["discountValue"].asDouble() ?: 0.0,
                 subtotal = subtotal,
-                rawSubtotal = item["rawSubtotal"].asDouble() ?: subtotal
+                rawSubtotal = item["rawSubtotal"].asDouble() ?: subtotal,
+                previousCost = item["previousCost"].asDouble()
             )
         }.orEmpty()
         val total = data["total"].asDouble() ?: 0.0

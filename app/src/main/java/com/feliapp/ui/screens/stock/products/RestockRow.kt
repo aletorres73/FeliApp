@@ -25,20 +25,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.feliapp.domain.model.product.Product
+import com.feliapp.domain.model.product.RotationSettings
 import com.feliapp.domain.model.product.StockLevel
 import com.feliapp.domain.model.product.UrgencyLevel
 import com.feliapp.domain.model.product.salesPerDay
 import com.feliapp.domain.model.product.urgencyLevel
 
 @Composable
-fun RestockRow(p: Product, level: StockLevel, onGoToProduct: (Product) -> Unit) {
+fun RestockRow(
+    p: Product,
+    level: StockLevel,
+    onGoToProduct: (Product) -> Unit,
+    rotationSettings: RotationSettings = RotationSettings()
+) {
     val levelColor = when (level) {
         StockLevel.CRITICAL -> MaterialTheme.colorScheme.error
         StockLevel.LOW -> Color(0xFFFFB300)
         else -> MaterialTheme.colorScheme.onSurface
     }
 
-    val urgency = p.urgencyLevel()
+    val urgency = p.urgencyLevel(settings = rotationSettings)
     val (urgencyBg, urgencyFg, urgencyText) = when (urgency) {
         UrgencyLevel.HIGH -> Triple(
             MaterialTheme.colorScheme.errorContainer,
@@ -59,7 +65,7 @@ fun RestockRow(p: Product, level: StockLevel, onGoToProduct: (Product) -> Unit) 
         )
     }
 
-    val dailySales = p.salesPerDay()
+    val dailySales = p.salesPerDay(settings = rotationSettings)
     val unitLabel = if (p.saleWeight) "kg" else "u"
 
     Card(

@@ -3,6 +3,7 @@ package com.feliapp.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.feliapp.data.repositories.FinanceRepository
+import com.feliapp.data.repositories.RotationSettingsRepository
 import com.feliapp.domain.model.customers.Customer
 import com.feliapp.domain.model.finance.CustomerLedger
 import com.feliapp.domain.model.finance.Expense
@@ -12,6 +13,7 @@ import com.feliapp.domain.model.finance.Supplier
 import com.feliapp.domain.model.order.OrderModel
 import com.feliapp.domain.model.order.PaymentMethod
 import com.feliapp.domain.model.product.Product
+import com.feliapp.domain.model.product.RotationSettings
 import com.feliapp.domain.usescases.order.PayOrderUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,7 +25,8 @@ import javax.inject.Inject
 @HiltViewModel
 class FinanceViewModel @Inject constructor(
     private val repository: FinanceRepository,
-    private val payOrderUseCase: PayOrderUseCase
+    private val payOrderUseCase: PayOrderUseCase,
+    private val rotationSettingsRepository: RotationSettingsRepository
 ) : ViewModel() {
     data class UiState(
         val customers: List<Customer> = emptyList(),
@@ -54,11 +57,24 @@ class FinanceViewModel @Inject constructor(
         val isLoading: Boolean = false,
         val isActionInProgress: Boolean = false,
         val error: String? = null,
-        val message: String? = null
+        val message: String? = null,
+        val rotationSettings: RotationSettings = RotationSettings()
     )
 
     private val _state = MutableStateFlow(UiState())
     val state = _state.asStateFlow()
+
+    init {
+        observeRotationSettings()
+    }
+
+    private fun observeRotationSettings() {
+        viewModelScope.launch {
+            rotationSettingsRepository.settings.collect { settings ->
+                _state.update { it.copy(rotationSettings = settings) }
+            }
+        }
+    }
 
     fun loadCustomers() {
         load("No se pudieron cargar los clientes.") {
@@ -192,24 +208,22 @@ class FinanceViewModel @Inject constructor(
         _state.update { current ->
             val existingIndex = current.draftItems.indexOfFirst { it.productId == item.productId }
             val updatedItems = if (existingIndex >= 0) {
-                current.draftItems.mapIndexed { index, existing ->
-                    if (index == existingIndex) {
-                        val newQty = existing.quantity + item.quantity
-                        val rawSubtotal = newQty * existing.rawUnitCost
-                        val discountedSubtotal = applyDiscount(
-                            rawSubtotal,
-                            existing.discountType,
-                            existing.discountValue
-                        )
-                        existing.copy(
-                            quantity = newQty,
-                            rawSubtotal = rawSubtotal,
-                            subtotal = discountedSubtotal
-                        )
-                    } else existing
-                }
+                val existing = current.draftItems[existingIndex]
+                val newQty = existing.quantity + item.quantity
+                val rawSubtotal = newQty * existing.rawUnitCost
+                val discountedSubtotal = applyDiscount(
+                    rawSubtotal,
+                    existing.discountType,
+                    existing.discountValue
+                )
+                val updated = existing.copy(
+                    quantity = newQty,
+                    rawSubtotal = rawSubtotal,
+                    subtotal = discountedSubtotal
+                )
+                listOf(updated) + current.draftItems.filterIndexed { index, _ -> index != existingIndex }
             } else {
-                current.draftItems + item
+                listOf(item) + current.draftItems
             }
             current.copy(draftItems = updatedItems)
         }
