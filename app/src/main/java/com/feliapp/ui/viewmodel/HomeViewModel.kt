@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.feliapp.data.repositories.FinanceRepository
 import com.feliapp.data.repositories.RotationSettingsRepository
 import com.feliapp.domain.entities.UpdateState
+import com.feliapp.domain.interfaces.OrderRepositoryInterface
 import com.feliapp.domain.model.finance.Supplier
 import com.feliapp.domain.model.product.AddProductResult
 import com.feliapp.domain.model.product.Product
@@ -39,7 +40,8 @@ class HomeViewModel @Inject constructor(
     private val updateItemUseCase: UpdateItemUseCase,
     private val observeProductsUseCase: ObserveProductsUseCase,
     private val financeRepository: FinanceRepository,
-    private val rotationSettingsRepository: RotationSettingsRepository
+    private val rotationSettingsRepository: RotationSettingsRepository,
+    private val orderRepository: OrderRepositoryInterface
 ) : ViewModel() {
 
     // ----- Overlays -----
@@ -64,7 +66,8 @@ class HomeViewModel @Inject constructor(
         val productFilter: ProductFilter = ProductFilter.ALL,
         val rotationSubFilter: RotationSubFilter = RotationSubFilter.ALL,
         val stockAlertSubFilter: StockAlertSubFilter = StockAlertSubFilter.ALL,
-        val rotationSettings: RotationSettings = RotationSettings()
+        val rotationSettings: RotationSettings = RotationSettings(),
+        val recentSalesMap: Map<String, Float> = emptyMap()
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -75,12 +78,26 @@ class HomeViewModel @Inject constructor(
         observeNotifications()
         loadSuppliers()
         observeRotationSettings()
+        loadRecentSales()
+    }
+
+    fun loadRecentSales() {
+        viewModelScope.launch {
+            try {
+                val historyDays = _state.value.rotationSettings.salesHistoryDays
+                val map = orderRepository.getRecentSalesByProduct(historyDays)
+                _state.update { it.copy(recentSalesMap = map) }
+            } catch (e: Exception) {
+                Log.e("HomeViewModel", "Error loading recent sales: ${e.message}")
+            }
+        }
     }
 
     private fun observeRotationSettings() {
         viewModelScope.launch {
             rotationSettingsRepository.settings.collect { settings ->
                 _state.update { it.copy(rotationSettings = settings) }
+                loadRecentSales()
             }
         }
     }

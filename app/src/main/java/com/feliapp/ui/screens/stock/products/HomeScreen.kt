@@ -108,22 +108,26 @@ private fun Product.matchesStockFilter(
     now: Long,
     rotationSubFilter: RotationSubFilter = RotationSubFilter.ALL,
     stockAlertSubFilter: StockAlertSubFilter = StockAlertSubFilter.ALL,
-    settings: RotationSettings = RotationSettings()
+    settings: RotationSettings = RotationSettings(),
+    recentSalesMap: Map<String, Float> = emptyMap()
 ): Boolean = when (filter) {
     ProductFilter.ALL, ProductFilter.GROUPED -> true
     ProductFilter.EXPIRED -> expirationState(now) == ExpirationState.EXPIRED
     ProductFilter.EXPIRING_SOON -> expirationState(now) == ExpirationState.EXPIRING_SOON
-    ProductFilter.ROTATION -> when (rotationSubFilter) {
-        RotationSubFilter.ALL -> true
-        RotationSubFilter.HIGH -> urgencyLevel(now, settings) == UrgencyLevel.HIGH
-        RotationSubFilter.MEDIUM -> urgencyLevel(now, settings) == UrgencyLevel.MEDIUM
-        RotationSubFilter.LOW -> urgencyLevel(now, settings) == UrgencyLevel.LOW
+    ProductFilter.ROTATION -> {
+        val sales = recentSalesMap[id]
+        when (rotationSubFilter) {
+            RotationSubFilter.ALL -> true
+            RotationSubFilter.HIGH -> urgencyLevel(now, settings, sales) == UrgencyLevel.HIGH
+            RotationSubFilter.MEDIUM -> urgencyLevel(now, settings, sales) == UrgencyLevel.MEDIUM
+            RotationSubFilter.LOW -> urgencyLevel(now, settings, sales) == UrgencyLevel.LOW
+        }
     }
     ProductFilter.PRICE_REVIEW -> pricingReviewPending
     ProductFilter.LOW_STOCK -> when (stockAlertSubFilter) {
-        StockAlertSubFilter.ALL -> stockLevel() != StockLevel.OK
-        StockAlertSubFilter.CRITICAL -> stockLevel() == StockLevel.CRITICAL
-        StockAlertSubFilter.LOW -> stockLevel() == StockLevel.LOW
+        StockAlertSubFilter.ALL -> stockLevel(settings = settings) != StockLevel.OK
+        StockAlertSubFilter.CRITICAL -> stockLevel(settings = settings) == StockLevel.CRITICAL
+        StockAlertSubFilter.LOW -> stockLevel(settings = settings) == StockLevel.LOW
     }
 }
 
@@ -195,7 +199,8 @@ fun HomeScreen(
                     now,
                     rotationSubFilter,
                     stockAlertSubFilter,
-                    rotationSettings
+                    rotationSettings,
+                    state.recentSalesMap
                 )
             ) {
                 StockProductGroup(
@@ -222,7 +227,8 @@ fun HomeScreen(
                         now,
                         rotationSubFilter,
                         stockAlertSubFilter,
-                        rotationSettings
+                        rotationSettings,
+                        state.recentSalesMap
                     )
                 }
                 val parentMatchesFilter = parent.matchesStockFilter(
@@ -230,7 +236,8 @@ fun HomeScreen(
                     now,
                     rotationSubFilter,
                     stockAlertSubFilter,
-                    rotationSettings
+                    rotationSettings,
+                    state.recentSalesMap
                 )
                 val groupMatches = productFilter == ProductFilter.GROUPED && isGroup &&
                         (parentMatchesSearch || matchingChildren.isNotEmpty())
@@ -245,7 +252,8 @@ fun HomeScreen(
                             now,
                             rotationSubFilter,
                             stockAlertSubFilter,
-                            rotationSettings
+                            rotationSettings,
+                            state.recentSalesMap
                         )
                     }
                 } else {
@@ -256,28 +264,66 @@ fun HomeScreen(
             }
     }
 
+    val recentSalesMap = state.recentSalesMap
     val filteredProductGroups = remember(
         rawProductGroups,
         productFilter,
         rotationSubFilter,
         stockAlertSubFilter,
         now,
-        rotationSettings
+        rotationSettings,
+        recentSalesMap
     ) {
         when (productFilter) {
             ProductFilter.ROTATION -> rawProductGroups.sortedWith(
-                compareBy<StockProductGroup> { it.parent.urgencyLevel(now, rotationSettings) }
-                    .thenByDescending { it.parent.dailyProfitImpact(now, rotationSettings) }
+                compareBy<StockProductGroup> {
+                    it.parent.urgencyLevel(
+                        now,
+                        rotationSettings,
+                        recentSalesMap[it.parent.id]
+                    )
+                }
+                    .thenByDescending {
+                        it.parent.dailyProfitImpact(
+                            now,
+                            rotationSettings,
+                            recentSalesMap[it.parent.id]
+                        )
+                    }
                     .thenByDescending { it.parent.salesMarginPercent() }
-                    .thenByDescending { it.parent.salesPerDay(now, rotationSettings) }
+                    .thenByDescending {
+                        it.parent.salesPerDay(
+                            now,
+                            rotationSettings,
+                            recentSalesMap[it.parent.id]
+                        )
+                    }
             )
 
             ProductFilter.LOW_STOCK -> rawProductGroups.sortedWith(
-                compareBy<StockProductGroup> { it.parent.stockLevel() }
-                    .thenBy { it.parent.urgencyLevel(now, rotationSettings) }
-                    .thenByDescending { it.parent.dailyProfitImpact(now, rotationSettings) }
+                compareBy<StockProductGroup> { it.parent.stockLevel(settings = rotationSettings) }
+                    .thenBy {
+                        it.parent.urgencyLevel(
+                            now,
+                            rotationSettings,
+                            recentSalesMap[it.parent.id]
+                        )
+                    }
+                    .thenByDescending {
+                        it.parent.dailyProfitImpact(
+                            now,
+                            rotationSettings,
+                            recentSalesMap[it.parent.id]
+                        )
+                    }
                     .thenByDescending { it.parent.salesMarginPercent() }
-                    .thenByDescending { it.parent.salesPerDay(now, rotationSettings) }
+                    .thenByDescending {
+                        it.parent.salesPerDay(
+                            now,
+                            rotationSettings,
+                            recentSalesMap[it.parent.id]
+                        )
+                    }
             )
 
             else -> rawProductGroups
@@ -516,6 +562,7 @@ fun HomeScreen(
                                 canDelete = group.childCount == 0,
                                 isExpanded = isGroupExpanded,
                                 rotationSettings = rotationSettings,
+                                recentSales = state.recentSalesMap[group.parent.id],
                                 onStockClick = { action ->
                                     when (action) {
                                         ProductAction.Edit -> navigateTo(NavEditProduct(group.parent.id))
@@ -564,6 +611,7 @@ fun HomeScreen(
                                             selected = variation.id in selectedProductIds,
                                             selectionEnabled = true,
                                             rotationSettings = rotationSettings,
+                                            recentSales = state.recentSalesMap[variation.id],
                                             onSelectionChange = { checked ->
                                                 selectedProductIds = if (checked) {
                                                     selectedProductIds + variation.id

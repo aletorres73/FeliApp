@@ -22,4 +22,5 @@ interface OrderRepositoryInterface {
         transaction: CustomerTransaction?
     ): Boolean
 
+    suspend fun getRecentSalesByProduct(daysHistory: Int = 90): Map<String, Float>
 }

@@ -15,6 +15,11 @@ import javax.inject.Singleton
 class OrderRepository @Inject constructor(
     private val orderService: OrderService
 ) : OrderRepositoryInterface {
+
+    private var cachedSalesMap: Map<String, Float>? = null
+    private var lastFetchTimestamp: Long = 0L
+    private val cacheDurationMs = 5 * 60 * 1000L // 5 minutos
+
     override fun observeOrders(): Flow<List<OrderModel>> {
         return orderService.observeOrders()
     }
@@ -48,5 +53,17 @@ class OrderRepository @Inject constructor(
             amountPaid,
             transaction
         )
+    }
+
+    override suspend fun getRecentSalesByProduct(daysHistory: Int): Map<String, Float> {
+        val now = System.currentTimeMillis()
+        val cached = cachedSalesMap
+        if (cached != null && (now - lastFetchTimestamp) < cacheDurationMs) {
+            return cached
+        }
+        val result = orderService.getRecentSalesByProduct(daysHistory)
+        cachedSalesMap = result
+        lastFetchTimestamp = now
+        return result
     }
 }

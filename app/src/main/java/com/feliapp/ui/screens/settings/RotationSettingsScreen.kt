@@ -66,6 +66,8 @@ fun RotationSettingsScreen(
             current.mediumDailyProfitThreshold.toInt().toString()
         )
     }
+    var lowStock by remember(current) { mutableStateOf(current.lowStock.toString()) }
+    var lowWeight by remember(current) { mutableStateOf(current.lowWeight.toString()) }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -246,6 +248,45 @@ fun RotationSettingsScreen(
                 }
             }
 
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        "Umbral de Alerta para Bajo Stock",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+
+                    OutlinedTextField(
+                        value = lowStock,
+                        onValueChange = { lowStock = it },
+                        label = { Text("Límite de unidades para Bajo Stock (u)") },
+                        supportingText = { Text("Si el stock es menor o igual a este valor (y mayor a 0), se marca como Bajo Stock (Predeterminado: 3)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedTextField(
+                        value = lowWeight,
+                        onValueChange = { lowWeight = it },
+                        label = { Text("Límite de kilogramos para Bajo Stock (kg)") },
+                        supportingText = { Text("Si el peso es menor o igual a este valor (y mayor a 0), se marca como Bajo Stock (Predeterminado: 0.3 kg)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
             Spacer(Modifier.height(8.dp))
 
             Row(
@@ -275,6 +316,8 @@ fun RotationSettingsScreen(
                             highDailyProfit.replace(',', '.').toFloatOrNull() ?: 5000f
                         val parsedMediumDailyProfit =
                             mediumDailyProfit.replace(',', '.').toFloatOrNull() ?: 1500f
+                        val parsedLowStock = lowStock.toIntOrNull() ?: 3
+                        val parsedLowWeight = lowWeight.replace(',', '.').toFloatOrNull() ?: 0.3f
 
                         viewModel.saveSettings(
                             RotationSettings(
@@ -284,7 +327,9 @@ fun RotationSettingsScreen(
                                 mediumRotationThreshold = parsedMedium,
                                 targetDaysOfStock = parsedTargetDays,
                                 highDailyProfitThreshold = parsedHighDailyProfit,
-                                mediumDailyProfitThreshold = parsedMediumDailyProfit
+                                mediumDailyProfitThreshold = parsedMediumDailyProfit,
+                                lowStock = parsedLowStock,
+                                lowWeight = parsedLowWeight
                             )
                         )
                         onBack()

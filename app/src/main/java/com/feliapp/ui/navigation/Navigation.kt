@@ -139,15 +139,34 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
             composable<NavRestockReport> {
                 val now = System.currentTimeMillis()
                 val settings = homeState.rotationSettings
-                val restockItems = remember(homeState.products, settings) {
+                val recentSalesMap = homeState.recentSalesMap
+                val restockItems = remember(homeState.products, settings, recentSalesMap) {
                     homeState.products
-                        .filter { it.stockLevel() != StockLevel.OK }
+                        .filter { it.stockLevel(settings = settings) != StockLevel.OK }
                         .sortedWith(
-                            compareBy<Product> { it.urgencyLevel(now, settings) }
-                                .thenByDescending { it.dailyProfitImpact(now, settings) }
+                            compareBy<Product> {
+                                it.urgencyLevel(
+                                    now,
+                                    settings,
+                                    recentSalesMap[it.id]
+                                )
+                            }
+                                .thenByDescending {
+                                    it.dailyProfitImpact(
+                                        now,
+                                        settings,
+                                        recentSalesMap[it.id]
+                                    )
+                                }
                                 .thenByDescending { it.salesMarginPercent() }
-                                .thenByDescending { it.salesPerDay(now, settings) }
-                                .thenBy { it.stockLevel() }
+                                .thenByDescending {
+                                    it.salesPerDay(
+                                        now,
+                                        settings,
+                                        recentSalesMap[it.id]
+                                    )
+                                }
+                                .thenBy { it.stockLevel(settings = settings) }
                         )
                 }
                 RestockReportScreen(
@@ -157,7 +176,8 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
                         navController.navigate(NavEditProduct(productId = product.id))
                     },
                     onGoToPurchases = { navController.navigate(NavPurchases) },
-                    rotationSettings = settings
+                    rotationSettings = settings,
+                    recentSalesMap = recentSalesMap
                 )
             }
             composable<NavEditProduct> { backStackEntry ->

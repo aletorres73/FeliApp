@@ -68,9 +68,10 @@ fun ProductItem(
     onSelectionChange: ((Boolean) -> Unit)? = null,
     canDelete: Boolean = true,
     isExpanded: Boolean = false,
-    rotationSettings: RotationSettings = RotationSettings()
+    rotationSettings: RotationSettings = RotationSettings(),
+    recentSales: Float? = null
 ) {
-    val level = product.stockLevel()
+    val level = product.stockLevel(settings = rotationSettings)
 
     val (stockAccentColor, badgeBg, badgeFg, labelText) = when (level) {
         StockLevel.OK -> Quadruple(
@@ -230,8 +231,12 @@ fun ProductItem(
                 )
 
                 // Commercial Performance Block (Unified metrics: Sales/day, Daily profit, Margin %)
-                val dailySales = product.salesPerDay(settings = rotationSettings)
-                val dailyProfit = product.dailyProfitImpact(settings = rotationSettings)
+                val dailySales =
+                    product.salesPerDay(settings = rotationSettings, recentSales = recentSales)
+                val dailyProfit = product.dailyProfitImpact(
+                    settings = rotationSettings,
+                    recentSales = recentSales
+                )
                 val salesMargin = product.salesMarginPercent()
                 val unitLabel = if (product.saleWeight) "kg" else "u"
 
@@ -276,7 +281,10 @@ fun ProductItem(
                             contentColor = badgeFg
                         )
 
-                        val urgency = product.urgencyLevel(settings = rotationSettings)
+                        val urgency = product.urgencyLevel(
+                            settings = rotationSettings,
+                            recentSales = recentSales
+                        )
                         val (urgencyBg, urgencyFg, urgencyText) = when (urgency) {
                             UrgencyLevel.HIGH -> Triple(
                                 MaterialTheme.colorScheme.primaryContainer,

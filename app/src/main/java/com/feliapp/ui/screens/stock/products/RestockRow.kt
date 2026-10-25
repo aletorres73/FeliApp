@@ -29,6 +29,7 @@ import com.feliapp.domain.model.product.RotationSettings
 import com.feliapp.domain.model.product.StockLevel
 import com.feliapp.domain.model.product.UrgencyLevel
 import com.feliapp.domain.model.product.dailyProfitImpact
+import com.feliapp.domain.model.product.daysOfStockCoverage
 import com.feliapp.domain.model.product.salesMarginPercent
 import com.feliapp.domain.model.product.salesPerDay
 import com.feliapp.domain.model.product.urgencyLevel
@@ -38,7 +39,8 @@ fun RestockRow(
     p: Product,
     level: StockLevel,
     onGoToProduct: (Product) -> Unit,
-    rotationSettings: RotationSettings = RotationSettings()
+    rotationSettings: RotationSettings = RotationSettings(),
+    recentSales: Float? = null
 ) {
     val levelColor = when (level) {
         StockLevel.CRITICAL -> MaterialTheme.colorScheme.error
@@ -46,7 +48,7 @@ fun RestockRow(
         else -> MaterialTheme.colorScheme.onSurface
     }
 
-    val urgency = p.urgencyLevel(settings = rotationSettings)
+    val urgency = p.urgencyLevel(settings = rotationSettings, recentSales = recentSales)
     val (urgencyBg, urgencyFg, urgencyText) = when (urgency) {
         UrgencyLevel.HIGH -> Triple(
             MaterialTheme.colorScheme.errorContainer,
@@ -67,8 +69,9 @@ fun RestockRow(
         )
     }
 
-    val dailySales = p.salesPerDay(settings = rotationSettings)
-    val dailyProfit = p.dailyProfitImpact(settings = rotationSettings)
+    val dailySales = p.salesPerDay(settings = rotationSettings, recentSales = recentSales)
+    val dailyProfit = p.dailyProfitImpact(settings = rotationSettings, recentSales = recentSales)
+    val daysCoverage = p.daysOfStockCoverage(settings = rotationSettings, recentSales = recentSales)
     val salesMargin = p.salesMarginPercent()
     val unitLabel = if (p.saleWeight) "kg" else "u"
 
@@ -120,8 +123,11 @@ fun RestockRow(
                     )
                 }
 
+                val coverageText = if (daysCoverage != null && daysCoverage > 0f) {
+                    "  ·  ~${"%.1f".format(daysCoverage)} días de stock"
+                } else ""
                 val inventoryText =
-                    if (p.saleWeight) "Peso: ${p.weight} kg" else "Stock: ${p.stock}"
+                    (if (p.saleWeight) "Peso: ${p.weight} kg" else "Stock: ${p.stock}") + coverageText
 
                 Text(
                     inventoryText,

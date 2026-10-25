@@ -218,6 +218,37 @@ class OrderService @Inject constructor(
         awaitClose { listener.remove() }
     }
 
+    suspend fun getRecentSalesByProduct(daysHistory: Int = 90): Map<String, Float> {
+        return try {
+            val cutoffTimestamp =
+                System.currentTimeMillis() - (daysHistory.toLong() * 24 * 60 * 60 * 1000L)
+            val snapshot = db.collection(COLLECTION_ORDERS)
+                .whereGreaterThanOrEqualTo("createdAt", cutoffTimestamp)
+                .get()
+                .await()
+
+            val salesMap = mutableMapOf<String, Float>()
+            for (doc in snapshot.documents) {
+                try {
+                    val order = doc.toDomain()
+                    if (order.status == OrderStatus.CANCELLED) continue
+                    for (item in order.items) {
+                        if (item.productId.isNotBlank()) {
+                            salesMap[item.productId] =
+                                (salesMap[item.productId] ?: 0f) + item.quantity
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.e("FeliAppOnly", "OrderService --- Error parsing order for recent sales", e)
+                }
+            }
+            salesMap
+        } catch (e: Exception) {
+            Log.e("FeliAppOnly", "OrderService --- Error fetching recent sales by product", e)
+            emptyMap()
+        }
+    }
+
     private var lastDocument: DocumentSnapshot? = null
 
     suspend fun loadNextPage(config: OrderQueryConfig, isFirstPage: Boolean): Page<OrderModel> {

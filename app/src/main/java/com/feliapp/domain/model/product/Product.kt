@@ -137,21 +137,30 @@ data class StockLevelRemote(
     val lowStock: Int = 3
 )
 
-fun Product.stockLevel(remote: StockLevelRemote = StockLevelRemote()): StockLevel {
+fun Product.stockLevel(
+    remote: StockLevelRemote = StockLevelRemote(),
+    settings: RotationSettings? = null
+): StockLevel {
+    val lWeight = settings?.lowWeight ?: remote.lowWeight
+    val lStock = settings?.lowStock ?: remote.lowStock
+
     return if (saleWeight) {
         when {
-            weight <= remote.criticalWeight -> StockLevel.CRITICAL
-            weight <= remote.lowWeight -> StockLevel.LOW
+            weight <= 0f -> StockLevel.CRITICAL
+            weight <= lWeight -> StockLevel.LOW
             else -> StockLevel.OK
         }
     } else {
         when {
-            stock <= remote.criticalStock -> StockLevel.CRITICAL
-            stock <= remote.lowStock -> StockLevel.LOW
+            stock <= 0 -> StockLevel.CRITICAL
+            stock <= lStock -> StockLevel.LOW
             else -> StockLevel.OK
         }
     }
 }
+
+fun Product.stockLevel(settings: RotationSettings): StockLevel =
+    stockLevel(remote = StockLevelRemote(), settings = settings)
 
 fun Product.daysSinceCreation(now: Long = System.currentTimeMillis()): Long {
     val days = (now - createdAt) / (1000L * 60 * 60 * 24)
@@ -168,11 +177,24 @@ fun Product.analysisDaysWindow(
 
 fun Product.salesPerDay(
     now: Long = System.currentTimeMillis(),
-    settings: RotationSettings = RotationSettings()
+    settings: RotationSettings = RotationSettings(),
+    recentSales: Float? = null
 ): Float {
-    if (isSlowMover(now, settings)) return 0f
-    val totalSold = if (saleWeight) weightSold else quantitySold.toFloat()
-    return totalSold / analysisDaysWindow(now, settings)
+    if (recentSales == null && isSlowMover(now, settings)) return 0f
+    val totalSold = recentSales ?: if (saleWeight) weightSold else quantitySold.toFloat()
+    val daysWindow = analysisDaysWindow(now, settings)
+    return totalSold / maxOf(1L, daysWindow)
+}
+
+fun Product.daysOfStockCoverage(
+    now: Long = System.currentTimeMillis(),
+    settings: RotationSettings = RotationSettings(),
+    recentSales: Float? = null
+): Float? {
+    val daily = salesPerDay(now, settings, recentSales)
+    if (daily <= 0f) return null
+    val currentStock = if (saleWeight) weight else stock.toFloat()
+    return currentStock / daily
 }
 
 fun Product.unitProfit(): Float {
@@ -193,21 +215,23 @@ fun Product.salesMarginPercent(): Float {
 
 fun Product.dailyProfitImpact(
     now: Long = System.currentTimeMillis(),
-    settings: RotationSettings = RotationSettings()
+    settings: RotationSettings = RotationSettings(),
+    recentSales: Float? = null
 ): Float {
-    return salesPerDay(now, settings) * unitProfit()
+    return salesPerDay(now, settings, recentSales) * unitProfit()
 }
 
 enum class UrgencyLevel { HIGH, MEDIUM, LOW }
 
 fun Product.urgencyLevel(
     now: Long = System.currentTimeMillis(),
-    settings: RotationSettings = RotationSettings()
+    settings: RotationSettings = RotationSettings(),
+    recentSales: Float? = null
 ): UrgencyLevel {
-    if (isSlowMover(now, settings)) return UrgencyLevel.LOW
+    if (recentSales == null && isSlowMover(now, settings)) return UrgencyLevel.LOW
 
-    val impact = dailyProfitImpact(now, settings)
-    val sales = salesPerDay(now, settings)
+    val impact = dailyProfitImpact(now, settings, recentSales)
+    val sales = salesPerDay(now, settings, recentSales)
 
     return when {
         impact >= settings.highDailyProfitThreshold || sales >= settings.highRotationThreshold -> UrgencyLevel.HIGH

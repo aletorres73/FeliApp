@@ -55,18 +55,25 @@ fun RestockReportScreen(
     onBackPressed: () -> Unit,
     onGoToProduct: (Product) -> Unit,
     onGoToPurchases: (() -> Unit)? = null,
-    rotationSettings: RotationSettings = RotationSettings()
+    rotationSettings: RotationSettings = RotationSettings(),
+    recentSalesMap: Map<String, Float> = emptyMap()
 ) {
     var selectedFilter by remember { mutableStateOf(RestockFilter.ALL) }
 
-    val criticalCount = remember(items) { items.count { it.stockLevel() == StockLevel.CRITICAL } }
-    val lowCount = remember(items) { items.count { it.stockLevel() == StockLevel.LOW } }
+    val criticalCount = remember(
+        items,
+        rotationSettings
+    ) { items.count { it.stockLevel(settings = rotationSettings) == StockLevel.CRITICAL } }
+    val lowCount = remember(
+        items,
+        rotationSettings
+    ) { items.count { it.stockLevel(settings = rotationSettings) == StockLevel.LOW } }
 
-    val filteredItems = remember(items, selectedFilter) {
+    val filteredItems = remember(items, selectedFilter, rotationSettings) {
         when (selectedFilter) {
             RestockFilter.ALL -> items
-            RestockFilter.CRITICAL -> items.filter { it.stockLevel() == StockLevel.CRITICAL }
-            RestockFilter.LOW -> items.filter { it.stockLevel() == StockLevel.LOW }
+            RestockFilter.CRITICAL -> items.filter { it.stockLevel(settings = rotationSettings) == StockLevel.CRITICAL }
+            RestockFilter.LOW -> items.filter { it.stockLevel(settings = rotationSettings) == StockLevel.LOW }
         }
     }
 
@@ -177,7 +184,13 @@ fun RestockReportScreen(
                 }
 
                 items(filteredItems, key = { it.id }) { p ->
-                    RestockRow(p, p.stockLevel(), onGoToProduct, rotationSettings)
+                    RestockRow(
+                        p,
+                        p.stockLevel(settings = rotationSettings),
+                        onGoToProduct,
+                        rotationSettings,
+                        recentSalesMap[p.id]
+                    )
                 }
             } else {
                 item {
