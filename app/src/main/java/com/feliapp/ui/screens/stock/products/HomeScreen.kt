@@ -24,18 +24,23 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -494,60 +499,108 @@ fun HomeScreen(
                 }
 
                 if (selectedProductIds.isNotEmpty()) {
-                    Row(
+                    val parentCandidates = remember(state.products, selectedProductIds) {
+                        state.products.filter {
+                            it.parentId.isNullOrBlank() && it.id !in selectedProductIds
+                        }
+                    }
+
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            .padding(vertical = 4.dp)
                     ) {
-                        Text(
-                            "${selectedProductIds.size} seleccionados",
-                            modifier = Modifier.weight(1f)
-                        )
-                        val parentCandidates = remember(state.products, selectedProductIds) {
-                            state.products.filter {
-                                it.parentId.isNullOrBlank() && it.id !in selectedProductIds
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = CircleShape
+                            ) {
+                                Text(
+                                    text = "${selectedProductIds.size} sel.",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Button(
+                                    enabled = !state.loading,
+                                    onClick = { showFlyerDialog = true },
+                                    contentPadding = PaddingValues(
+                                        horizontal = 10.dp,
+                                        vertical = 4.dp
+                                    )
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Share,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        "Crear Flyer",
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                }
+
+                                if (parentCandidates.isNotEmpty()) {
+                                    OutlinedButton(
+                                        enabled = !state.loading,
+                                        onClick = { showParentBottomSheet = true },
+                                        contentPadding = PaddingValues(
+                                            horizontal = 10.dp,
+                                            vertical = 4.dp
+                                        )
+                                    ) {
+                                        Text(
+                                            "Agrupar",
+                                            style = MaterialTheme.typography.labelMedium
+                                        )
+                                    }
+                                }
+
+                                IconButton(
+                                    onClick = { selectedProductIds = emptySet() },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Cancelar selección",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                         }
+                    }
 
-                        Button(
-                            enabled = !state.loading,
-                            onClick = { showFlyerDialog = true }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Share,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text("Crear Flyer")
-                        }
-
-                        OutlinedButton(
-                            enabled = !state.loading && parentCandidates.isNotEmpty(),
-                            onClick = { showParentBottomSheet = true }
-                        ) { Text("Agrupar") }
-
-                        if (showParentBottomSheet) {
-                            ParentProductSelectBottomSheet(
-                                products = parentCandidates,
-                                selectedParentId = groupToAssign?.id.orEmpty(),
-                                onParentSelected = { parent ->
-                                    groupToAssign = parent
-                                    showParentBottomSheet = false
-                                },
-                                onClearParent = {
-                                    groupToAssign = null
-                                    showParentBottomSheet = false
-                                },
-                                onDismiss = { showParentBottomSheet = false }
-                            )
-                        }
-
-                        TextButton(onClick = { selectedProductIds = emptySet() }) {
-                            Text("Cancelar")
-                        }
+                    if (showParentBottomSheet) {
+                        ParentProductSelectBottomSheet(
+                            products = parentCandidates,
+                            selectedParentId = groupToAssign?.id.orEmpty(),
+                            onParentSelected = { parent ->
+                                groupToAssign = parent
+                                showParentBottomSheet = false
+                            },
+                            onClearParent = {
+                                groupToAssign = null
+                                showParentBottomSheet = false
+                            },
+                            onDismiss = { showParentBottomSheet = false }
+                        )
                     }
                 }
 

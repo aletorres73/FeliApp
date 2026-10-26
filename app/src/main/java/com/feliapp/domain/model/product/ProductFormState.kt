@@ -433,3 +433,27 @@ fun ProductFormState.toProductOrNull(): Product? {
         imageUrl = imageUrl
     )
 }
+
+fun ProductFormState.toProductPartial(): Product {
+    val validated = toProductOrNull()
+    if (validated != null) return validated
+
+    return sourceProduct.copy(
+        id = id.trim(),
+        branch = branch.trim(),
+        article = article.trim(),
+        cost = cost.toFloatSafe() ?: sourceProduct.cost,
+        gains = gains.toFloatSafe() ?: sourceProduct.gains,
+        price = price.toFloatSafe() ?: sourceProduct.price,
+        stock = stock.toIntOrNull() ?: sourceProduct.stock,
+        weight = weight.toFloatSafe() ?: sourceProduct.weight,
+        saleWeight = saleWeight,
+        expirationDate = expirationDate,
+        isParent = isParent,
+        parentId = parentId.trim().takeIf { it.isNotEmpty() },
+        stockLinked = stockLinked,
+        isCombo = isCombo,
+        comboComponents = comboComponents,
+        imageUrl = imageUrl
+    )
+}

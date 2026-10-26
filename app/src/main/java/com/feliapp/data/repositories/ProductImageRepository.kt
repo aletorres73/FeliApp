@@ -25,13 +25,25 @@ class ProductImageRepository @Inject constructor(
         originalBitmap: Bitmap,
     ): Result<String> {
         return try {
-            val transparentBitmap = removeBackground(originalBitmap)
+            val scaledBitmap = scaleDown(originalBitmap, maxDimension = 1200)
+            val transparentBitmap = removeBackground(scaledBitmap)
             val webpBytes = compressToWebP(transparentBitmap)
             val cleanId = productId.trim().replace("/", "_")
             val imageRef = storageRef.child("products/$cleanId.webp")
 
             imageRef.putBytes(webpBytes).await()
-            val downloadUrl = imageRef.downloadUrl.await().toString()
+            val downloadUrl = try {
+                imageRef.downloadUrl.await().toString()
+            } catch (e: Exception) {
+                Log.w(
+                    "ProductImageRepo",
+                    "downloadUrl await falló, usando URL directa de Firebase Storage",
+                    e
+                )
+                val bucket = storageRef.bucket
+                val encodedPath = java.net.URLEncoder.encode("products/$cleanId.webp", "UTF-8")
+                "https://firebasestorage.googleapis.com/v0/b/$bucket/o/$encodedPath?alt=media"
+            }
             Result.success(downloadUrl)
         } catch (e: Exception) {
             Log.e("ProductImageRepo", "Error al procesar/subir imagen de producto", e)
@@ -60,6 +72,20 @@ class ProductImageRepository @Inject constructor(
             Log.w("ProductImageRepo", "Fallback: no se pudo remover fondo con ML Kit", e)
             inputBitmap
         }
+    }
+
+    private fun scaleDown(bitmap: Bitmap, maxDimension: Int): Bitmap {
+        val width = bitmap.width
+        val height = bitmap.height
+        if (width <= maxDimension && height <= maxDimension) return bitmap
+
+        val ratio = width.toFloat() / height.toFloat()
+        val (newWidth, newHeight) = if (width > height) {
+            maxDimension to (maxDimension / ratio).toInt()
+        } else {
+            (maxDimension * ratio).toInt() to maxDimension
+        }
+        return Bitmap.createScaledBitmap(bitmap, newWidth, newHeight, true)
     }
 
     private fun compressToWebP(bitmap: Bitmap, quality: Int = 85): ByteArray {

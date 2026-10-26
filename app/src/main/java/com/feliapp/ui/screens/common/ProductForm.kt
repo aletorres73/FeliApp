@@ -70,6 +70,7 @@ import com.feliapp.domain.model.product.ProductFormEvent
 import com.feliapp.domain.model.product.reduce
 import com.feliapp.domain.model.product.toFormState
 import com.feliapp.domain.model.product.toProductOrNull
+import com.feliapp.domain.model.product.toProductPartial
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -103,11 +104,17 @@ fun ProductForm(
         }
     }
 
-    var state by remember(product.id) {
+    var state by remember(product.id, product.imageUrl) {
         mutableStateOf(product.toFormState())
     }
     var showParentBottomSheet by remember(product.id) { mutableStateOf(false) }
     var comboMenuExpanded by remember(product.id) { mutableStateOf(false) }
+
+    LaunchedEffect(product.imageUrl) {
+        if (product.imageUrl != state.imageUrl) {
+            state = state.copy(imageUrl = product.imageUrl)
+        }
+    }
 
     LaunchedEffect(state) {
         onValidityChange(state.toProductOrNull() != null)
@@ -117,7 +124,7 @@ fun ProductForm(
         val newState = state.reduce(event)
         state = newState
         onValidityChange(newState.toProductOrNull() != null)
-        newState.toProductOrNull()?.let(onChange)
+        onChange(newState.toProductPartial())
     }
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
