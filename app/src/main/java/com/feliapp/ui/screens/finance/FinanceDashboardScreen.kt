@@ -131,7 +131,10 @@ fun FinanceDashboardScreen(
                         title = "Pendiente de Cobro",
                         value = money(dashboard.pendingToCollect),
                         subtitle = "Ventas a crédito de clientes (Cuenta Corriente)",
-                        onClick = onNavigateToLedger
+                        onClick = {
+                            viewModel.setOnlyDebtorsFilter(true)
+                            onNavigateToLedger()
+                        }
                     )
                 }
                 item {

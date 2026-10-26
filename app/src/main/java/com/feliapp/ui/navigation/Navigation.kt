@@ -215,7 +215,15 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
             composable<NavPending> {
                 OrderPendingScreen(
                     onBackPressed = { navController.popBackStack() },
-                    onNavigateToLedger = { navController.navigate(NavLedger) },
+                    onNavigateToLedger = {
+                        navController.navigate(NavLedger) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
                     onBottomBarVisibilityChange = { isBottomBarVisible = it }
                 )
             }
@@ -237,7 +245,15 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
                 FinanceDashboardScreen(
                     onBack = null,
                     onNavigateToExpenses = { navController.navigate(NavExpenses) },
-                    onNavigateToLedger = { navController.navigate(NavLedger) }
+                    onNavigateToLedger = {
+                        navController.navigate(NavLedger) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
                 )
             }
             composable<NavNotifications> {

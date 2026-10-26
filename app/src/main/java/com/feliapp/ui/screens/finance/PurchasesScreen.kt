@@ -189,8 +189,7 @@ fun PurchasesScreen(
         ).filter { it.amount > 0.0 }
     }
     val paid = if (state.isDraftMode) 0.0 else draftPaymentMethods.sumOf { it.amount }
-        .coerceIn(0.0, cartTotal)
-    val debt = if (state.isDraftMode) cartTotal else (cartTotal - paid).coerceAtLeast(0.0)
+    val debt = if (state.isDraftMode) cartTotal else (cartTotal - paid)
 
     FinancePage("Compras y Proveedores", onBack) { modifier ->
         LazyColumn(
@@ -482,8 +481,15 @@ fun PurchasesScreen(
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
+                                                val currentStockText = if (product.saleWeight) "${
+                                                    formatQuantity(product.weight.toDouble())
+                                                } kg" else "${product.stock} uds"
                                                 Text(
-                                                    text = "Costo base: ${money(product.cost.toDouble())}",
+                                                    text = "Stock: $currentStockText · Costo base: ${
+                                                        money(
+                                                            product.cost.toDouble()
+                                                        )
+                                                    }",
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -604,6 +610,7 @@ fun PurchasesScreen(
                     val prevCost = product?.cost?.toDouble() ?: item.previousCost
                     InteractiveCartItemCard(
                         item = item,
+                        product = product,
                         previousCost = prevCost,
                         onUpdate = { transform ->
                             viewModel.updateDraftItem(
@@ -817,7 +824,7 @@ fun PurchasesScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Text(
-                                            "Saldo que irá a deuda",
+                                            "Saldo restante",
                                             style = MaterialTheme.typography.bodyMedium
                                         )
                                         Text(
@@ -865,49 +872,25 @@ fun PurchasesScreen(
                                     )
                                 }
 
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    OutlinedButton(
-                                        enabled = !state.isActionInProgress,
-                                        onClick = {
-                                            viewModel.savePurchaseDraft(
-                                                buildPurchaseObject(
-                                                    docId = state.editingPurchaseId
-                                                        ?: "PUR-${System.currentTimeMillis()}",
-                                                    supplierId = selectedSupplier.id,
-                                                    items = cartItems,
-                                                    totalDiscountType = state.draftTotalDiscountType,
-                                                    totalDiscountValue = state.draftTotalDiscountValue.toDoubleOrNull()
-                                                        ?: 0.0,
-                                                    total = cartTotal,
-                                                    isDraft = true,
-                                                    paid = 0.0,
-                                                    paymentMethods = null
-                                                )
-                                            )
-                                        },
-                                        modifier = Modifier.weight(1f),
-                                        shape = MaterialTheme.shapes.large
-                                    ) { Text("Guardar Borrador") }
-
-                                    Button(
-                                        enabled = !state.isActionInProgress,
-                                        onClick = {
-                                            val purchaseToConfirm = buildPurchaseObject(
-                                                docId = state.editingPurchaseId
-                                                    ?: "PUR-${System.currentTimeMillis()}",
-                                                supplierId = selectedSupplier.id,
-                                                items = cartItems,
-                                                totalDiscountType = state.draftTotalDiscountType,
-                                                totalDiscountValue = state.draftTotalDiscountValue.toDoubleOrNull()
-                                                    ?: 0.0,
-                                                total = cartTotal,
-                                                isDraft = state.isDraftMode,
-                                                paid = paid,
-                                                paymentMethods = draftPaymentMethods
-                                            )
+                                Button(
+                                    enabled = !state.isActionInProgress,
+                                    onClick = {
+                                        val purchaseToConfirm = buildPurchaseObject(
+                                            docId = state.editingPurchaseId
+                                                ?: "PUR-${System.currentTimeMillis()}",
+                                            supplierId = selectedSupplier.id,
+                                            items = cartItems,
+                                            totalDiscountType = state.draftTotalDiscountType,
+                                            totalDiscountValue = state.draftTotalDiscountValue.toDoubleOrNull()
+                                                ?: 0.0,
+                                            total = cartTotal,
+                                            isDraft = state.isDraftMode,
+                                            paid = paid,
+                                            paymentMethods = draftPaymentMethods
+                                        )
+                                        if (state.isDraftMode) {
+                                            viewModel.savePurchaseDraft(purchaseToConfirm)
+                                        } else {
                                             val hasCostChanges = cartItems.any { item ->
                                                 val old =
                                                     state.products.find { it.id == item.productId }
@@ -919,24 +902,14 @@ fun PurchasesScreen(
                                                     System.currentTimeMillis()
                                                 )
                                             } else {
-                                                if (state.isDraftMode) {
-                                                    viewModel.savePurchaseDraft(purchaseToConfirm)
-                                                } else {
-                                                    viewModel.confirmPurchase(purchaseToConfirm)
-                                                }
+                                                viewModel.confirmPurchase(purchaseToConfirm)
                                             }
-                                        },
-                                        modifier = Modifier.weight(1f),
-                                        shape = MaterialTheme.shapes.large
-                                    ) {
-                                        Text(
-                                            if (state.editingPurchaseId != null) {
-                                                if (state.isDraftMode) "💾 Guardar Pedido" else "📥 Confirmar Ingreso"
-                                            } else {
-                                                if (state.isDraftMode) "Guardar Borrador" else "Confirmar Ingreso"
-                                            }
-                                        )
-                                    }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = MaterialTheme.shapes.large
+                                ) {
+                                    Text(if (state.isDraftMode) "💾 Guardar Pedido" else "📥 Confirmar Ingreso")
                                 }
                             }
                         }
@@ -1325,6 +1298,7 @@ private fun NumericStepperField(
 @Composable
 private fun InteractiveCartItemCard(
     item: PurchaseItem,
+    product: Product? = null,
     previousCost: Double? = null,
     onUpdate: ((PurchaseItem) -> PurchaseItem) -> Unit,
     onRemove: () -> Unit
@@ -1362,12 +1336,28 @@ private fun InteractiveCartItemCard(
                         fontWeight = FontWeight.Bold
                     )
                     val displayPreviousCost = previousCost ?: item.previousCost
-                    if (displayPreviousCost != null && displayPreviousCost > 0.0) {
-                        Text(
-                            "Costo anterior u.: ${money(displayPreviousCost)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    val currentStockText = product?.let { p ->
+                        if (p.saleWeight) "${formatQuantity(p.weight.toDouble())} kg" else "${p.stock} uds"
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (currentStockText != null) {
+                            Text(
+                                "Stock actual: $currentStockText",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        if (displayPreviousCost != null && displayPreviousCost > 0.0) {
+                            Text(
+                                "· Costo ant. u.: ${money(displayPreviousCost)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
                 IconButton(onClick = onRemove) {
@@ -1821,7 +1811,7 @@ private fun SupplierListItemCard(
             ) {
                 Column {
                     Text(
-                        text = if (isDebtor) "Deuda Pendiente" else "Saldo",
+                        text = "Saldo",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1833,12 +1823,19 @@ private fun SupplierListItemCard(
                     )
                 }
 
+                val hasCredit = supplier.currentBalance < -0.001
+                val badgeText = when {
+                    isDebtor -> "DEUDOR"
+                    hasCredit -> "A FAVOR"
+                    else -> "AL DÍA"
+                }
+
                 Surface(
                     shape = CircleShape,
                     color = if (isDebtor) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer
                 ) {
                     Text(
-                        text = if (isDebtor) "DEUDOR" else "AL DÍA",
+                        text = badgeText,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = if (isDebtor) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer,
@@ -1930,13 +1927,19 @@ private fun SupplierSummaryCard(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    val hasCredit = supplier.currentBalance < -0.001
+                    val badgeText = when {
+                        isDebtor -> "DEUDOR"
+                        hasCredit -> "A FAVOR"
+                        else -> "AL DÍA"
+                    }
                     Surface(
                         shape = CircleShape,
                         color = if (isDebtor) MaterialTheme.colorScheme.error
                         else MaterialTheme.colorScheme.primary
                     ) {
                         Text(
-                            text = if (isDebtor) "DEUDOR" else "AL DÍA",
+                            text = badgeText,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = if (isDebtor) MaterialTheme.colorScheme.onError
@@ -1966,7 +1969,7 @@ private fun SupplierSummaryCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (isDebtor) "Saldo pendiente con proveedor" else "Saldo al día con proveedor",
+                    text = "Saldo",
                     style = MaterialTheme.typography.labelMedium,
                     color = if (isDebtor) MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f)
                     else MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
@@ -2782,9 +2785,9 @@ private fun PurchaseDetailBottomSheet(
                     )
                 }
 
-                val remainingDebt = (targetTotal - totalPaymentCalculated).coerceAtLeast(0.0)
+                val remainingDebt = targetTotal - totalPaymentCalculated
                 Text(
-                    "Saldo que quedará pendiente: ${money(remainingDebt)}",
+                    "Saldo: ${money(remainingDebt)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = if (remainingDebt > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                 )
@@ -2796,7 +2799,7 @@ private fun PurchaseDetailBottomSheet(
                     TextButton(onClick = onDismiss) { Text("Cancelar") }
                     Spacer(Modifier.width(8.dp))
                     Button(
-                        enabled = !busy && totalPaymentCalculated >= 0.0 && totalPaymentCalculated <= targetTotal && (isDraft || totalPaymentCalculated > 0.0),
+                        enabled = !busy && totalPaymentCalculated >= 0.0 && (isDraft || totalPaymentCalculated > 0.0),
                         onClick = {
                             if (isDraft) {
                                 onConfirmReceive?.invoke(
@@ -3057,6 +3060,13 @@ private fun PurchasePaymentBottomSheet(
                     )
                 }
 
+                val remainingDebt = purchase.debt - totalCalculated
+                Text(
+                    "Saldo: ${money(remainingDebt)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (remainingDebt > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                )
+
                 Row(
                     horizontalArrangement = Arrangement.End,
                     modifier = Modifier
@@ -3066,7 +3076,7 @@ private fun PurchasePaymentBottomSheet(
                     TextButton(onClick = onDismiss) { Text("Cancelar") }
                     Spacer(Modifier.width(8.dp))
                     Button(
-                        enabled = !busy && totalCalculated > 0.0 && totalCalculated <= purchase.debt,
+                        enabled = !busy && totalCalculated > 0.0,
                         onClick = { onPay(totalCalculated, paymentMethods) },
                         shape = MaterialTheme.shapes.large
                     ) {

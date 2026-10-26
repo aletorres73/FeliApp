@@ -116,6 +116,34 @@ class FinanceRepository @Inject constructor(firebase: FirebaseService) {
         return CustomerLedger(customer, orders, transactions, hasMoreOrders, hasMoreTransactions)
     }
 
+    suspend fun saveCustomer(customer: Customer): String {
+        require(customer.name.isNotBlank()) { "El nombre del cliente es obligatorio." }
+        val id = customer.id.orEmpty()
+        val ref = if (id.isBlank()) db.collection("customers").document()
+        else db.collection("customers").document(id)
+        val values = mapOf(
+            "name" to customer.name.trim(),
+            "lastname" to customer.lastname.trim(),
+            "phone" to customer.phone.trim(),
+            "address" to customer.address.trim()
+        )
+        val snapshot = ref.get().await()
+        if (snapshot.exists()) {
+            ref.update(values).await()
+        } else {
+            val query = db.collection("customers").whereEqualTo("id", id).get().await()
+            if (!query.isEmpty) {
+                query.documents.first().reference.update(values).await()
+            } else {
+                ref.set(
+                    values + ("currentBalance" to customer.currentBalance),
+                    com.google.firebase.firestore.SetOptions.merge()
+                ).await()
+            }
+        }
+        return ref.id
+    }
+
     suspend fun getSuppliers(): List<Supplier> = db.collection("suppliers").get().await().documents
         .map { document ->
             val data = document.data.orEmpty()
@@ -237,7 +265,7 @@ class FinanceRepository @Inject constructor(firebase: FirebaseService) {
             }
 
             transaction.set(purchaseRef, received.toFirestoreMap())
-            if (received.debt > 0.0) {
+            if (abs(received.debt) > 0.001) {
                 transaction.update(
                     supplierRef,
                     "currentBalance",
@@ -307,13 +335,11 @@ class FinanceRepository @Inject constructor(firebase: FirebaseService) {
             val purchase = purchaseSnapshot.toPurchase()
                 ?: throw IllegalStateException("La compra no es válida.")
             if (purchase.supplierId != supplierId) throw IllegalArgumentException("La compra no pertenece a este proveedor.")
-            val outstanding = purchase.debt.coerceAtLeast(0.0)
-            if (purchase.status != PurchaseStatus.RECEIVED || outstanding <= 0.0) {
-                throw IllegalStateException("La compra no tiene saldo pendiente.")
+            if (purchase.status != PurchaseStatus.RECEIVED) {
+                throw IllegalStateException("La compra debe estar recepcionada.")
             }
-            if (amount - outstanding > 0.001) throw IllegalArgumentException("El pago supera la deuda pendiente.")
             val newPaid = money(purchase.payed + amount)
-            val newDebt = money(purchase.total - newPaid).coerceAtLeast(0.0)
+            val newDebt = money(purchase.total - newPaid)
             transaction.update(
                 purchaseRef, mapOf(
                     "payed" to newPaid,
@@ -450,7 +476,7 @@ class FinanceRepository @Inject constructor(firebase: FirebaseService) {
             "La compra debe incluir cantidades, costos y total v?lidos."
         }
         if (!allowPayment) return
-        require(purchase.payed in 0.0..purchase.total) { "El pago no puede superar el total de la compra." }
+        require(purchase.payed >= 0.0) { "El pago debe ser mayor o igual a cero." }
         if (purchase.payed > 0.0) validatePayments(purchase.payed, purchase.paymentMethod.orEmpty())
     }
 

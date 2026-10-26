@@ -33,6 +33,7 @@ class FinanceViewModel @Inject constructor(
         val selectedCustomer: Customer? = null,
         val ledger: CustomerLedger? = null,
         val onlyPendingOrders: Boolean = false,
+        val onlyDebtorsFilter: Boolean = false,
         val ordersLimit: Int = 20,
         val transactionsLimit: Int = 20,
         val suppliers: List<Supplier> = emptyList(),
@@ -80,6 +81,10 @@ class FinanceViewModel @Inject constructor(
         load("No se pudieron cargar los clientes.") {
             _state.update { it.copy(customers = repository.getCustomers()) }
         }
+    }
+
+    fun setOnlyDebtorsFilter(enabled: Boolean) {
+        _state.update { it.copy(onlyDebtorsFilter = enabled) }
     }
 
     fun selectCustomer(customer: Customer) {
@@ -360,6 +365,33 @@ class FinanceViewModel @Inject constructor(
     fun loadDashboard(startAt: Long, endAt: Long) {
         load("No se pudieron cargar los indicadores financieros.") {
             _state.update { it.copy(dashboard = repository.getDashboard(startAt, endAt)) }
+        }
+    }
+
+    fun saveCustomer(customer: Customer) = action("Datos del cliente actualizados.", {
+        repository.saveCustomer(customer)
+    }) {
+        val updatedCustomers = repository.getCustomers()
+        val currentSelected = _state.value.selectedCustomer
+        val updatedSelected = if (currentSelected != null && currentSelected.id == customer.id) {
+            updatedCustomers.find { it.id == customer.id } ?: customer
+        } else {
+            currentSelected
+        }
+        val updatedLedger = if (updatedSelected != null) {
+            repository.getCustomerLedger(
+                updatedSelected,
+                _state.value.ordersLimit,
+                _state.value.transactionsLimit,
+                _state.value.onlyPendingOrders
+            )
+        } else null
+        _state.update {
+            it.copy(
+                customers = updatedCustomers,
+                selectedCustomer = updatedSelected,
+                ledger = updatedLedger
+            )
         }
     }
 

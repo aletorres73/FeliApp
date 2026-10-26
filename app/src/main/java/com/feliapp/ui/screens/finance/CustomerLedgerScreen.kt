@@ -1,9 +1,10 @@
 package com.feliapp.ui.screens.finance
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,33 +22,37 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Payments
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonSearch
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -68,6 +73,16 @@ import com.feliapp.domain.model.order.OrderModel
 import com.feliapp.ui.screens.orders.ordersPendings.UpdatePayedValueBottomSheet
 import com.feliapp.ui.viewmodel.FinanceViewModel
 
+enum class CustomerLedgerViewMode {
+    CUSTOMER_LIST,
+    CUSTOMER_DETAIL
+}
+
+enum class CustomerDetailTab {
+    ORDERS,
+    MOVEMENTS
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CustomerLedgerScreen(
@@ -75,15 +90,33 @@ fun CustomerLedgerScreen(
     onBack: (() -> Unit)? = null
 ) {
     val state by viewModel.state.collectAsState()
+    var viewMode by remember { mutableStateOf(CustomerLedgerViewMode.CUSTOMER_LIST) }
+    var detailTab by remember { mutableStateOf(CustomerDetailTab.ORDERS) }
     var searchQuery by remember { mutableStateOf("") }
-    var showCustomerList by remember { mutableStateOf(false) }
     var selectedOrderForPayment by remember { mutableStateOf<OrderModel?>(null) }
+    var showCustomerBottomSheet by remember { mutableStateOf(false) }
+    var editingCustomer by remember { mutableStateOf<Customer?>(null) }
 
     LaunchedEffect(Unit) { viewModel.loadCustomers() }
 
-    val filteredCustomers = remember(state.customers, searchQuery) {
-        if (searchQuery.isBlank()) state.customers
-        else state.customers.filter { customer ->
+    val debtorsList = remember(state.customers) {
+        state.customers.filter { it.currentBalance > 0 }
+    }
+    val totalPendingToCollect = remember(debtorsList) {
+        debtorsList.sumOf { it.currentBalance }
+    }
+
+    val onlyDebtors = state.onlyDebtorsFilter
+
+    val displayedCustomers = remember(state.customers, searchQuery, onlyDebtors) {
+        val base = if (onlyDebtors) {
+            state.customers.filter { it.currentBalance > 0 }
+                .sortedByDescending { it.currentBalance }
+        } else {
+            state.customers
+        }
+        if (searchQuery.isBlank()) base
+        else base.filter { customer ->
             val fullName = customerName(customer)
             fullName.contains(searchQuery, ignoreCase = true) ||
                     customer.phone.contains(searchQuery, ignoreCase = true)
@@ -97,306 +130,386 @@ fun CustomerLedgerScreen(
         ) {
             item {
                 FinanceFeedback(state)
+            }
 
-                // Buscador de Clientes
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = {
-                        searchQuery = it
-                        showCustomerList = true
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Buscar cliente") },
-                    placeholder = { Text("Escribe nombre, apellido o teléfono...") },
-                    leadingIcon = {
-                        Icon(
-                            Icons.Default.Search,
-                            contentDescription = "Buscar",
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Default.Clear, contentDescription = "Limpiar")
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.large,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                    )
-                )
-
-                // Lista desplegable / sugerencias de clientes cuando se busca
-                AnimatedVisibility(
-                    visible = showCustomerList || (searchQuery.isNotBlank() && state.selectedCustomer == null),
-                    enter = expandVertically(),
-                    exit = shrinkVertically()
-                ) {
+            // =========================================================================
+            // VISTA 1: LISTA DE CLIENTES (CUSTOMER_LIST)
+            // =========================================================================
+            if (viewMode == CustomerLedgerViewMode.CUSTOMER_LIST) {
+                item {
                     Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 6.dp),
                         colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                            containerColor = if (totalPendingToCollect > 0) MaterialTheme.colorScheme.errorContainer.copy(
+                                alpha = 0.35f
+                            )
+                            else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
                         ),
-                        shape = MaterialTheme.shapes.large
+                        shape = MaterialTheme.shapes.large,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(modifier = Modifier.padding(10.dp)) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    "Clientes encontrados (${filteredCustomers.size})",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    text = "Pendiente de Cobro Total",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
-                                IconButton(
-                                    onClick = { showCustomerList = false },
-                                    modifier = Modifier.size(24.dp)
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (debtorsList.isNotEmpty()) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer
                                 ) {
-                                    Icon(
-                                        Icons.Default.Clear,
-                                        contentDescription = "Cerrar",
-                                        modifier = Modifier.size(16.dp)
+                                    Text(
+                                        text = "${debtorsList.size} deudor(es)",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (debtorsList.isNotEmpty()) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(
+                                            horizontal = 10.dp,
+                                            vertical = 4.dp
+                                        )
                                     )
                                 }
                             }
-                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                            Text(
+                                text = money(totalPendingToCollect),
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = if (totalPendingToCollect > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "Monto acumulado de ventas a crédito en cuenta corriente.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
 
-                            if (filteredCustomers.isEmpty()) {
-                                Text(
-                                    "No se encontraron clientes con \"$searchQuery\"",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(12.dp)
+                item {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Buscar cliente") },
+                        placeholder = { Text("Escribe nombre, apellido o teléfono...") },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Default.Search,
+                                contentDescription = "Buscar",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(Icons.Default.Clear, contentDescription = "Limpiar")
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = MaterialTheme.shapes.large,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        )
+                    )
+                }
+
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (onlyDebtors) "Deudores (${displayedCustomers.size})" else "Clientes (${displayedCustomers.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = !onlyDebtors,
+                                onClick = { viewModel.setOnlyDebtorsFilter(false) },
+                                label = {
+                                    Text(
+                                        "Todos",
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                }
+                            )
+                            FilterChip(
+                                selected = onlyDebtors,
+                                onClick = { viewModel.setOnlyDebtorsFilter(true) },
+                                label = {
+                                    Text(
+                                        "Deudores (${debtorsList.size})",
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.errorContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onErrorContainer
                                 )
-                            } else {
-                                filteredCustomers.take(5).forEach { customer ->
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(MaterialTheme.shapes.medium)
-                                            .clickable {
-                                                viewModel.selectCustomer(customer)
-                                                showCustomerList = false
-                                                searchQuery = customerName(customer)
-                                            }
-                                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(36.dp)
-                                                    .background(
-                                                        MaterialTheme.colorScheme.primaryContainer,
-                                                        CircleShape
-                                                    ),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(
-                                                    Icons.Default.Person,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(20.dp),
-                                                    tint = MaterialTheme.colorScheme.onPrimaryContainer
-                                                )
-                                            }
-                                            Spacer(Modifier.width(12.dp))
-                                            Column {
-                                                Text(
-                                                    customerName(customer),
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    fontWeight = FontWeight.SemiBold
-                                                )
-                                                if (customer.phone.isNotBlank()) {
-                                                    Text(
-                                                        customer.phone,
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                }
-                                            }
-                                        }
-                                        if (customer.currentBalance > 0) {
-                                            Text(
-                                                "Deuda: ${money(customer.currentBalance)}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.error
-                                            )
-                                        } else {
-                                            Text(
-                                                "Al día",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                    }
+                            )
+                        }
+                    }
+                }
+
+                if (displayedCustomers.isEmpty()) {
+                    item {
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                            ),
+                            shape = MaterialTheme.shapes.large,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    "No se encontraron clientes.",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    if (onlyDebtors) "No hay clientes con saldo pendiente de cobro."
+                                    else if (searchQuery.isBlank()) "No hay clientes registrados en el sistema."
+                                    else "No coinciden clientes con \"$searchQuery\".",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+
+                items(displayedCustomers, key = { "customer-${it.id}" }) { customer ->
+                    CustomerListItemCard(
+                        customer = customer,
+                        onClick = {
+                            viewModel.selectCustomer(customer)
+                            viewMode = CustomerLedgerViewMode.CUSTOMER_DETAIL
+                        },
+                        onEdit = {
+                            editingCustomer = customer
+                            showCustomerBottomSheet = true
+                        }
+                    )
+                }
+            }
+
+            // =========================================================================
+            // VISTA 2: DETALLE DE CUENTA CORRIENTE (CUSTOMER_DETAIL)
+            // =========================================================================
+            if (viewMode == CustomerLedgerViewMode.CUSTOMER_DETAIL) {
+                item {
+                    OutlinedButton(
+                        onClick = { viewMode = CustomerLedgerViewMode.CUSTOMER_LIST },
+                        shape = MaterialTheme.shapes.large,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Volver",
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Volver a clientes", fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                state.ledger?.let { ledger ->
+                    val balance = ledger.customer.currentBalance
+                    val isDebtor = balance > 0
+
+                    // Card de Resumen del Cliente con Pestañas
+                    item {
+                        CustomerBalanceCard(
+                            customer = ledger.customer,
+                            balance = balance,
+                            isDebtor = isDebtor,
+                            ordersCount = ledger.orders.size,
+                            transactionsCount = ledger.transactions.size,
+                            selectedTab = detailTab,
+                            onSelectTab = { detailTab = it },
+                            onEdit = {
+                                editingCustomer = ledger.customer
+                                showCustomerBottomSheet = true
+                            }
+                        )
+                    }
+
+                    // Pestaña 1: Órdenes a Crédito
+                    if (detailTab == CustomerDetailTab.ORDERS) {
+                        item {
+                            Spacer(Modifier.height(4.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "Órdenes a Crédito",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                FilterChip(
+                                    selected = state.onlyPendingOrders,
+                                    onClick = { viewModel.togglePendingOrders() },
+                                    label = { Text("Sólo pendientes") },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                )
+                            }
+                        }
+
+                        if (ledger.orders.isEmpty()) {
+                            item {
+                                OutlinedCard(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = CardDefaults.outlinedCardColors(
+                                        containerColor = MaterialTheme.colorScheme.surface
+                                    )
+                                ) {
+                                    Text(
+                                        "No hay órdenes registradas para este cliente.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(16.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        items(
+                            ledger.orders,
+                            key = { "order-${it.docId}" }
+                        ) { order ->
+                            ExpandableOrderLedgerCard(
+                                order = order,
+                                allTransactions = ledger.transactions,
+                                onManagePayment = { selectedOrderForPayment = it }
+                            )
+                        }
+
+                        if (ledger.hasMoreOrders) {
+                            item {
+                                androidx.compose.material3.TextButton(
+                                    onClick = { viewModel.loadMoreOrders() },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("Cargar más órdenes")
+                                }
+                            }
+                        }
+                    }
+
+                    // Pestaña 2: Historial de Pagos y Movimientos
+                    if (detailTab == CustomerDetailTab.MOVEMENTS) {
+                        item {
+                            Spacer(Modifier.height(4.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "Historial de Pagos y Movimientos",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    "${ledger.transactions.size} movimiento(s)",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        if (ledger.transactions.isEmpty()) {
+                            item {
+                                OutlinedCard(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = CardDefaults.outlinedCardColors(
+                                        containerColor = MaterialTheme.colorScheme.surface
+                                    )
+                                ) {
+                                    Text(
+                                        "No hay transacciones ni pagos registrados.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(16.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        items(
+                            ledger.transactions,
+                            key = { "transaction-${it.id}" }
+                        ) { transaction ->
+                            CleanTransactionLedgerCard(transaction)
+                        }
+
+                        if (ledger.hasMoreTransactions) {
+                            item {
+                                androidx.compose.material3.TextButton(
+                                    onClick = { viewModel.loadMoreTransactions() },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("Cargar más movimientos")
                                 }
                             }
                         }
                     }
                 }
-            }
 
-            state.ledger?.let { ledger ->
-                val balance = ledger.customer.currentBalance
-                val isDebtor = balance > 0
-
-                // Card de Resumen del Cliente
-                item {
-                    CustomerBalanceCard(
-                        customer = ledger.customer,
-                        balance = balance,
-                        isDebtor = isDebtor,
-                        ordersCount = ledger.orders.size,
-                        transactionsCount = ledger.transactions.size
-                    )
-                }
-
-                // Sección Órdenes a Crédito
-                item {
-                    Spacer(Modifier.height(4.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "Órdenes a Crédito",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        androidx.compose.material3.FilterChip(
-                            selected = state.onlyPendingOrders,
-                            onClick = { viewModel.togglePendingOrders() },
-                            label = { Text("Sólo pendientes") },
-                            colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        )
-                    }
-                }
-
-                if (ledger.orders.isEmpty()) {
+                if (!state.isLoading && state.selectedCustomer == null) {
                     item {
-                        OutlinedCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.outlinedCardColors(
-                                containerColor = MaterialTheme.colorScheme.surface
-                            )
-                        ) {
-                            Text(
-                                "No hay órdenes registradas para este cliente.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(16.dp)
-                            )
-                        }
+                        EmptyCustomerSelectionState()
                     }
-                }
-
-                items(
-                    ledger.orders,
-                    key = { "order-${it.docId}" }
-                ) { order ->
-                    ExpandableOrderLedgerCard(
-                        order = order,
-                        allTransactions = ledger.transactions,
-                        onManagePayment = { selectedOrderForPayment = it }
-                    )
-                }
-
-                if (ledger.hasMoreOrders) {
-                    item {
-                        androidx.compose.material3.TextButton(
-                            onClick = { viewModel.loadMoreOrders() },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Cargar más órdenes")
-                        }
-                    }
-                }
-
-                // Sección Historial de Pagos y Movimientos
-                item {
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "Historial de Pagos y Movimientos",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            "${ledger.transactions.size} movimiento(s)",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                if (ledger.transactions.isEmpty()) {
-                    item {
-                        OutlinedCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.outlinedCardColors(
-                                containerColor = MaterialTheme.colorScheme.surface
-                            )
-                        ) {
-                            Text(
-                                "No hay transacciones ni pagos registrados.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(16.dp)
-                            )
-                        }
-                    }
-                }
-
-                items(
-                    ledger.transactions,
-                    key = { "transaction-${it.id}" }
-                ) { transaction ->
-                    CleanTransactionLedgerCard(transaction)
-                }
-
-                if (ledger.hasMoreTransactions) {
-                    item {
-                        androidx.compose.material3.TextButton(
-                            onClick = { viewModel.loadMoreTransactions() },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Cargar más movimientos")
-                        }
-                    }
-                }
-            }
-
-            if (!state.isLoading && state.selectedCustomer == null) {
-                item {
-                    EmptyCustomerSelectionState()
                 }
             }
         }
+    }
+
+    // Bottom Sheet para editar cliente
+    if (showCustomerBottomSheet) {
+        CustomerBottomSheet(
+            customer = editingCustomer,
+            onDismiss = { showCustomerBottomSheet = false },
+            onSave = { name, lastname, phone, address ->
+                val current = editingCustomer
+                viewModel.saveCustomer(
+                    Customer(
+                        id = current?.id,
+                        name = name,
+                        lastname = lastname,
+                        phone = phone,
+                        address = address,
+                        currentBalance = current?.currentBalance ?: 0.0,
+                        lastPurchaseDate = current?.lastPurchaseDate
+                    )
+                )
+                showCustomerBottomSheet = false
+            }
+        )
     }
 
     // Modal Bottom Sheet para gestionar pagos
@@ -420,12 +533,135 @@ fun CustomerLedgerScreen(
 }
 
 @Composable
+private fun CustomerListItemCard(
+    customer: Customer,
+    onClick: () -> Unit,
+    onEdit: () -> Unit
+) {
+    val isDebtor = customer.currentBalance > 0
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        ),
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .background(
+                                color = if (isDebtor) MaterialTheme.colorScheme.errorContainer
+                                else MaterialTheme.colorScheme.primaryContainer,
+                                shape = CircleShape
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = getInitials(customer),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isDebtor) MaterialTheme.colorScheme.onErrorContainer
+                            else MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = customerName(customer),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (customer.phone.isNotBlank()) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Default.Phone,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(12.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = customer.phone,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+
+                IconButton(onClick = onEdit) {
+                    Icon(
+                        Icons.Default.Edit,
+                        contentDescription = "Editar",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = if (isDebtor) "Deuda Pendiente" else "Saldo",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = money(customer.currentBalance),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (isDebtor) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                Surface(
+                    shape = CircleShape,
+                    color = if (isDebtor) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer
+                ) {
+                    Text(
+                        text = if (isDebtor) "DEUDOR" else "AL DÍA",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isDebtor) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun CustomerBalanceCard(
     customer: Customer,
     balance: Double,
     isDebtor: Boolean,
     ordersCount: Int,
-    transactionsCount: Int
+    transactionsCount: Int,
+    selectedTab: CustomerDetailTab,
+    onSelectTab: (CustomerDetailTab) -> Unit,
+    onEdit: () -> Unit
 ) {
     Card(
         colors = CardDefaults.cardColors(
@@ -444,7 +680,10 @@ private fun CustomerBalanceCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
                     Box(
                         modifier = Modifier
                             .size(48.dp)
@@ -497,19 +736,29 @@ private fun CustomerBalanceCard(
                     }
                 }
 
-                Surface(
-                    shape = CircleShape,
-                    color = if (isDebtor) MaterialTheme.colorScheme.error
-                    else MaterialTheme.colorScheme.primary
-                ) {
-                    Text(
-                        text = if (isDebtor) "DEUDOR" else "AL DÍA",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isDebtor) MaterialTheme.colorScheme.onError
-                        else MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (isDebtor) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.primary
+                    ) {
+                        Text(
+                            text = if (isDebtor) "DEUDOR" else "AL DÍA",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isDebtor) MaterialTheme.colorScheme.onError
+                            else MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                    IconButton(onClick = onEdit) {
+                        Icon(
+                            Icons.Default.Edit,
+                            contentDescription = "Editar",
+                            tint = if (isDebtor) MaterialTheme.colorScheme.onErrorContainer
+                            else MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
                 }
             }
 
@@ -534,28 +783,44 @@ private fun CustomerBalanceCard(
                 )
             }
 
+            // Pestañas de selección
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AssistChip(
-                    onClick = {},
-                    label = { Text("Órdenes: $ordersCount") },
+                FilterChip(
+                    selected = selectedTab == CustomerDetailTab.ORDERS,
+                    onClick = { onSelectTab(CustomerDetailTab.ORDERS) },
+                    label = { Text("Órdenes: $ordersCount", fontWeight = FontWeight.Bold) },
                     leadingIcon = {
                         Icon(
                             Icons.AutoMirrored.Filled.ReceiptLong,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
-                    }
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                    )
                 )
-                AssistChip(
-                    onClick = {},
-                    label = { Text("Movimientos: $transactionsCount") },
+                FilterChip(
+                    selected = selectedTab == CustomerDetailTab.MOVEMENTS,
+                    onClick = { onSelectTab(CustomerDetailTab.MOVEMENTS) },
+                    label = {
+                        Text(
+                            "Movimientos: $transactionsCount",
+                            fontWeight = FontWeight.Bold
+                        )
+                    },
                     leadingIcon = {
                         Icon(
                             Icons.Default.AccountBalanceWallet,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
-                    }
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                    )
                 )
             }
         }
@@ -594,7 +859,6 @@ private fun ExpandableOrderLedgerCard(
         shape = MaterialTheme.shapes.large,
         modifier = Modifier
             .fillMaxWidth()
-            .animateContentSize(animationSpec = tween(300))
             .clickable { isExpanded = !isExpanded }
     ) {
         Column(
@@ -757,11 +1021,19 @@ private fun ExpandableOrderLedgerCard(
                 }
             }
 
-            // Sección Desplegable con Productos Y Pagos Registrados
+            // Sección Desplegable con Productos Y Pagos Registrados (animación coordinada sin animateContentSize duplicado)
             AnimatedVisibility(
                 visible = isExpanded,
-                enter = expandVertically(),
-                exit = shrinkVertically()
+                enter = expandVertically(animationSpec = tween(300)) + fadeIn(
+                    animationSpec = tween(
+                        300
+                    )
+                ),
+                exit = shrinkVertically(animationSpec = tween(300)) + fadeOut(
+                    animationSpec = tween(
+                        300
+                    )
+                )
             ) {
                 Surface(
                     shape = MaterialTheme.shapes.medium,
@@ -1040,6 +1312,97 @@ private fun EmptyCustomerSelectionState() {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CustomerBottomSheet(
+    customer: Customer?,
+    onDismiss: () -> Unit,
+    onSave: (String, String, String, String) -> Unit
+) {
+    var name by remember(customer) { mutableStateOf(customer?.name.orEmpty()) }
+    var lastname by remember(customer) { mutableStateOf(customer?.lastname.orEmpty()) }
+    var phone by remember(customer) { mutableStateOf(customer?.phone.orEmpty()) }
+    var address by remember(customer) { mutableStateOf(customer?.address.orEmpty()) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 12.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = if (customer == null) "Nuevo Cliente" else "Editar Cliente",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            HorizontalDivider()
+
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("Nombre") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large
+            )
+            OutlinedTextField(
+                value = lastname,
+                onValueChange = { lastname = it },
+                label = { Text("Apellido") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large
+            )
+            OutlinedTextField(
+                value = phone,
+                onValueChange = { phone = it },
+                label = { Text("Teléfono") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large
+            )
+            OutlinedTextField(
+                value = address,
+                onValueChange = { address = it },
+                label = { Text("Dirección") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large
+            )
+
+            Row(
+                horizontalArrangement = Arrangement.End,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp)
+            ) {
+                androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancelar") }
+                Spacer(Modifier.width(8.dp))
+                Button(
+                    enabled = name.isNotBlank(),
+                    onClick = {
+                        onSave(
+                            name.trim(),
+                            lastname.trim(),
+                            phone.trim(),
+                            address.trim()
+                        )
+                    },
+                    shape = MaterialTheme.shapes.large
+                ) {
+                    Text("Guardar")
+                }
+            }
+        }
     }
 }
 
