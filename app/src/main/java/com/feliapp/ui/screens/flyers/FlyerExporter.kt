@@ -1,7 +1,9 @@
 package com.feliapp.ui.screens.flyers
 
+import android.app.Activity
 import android.content.ContentValues
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -9,9 +11,15 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.view.View
+import android.view.ViewGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.content.FileProvider
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import java.io.File
 import java.io.FileOutputStream
 
@@ -23,20 +31,36 @@ object FlyerExporter {
         heightPx: Int = 1920,
         content: @Composable () -> Unit
     ): Bitmap {
+        val activity = context.findActivity()
+        val rootViewGroup = activity?.window?.decorView as? ViewGroup
+
         val composeView = ComposeView(context).apply {
+            if (activity is LifecycleOwner) {
+                setViewTreeLifecycleOwner(activity)
+            }
+            if (activity is SavedStateRegistryOwner) {
+                setViewTreeSavedStateRegistryOwner(activity)
+            }
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent { content() }
         }
 
-        composeView.measure(
-            View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.EXACTLY)
-        )
-        composeView.layout(0, 0, widthPx, heightPx)
+        rootViewGroup?.addView(composeView, ViewGroup.LayoutParams(widthPx, heightPx))
 
-        val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        composeView.draw(canvas)
-        return bitmap
+        return try {
+            composeView.measure(
+                View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.EXACTLY)
+            )
+            composeView.layout(0, 0, widthPx, heightPx)
+
+            val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            composeView.draw(canvas)
+            bitmap
+        } finally {
+            rootViewGroup?.removeView(composeView)
+        }
     }
 
     fun shareFlyer(
@@ -77,14 +101,20 @@ object FlyerExporter {
         }
     }
 
-    fun saveToGallery(context: Context, bitmap: Bitmap): Boolean {
+    fun saveToGallery(
+        context: Context,
+        bitmap: Bitmap,
+        pageIndex: Int = 1,
+        totalPages: Int = 1
+    ): Boolean {
         return try {
-            val filename = "Flyer_FeliApp_${System.currentTimeMillis()}.jpg"
+            val suffix = if (totalPages > 1) "_pag_$pageIndex" else ""
+            val filename = "Flyer_FeliApp_${System.currentTimeMillis()}$suffix.jpg"
             val contentValues = ContentValues().apply {
                 put(MediaStore.Images.Media.DISPLAY_NAME, filename)
                 put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/FeliApp")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/FeliApp/Flyers")
                 }
             }
 
@@ -100,5 +130,14 @@ object FlyerExporter {
             e.printStackTrace()
             false
         }
+    }
+
+    private fun Context.findActivity(): Activity? {
+        var ctx = this
+        while (ctx is ContextWrapper) {
+            if (ctx is Activity) return ctx
+            ctx = ctx.baseContext
+        }
+        return null
     }
 }

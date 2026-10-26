@@ -17,11 +17,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.NavigateBefore
+import androidx.compose.material.icons.automirrored.filled.NavigateNext
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -56,6 +60,17 @@ fun FlyerPreviewDialog(
     val context = LocalContext.current
     var titleInput by remember { mutableStateOf("¡SÚPER OFERTAS DEL DÍA!") }
     var subtitleInput by remember { mutableStateOf("¡Hasta agotar stock! Válido en efectivo") }
+    var layoutMode by remember { mutableStateOf(FlyerLayoutMode.LIST) }
+    var currentPageIndex by remember { mutableIntStateOf(0) }
+
+    val itemsPerPage = if (layoutMode == FlyerLayoutMode.LIST) 5 else 8
+    val pages = remember(selectedProducts, itemsPerPage) {
+        if (selectedProducts.isEmpty()) listOf(emptyList())
+        else selectedProducts.chunked(itemsPerPage)
+    }
+    val totalPages = pages.size
+    val safePageIndex = currentPageIndex.coerceIn(0, maxOf(0, totalPages - 1))
+    val currentPageProducts = pages.getOrElse(safePageIndex) { emptyList() }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -82,7 +97,7 @@ fun FlyerPreviewDialog(
                     .padding(padding)
                     .verticalScroll(rememberScrollState())
                     .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 // Inputs for Title & Subtitle
@@ -104,6 +119,78 @@ fun FlyerPreviewDialog(
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done)
                 )
 
+                // Layout Mode Options (List vs Grid)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Disposición:",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    FilterChip(
+                        selected = layoutMode == FlyerLayoutMode.LIST,
+                        onClick = {
+                            layoutMode = FlyerLayoutMode.LIST
+                            currentPageIndex = 0
+                        },
+                        label = { Text("Filas (1 col)") }
+                    )
+                    FilterChip(
+                        selected = layoutMode == FlyerLayoutMode.GRID,
+                        onClick = {
+                            layoutMode = FlyerLayoutMode.GRID
+                            currentPageIndex = 0
+                        },
+                        label = { Text("Cuadrícula (2 cols)") }
+                    )
+                }
+
+                // Multi-page Navigation Bar if totalPages > 1
+                if (totalPages > 1) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(
+                                enabled = safePageIndex > 0,
+                                onClick = { currentPageIndex = safePageIndex - 1 }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.NavigateBefore,
+                                    contentDescription = "Página anterior"
+                                )
+                            }
+
+                            Text(
+                                text = "Página ${safePageIndex + 1} de $totalPages (${selectedProducts.size} productos)",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+
+                            IconButton(
+                                enabled = safePageIndex < totalPages - 1,
+                                onClick = { currentPageIndex = safePageIndex + 1 }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.NavigateNext,
+                                    contentDescription = "Página siguiente"
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // Flyer Live Preview Container (Aspect Ratio 9:16)
                 Surface(
                     shape = MaterialTheme.shapes.large,
@@ -116,11 +203,14 @@ fun FlyerPreviewDialog(
                     FlyerStoryTemplate(
                         title = titleInput,
                         subtitle = subtitleInput,
-                        products = selectedProducts
+                        products = currentPageProducts,
+                        layoutMode = layoutMode,
+                        pageIndex = safePageIndex + 1,
+                        totalPages = totalPages
                     )
                 }
 
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(4.dp))
 
                 // Actions: Share & Download
                 Row(
@@ -130,28 +220,51 @@ fun FlyerPreviewDialog(
                     OutlinedButton(
                         modifier = Modifier.weight(1f),
                         onClick = {
-                            val bitmap = FlyerExporter.generateFlyerBitmap(
-                                context = context,
-                                widthPx = 1080,
-                                heightPx = 1920
-                            ) {
-                                FlyerStoryTemplate(
-                                    title = titleInput,
-                                    subtitle = subtitleInput,
-                                    products = selectedProducts
-                                )
-                            }
-                            val success = FlyerExporter.saveToGallery(context, bitmap)
-                            if (success) {
+                            try {
+                                var savedCount = 0
+                                pages.forEachIndexed { pageIdx, pageProducts ->
+                                    val bitmap = FlyerExporter.generateFlyerBitmap(
+                                        context = context,
+                                        widthPx = 1080,
+                                        heightPx = 1920
+                                    ) {
+                                        FlyerStoryTemplate(
+                                            title = titleInput,
+                                            subtitle = subtitleInput,
+                                            products = pageProducts,
+                                            layoutMode = layoutMode,
+                                            pageIndex = pageIdx + 1,
+                                            totalPages = totalPages
+                                        )
+                                    }
+                                    val ok = FlyerExporter.saveToGallery(
+                                        context = context,
+                                        bitmap = bitmap,
+                                        pageIndex = pageIdx + 1,
+                                        totalPages = totalPages
+                                    )
+                                    if (ok) savedCount++
+                                }
+
+                                if (savedCount > 0) {
+                                    val msg = if (totalPages > 1) {
+                                        "¡$savedCount páginas guardadas en Galería (FeliApp/Flyers)!"
+                                    } else {
+                                        "¡Guardado en la Galería (FeliApp/Flyers)!"
+                                    }
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                } else {
+                                    Toast.makeText(
+                                        context,
+                                        "Error al guardar flyer",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            } catch (e: Exception) {
+                                e.printStackTrace()
                                 Toast.makeText(
                                     context,
-                                    "Guardado en la Galería",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            } else {
-                                Toast.makeText(
-                                    context,
-                                    "Error al guardar imagen",
+                                    "Error al guardar flyer: ${e.message}",
                                     Toast.LENGTH_SHORT
                                 ).show()
                             }
@@ -163,7 +276,7 @@ fun FlyerPreviewDialog(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text("Guardar")
+                        Text(if (totalPages > 1) "Guardar ($totalPages)" else "Guardar")
                     }
 
                     Button(
@@ -172,18 +285,30 @@ fun FlyerPreviewDialog(
                             containerColor = MaterialTheme.colorScheme.primary
                         ),
                         onClick = {
-                            val bitmap = FlyerExporter.generateFlyerBitmap(
-                                context = context,
-                                widthPx = 1080,
-                                heightPx = 1920
-                            ) {
-                                FlyerStoryTemplate(
-                                    title = titleInput,
-                                    subtitle = subtitleInput,
-                                    products = selectedProducts
-                                )
+                            try {
+                                val bitmap = FlyerExporter.generateFlyerBitmap(
+                                    context = context,
+                                    widthPx = 1080,
+                                    heightPx = 1920
+                                ) {
+                                    FlyerStoryTemplate(
+                                        title = titleInput,
+                                        subtitle = subtitleInput,
+                                        products = currentPageProducts,
+                                        layoutMode = layoutMode,
+                                        pageIndex = safePageIndex + 1,
+                                        totalPages = totalPages
+                                    )
+                                }
+                                FlyerExporter.shareFlyer(context, bitmap)
+                            } catch (e: Exception) {
+                                e.printStackTrace()
+                                Toast.makeText(
+                                    context,
+                                    "Error al compartir flyer: ${e.message}",
+                                    Toast.LENGTH_SHORT
+                                ).show()
                             }
-                            FlyerExporter.shareFlyer(context, bitmap)
                         }
                     ) {
                         Icon(
