@@ -38,7 +38,7 @@ fun Product.toFormState(): ProductFormState {
         branch = branch,
         article = article,
         cost = if (cost == 0f) "0.00" else "%.2f".format(cost),
-        gains = if (gains == 0f) "0" else "%.0f".format(gains),
+        gains = if (gains == 0f) "0.00" else "%.2f".format(gains),
         price = if (price == 0f) "0.00" else "%.2f".format(price),
         stock = if (stock == 0) "0" else stock.toString(),
         weight = if (weight == 0f) "0.00" else weight.toString(),
@@ -89,6 +89,7 @@ sealed interface ProductFormEvent {
     data object AddVolumePriceScale : ProductFormEvent
     data class RemoveVolumePriceScale(val index: Int) : ProductFormEvent
     data class VolumePriceFromQuantityChanged(val index: Int, val value: String) : ProductFormEvent
+    data class StepVolumePriceFromQuantity(val index: Int, val delta: Double) : ProductFormEvent
     data class VolumePriceGainsChanged(val index: Int, val value: String) : ProductFormEvent
     data class VolumePriceSpecialPriceChanged(val index: Int, val value: String) : ProductFormEvent
 }
@@ -157,7 +158,7 @@ fun ProductFormState.reduce(event: ProductFormEvent): ProductFormState {
 
             val newGains =
                 if (costValue != null && priceValue != null && costValue != 0f)
-                    "%.0f".format((((priceValue - costValue) / costValue) * 100f).roundMoney())
+                    "%.2f".format((((priceValue - costValue) / costValue) * 100f).roundMoney())
                 else gains
 
             copy(
@@ -209,7 +210,7 @@ fun ProductFormState.reduce(event: ProductFormEvent): ProductFormState {
                 baseState.copy(
                     branch = parent.branch,
                     cost = if (parent.cost == 0f) "0.00" else "%.2f".format(parent.cost),
-                    gains = if (parent.gains == 0f) "0" else "%.0f".format(parent.gains),
+                    gains = if (parent.gains == 0f) "0.00" else "%.2f".format(parent.gains),
                     price = if (parent.price == 0f) "0.00" else "%.2f".format(parent.price)
                 )
             } else {
@@ -299,6 +300,21 @@ fun ProductFormState.reduce(event: ProductFormEvent): ProductFormState {
             copy(volumePrices = updated)
         }
 
+        is ProductFormEvent.StepVolumePriceFromQuantity -> {
+            val updated = volumePrices.mapIndexed { index, scale ->
+                if (index == event.index) {
+                    val currVal = scale.fromQuantity.toDoubleSafe() ?: 0.0
+                    val minVal = if (saleWeight) 0.5 else 1.0
+                    val calculated = (currVal + event.delta).roundMoney()
+                    val newVal = maxOf(minVal, calculated)
+                    val formatted =
+                        if (newVal % 1.0 == 0.0) "%.0f".format(newVal) else "%.1f".format(newVal)
+                    scale.copy(fromQuantity = formatted)
+                } else scale
+            }
+            copy(volumePrices = updated)
+        }
+
         is ProductFormEvent.VolumePriceGainsChanged -> {
             val updated = volumePrices.mapIndexed { index, scale ->
                 if (index == event.index) {
@@ -324,7 +340,7 @@ fun ProductFormState.reduce(event: ProductFormEvent): ProductFormState {
                     val specialPriceValue = newSpecialPrice.toFloatSafe()
                     val newGains =
                         if (costValue != null && specialPriceValue != null && costValue > 0f) {
-                            "%.0f".format((((specialPriceValue - costValue) / costValue) * 100f).roundMoney())
+                            "%.2f".format((((specialPriceValue - costValue) / costValue) * 100f).roundMoney())
                         } else {
                             scale.gains
                         }
@@ -372,7 +388,7 @@ fun ProductFormState.toProductOrNull(): Product? {
 
         val roundedSp = spVal.roundMoney()
         val gainsVal = scale.gains.toFloatSafe()?.roundMoney()
-        val gainsStr = if (gainsVal != null) "%.0f".format(gainsVal) else scale.gains
+        val gainsStr = if (gainsVal != null) "%.2f".format(gainsVal) else scale.gains
 
         validatedVolumePrices.add(
             scale.copy(

@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.LocalOffer
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Scanner
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingBag
@@ -27,6 +28,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -48,6 +50,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.feliapp.domain.entities.toDoubleSafe
 import com.feliapp.domain.model.finance.Supplier
@@ -357,47 +360,106 @@ fun ProductForm(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
-                                modifier = Modifier.padding(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    OutlinedTextField(
-                                        modifier = Modifier.weight(1f),
-                                        value = scale.fromQuantity,
-                                        onValueChange = {
-                                            dispatch(
-                                                ProductFormEvent.VolumePriceFromQuantityChanged(
-                                                    index,
-                                                    it
-                                                )
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        shape = MaterialTheme.shapes.extraSmall
+                                    ) {
+                                        Text(
+                                            text = "Escala #${index + 1}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.padding(
+                                                horizontal = 8.dp,
+                                                vertical = 3.dp
                                             )
-                                        },
-                                        label = { Text("A partir de ($unitLabel)") },
-                                        singleLine = true,
-                                        keyboardOptions = KeyboardOptions(
-                                            keyboardType = qtyKeyboardType,
-                                            imeAction = ImeAction.Next
                                         )
-                                    )
+                                    }
                                     IconButton(
                                         onClick = {
                                             dispatch(
-                                                ProductFormEvent.RemoveVolumePriceScale(
-                                                    index
-                                                )
+                                                ProductFormEvent.RemoveVolumePriceScale(index)
                                             )
-                                        }
+                                        },
+                                        modifier = Modifier.size(28.dp)
                                     ) {
                                         Icon(
                                             Icons.Default.Close,
                                             contentDescription = "Eliminar escala",
-                                            tint = MaterialTheme.colorScheme.error
+                                            tint = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
                                 }
+
+                                OutlinedTextField(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    value = scale.fromQuantity,
+                                    onValueChange = {
+                                        dispatch(
+                                            ProductFormEvent.VolumePriceFromQuantityChanged(
+                                                index,
+                                                it
+                                            )
+                                        )
+                                    },
+                                    label = { Text("A partir de ($unitLabel)") },
+                                    singleLine = true,
+                                    textStyle = LocalTextStyle.current.copy(
+                                        textAlign = TextAlign.Center,
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = qtyKeyboardType,
+                                        imeAction = ImeAction.Next
+                                    ),
+                                    leadingIcon = {
+                                        IconButton(
+                                            onClick = {
+                                                val delta = if (state.saleWeight) -0.5 else -1.0
+                                                dispatch(
+                                                    ProductFormEvent.StepVolumePriceFromQuantity(
+                                                        index,
+                                                        delta
+                                                    )
+                                                )
+                                            }
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Remove,
+                                                contentDescription = "Disminuir cantidad",
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    },
+                                    trailingIcon = {
+                                        IconButton(
+                                            onClick = {
+                                                val delta = if (state.saleWeight) 0.5 else 1.0
+                                                dispatch(
+                                                    ProductFormEvent.StepVolumePriceFromQuantity(
+                                                        index,
+                                                        delta
+                                                    )
+                                                )
+                                            }
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Add,
+                                                contentDescription = "Aumentar cantidad",
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
+                                )
 
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
