@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -17,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocalOffer
+import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -24,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -31,15 +34,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.feliapp.R
 import com.feliapp.domain.model.product.Product
 
 enum class FlyerLayoutMode {
     LIST, // Filas (1 columna)
-    GRID  // Cuadrícula (2 columnas)
+    GRID  // Cuadrícula (3 columnas - estilo plantilla de referencia)
 }
 
 @Composable
@@ -47,214 +52,440 @@ fun FlyerStoryTemplate(
     title: String,
     subtitle: String,
     products: List<Product>,
-    layoutMode: FlyerLayoutMode = FlyerLayoutMode.LIST,
+    layoutMode: FlyerLayoutMode = FlyerLayoutMode.GRID,
     pageIndex: Int = 1,
     totalPages: Int = 1,
     storeName: String = "SÚPER OFERTAS",
     modifier: Modifier = Modifier
 ) {
-    val bgGradient = Brush.verticalGradient(
-        colors = listOf(
-            Color(0xFF0F172A), // Dark slate navy
-            Color(0xFF1E293B),
-            Color(0xFF0F172A)
-        )
-    )
-
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(bgGradient)
-            .padding(18.dp)
+            .background(Color(0xFFFAFAFA))
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // HEADER BANNER
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.fillMaxWidth()
+            // HEADER BANNER WITH OVERLAPPING LOGO BADGE
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(130.dp),
+                contentAlignment = Alignment.TopCenter
             ) {
-                Surface(
-                    color = Color(0xFFEF4444), // Vibrant Red Badge
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Star,
-                            contentDescription = null,
-                            tint = Color.Yellow,
-                            modifier = Modifier.size(18.dp)
+                // Background Banner Image / Decorative Gradient
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(95.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color(0xFF8B1A1A), // Red Burgundy (PrimaryLight)
+                                    Color(0xFFB91C1C),
+                                    Color(0xFF991B1B)
+                                )
+                            )
                         )
-                        Spacer(Modifier.width(6.dp))
+                ) {
+                    // Decorative overlay accents
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Surface(
+                            color = Color(0xFF7A6227), // Gold/Ocre (SecondaryLight)
+                            shape = RoundedCornerShape(20.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Star,
+                                    contentDescription = null,
+                                    tint = Color(0xFFFFD700),
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = storeName.uppercase(),
+                                    color = Color.White,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+
                         Text(
-                            text = storeName.uppercase(),
-                            color = Color.White,
-                            fontWeight = FontWeight.Black,
-                            fontSize = 13.sp
+                            text = "OFERTAS IMPERDIBLES",
+                            color = Color(0xFFFFE4E6),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.sp
                         )
                     }
                 }
 
-                Spacer(Modifier.height(10.dp))
-
-                Text(
-                    text = title.ifBlank { "OFERTAS DESTACADAS" },
+                // Overlapping Circular Logo Badge
+                Surface(
+                    shape = CircleShape,
                     color = Color.White,
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.ExtraBold,
+                    shadowElevation = 6.dp,
+                    modifier = Modifier
+                        .size(68.dp)
+                        .align(Alignment.BottomCenter)
+                        .border(3.dp, Color.White, CircleShape)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.White)
+                            .padding(6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(LocalContext.current)
+                                .data(R.mipmap.ic_launcher)
+                                .allowHardware(false)
+                                .build(),
+                            contentDescription = "Logo FeliApp",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape)
+                        )
+                    }
+                }
+            }
+
+            // TITLE AND SUBTITLE SECTION
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = title.ifBlank { "¡OFERTAS DESTACADAS!" },
+                    color = Color(0xFF8B1A1A),
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Black,
                     textAlign = TextAlign.Center,
-                    lineHeight = 30.sp
+                    lineHeight = 25.sp
                 )
 
                 if (subtitle.isNotBlank()) {
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         text = subtitle,
-                        color = Color(0xFFF8FAFC),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
+                        color = Color(0xFF475569),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center
                     )
                 }
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(4.dp))
 
-            // PRODUCTS DISPLAY (List or Grid) - Centered in middle area
+            // PRODUCTS DISPLAY CONTAINER (Grid or List)
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center
             ) {
-                if (layoutMode == FlyerLayoutMode.LIST) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(
-                            10.dp,
-                            Alignment.CenterVertically
-                        )
-                    ) {
-                        products.forEach { product ->
-                            FlyerProductRow(product = product)
-                        }
+                if (layoutMode == FlyerLayoutMode.GRID) {
+                    // 3-COLUMN GRID (Matching reference image)
+                    val rows = products.chunked(3)
+                    val circleSize = when (rows.size) {
+                        1 -> 95.dp
+                        2 -> 82.dp
+                        else -> 72.dp
                     }
-                } else {
-                    // GRID LAYOUT (2 Columns)
-                    val rows = products.chunked(2)
+
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(
                             10.dp,
                             Alignment.CenterVertically
-                        )
+                        ),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         rows.forEach { rowProducts ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.Top
                             ) {
                                 rowProducts.forEach { product ->
-                                    FlyerProductGridCard(
+                                    FlyerProductGridItem(
                                         product = product,
-                                        rowCount = rows.size,
+                                        circleSize = circleSize,
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
-                                if (rowProducts.size == 1) {
+                                // Fill empty slots in row if less than 3
+                                repeat(3 - rowProducts.size) {
                                     Spacer(Modifier.weight(1f))
                                 }
                             }
                         }
                     }
+                } else {
+                    // 1-COLUMN LIST MODE
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
+                    ) {
+                        products.forEach { product ->
+                            FlyerProductRowItem(product = product)
+                        }
+                    }
                 }
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(6.dp))
 
-            // FOOTER (With page indicator if multi-page)
-            Surface(
-                color = Color(0xFF1E293B),
-                shape = CircleShape,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, Color(0xFF334155), CircleShape)
+            // FOOTER & WATERMARK SECTION
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                val pageText = if (totalPages > 1) " · Pág $pageIndex de $totalPages" else ""
-                Text(
-                    text = "¡Consultá por más productos e insumos!$pageText",
-                    color = Color(0xFF94A3B8),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(vertical = 8.dp, horizontal = 14.dp)
-                )
+                // Info Bar
+                Surface(
+                    color = Color(0xFF1E293B),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    val pageText = if (totalPages > 1) "  •  Pág $pageIndex de $totalPages" else ""
+                    Text(
+                        text = "Consultá por envíos y stock $pageText",
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(vertical = 6.dp, horizontal = 12.dp)
+                    )
+                }
+
+                // Watermark: Generado por FeliApp
+                Surface(
+                    color = Color(0xFF0F172A),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 5.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(LocalContext.current)
+                                .data(R.mipmap.ic_launcher)
+                                .allowHardware(false)
+                                .build(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .size(14.dp)
+                                .clip(CircleShape)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "Generado por ",
+                            color = Color(0xFF94A3B8),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "FeliApp",
+                            color = Color(0xFFFFB4AB),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun FlyerProductRow(
+private fun FlyerProductGridItem(
+    product: Product,
+    circleSize: Dp = 75.dp,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.padding(horizontal = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // CIRCULAR IMAGE WITH OVERLAPPING PRICE BADGE
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                // Circular Product Frame
+                Surface(
+                    shape = CircleShape,
+                    color = Color.White,
+                    shadowElevation = 4.dp,
+                    modifier = Modifier
+                        .size(circleSize)
+                        .border(2.dp, Color(0xFFE2E8F0), CircleShape)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color(0xFFF8FAFC)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (!product.imageUrl.isNullOrBlank()) {
+                            AsyncImage(
+                                model = ImageRequest.Builder(LocalContext.current)
+                                    .data(product.imageUrl)
+                                    .crossfade(true)
+                                    .allowHardware(false)
+                                    .build(),
+                                contentDescription = product.article,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.ShoppingBag,
+                                contentDescription = null,
+                                tint = Color(0xFF94A3B8),
+                                modifier = Modifier.size(circleSize / 2.2f)
+                            )
+                        }
+                    }
+                }
+
+                // Space for overlapping badge height
+                Spacer(Modifier.height(10.dp))
+            }
+
+            // Price Badge Overlaid at Bottom Center of Circle
+            Surface(
+                color = Color(0xFFEF4444), // Vibrant Red Pill Badge
+                shape = RoundedCornerShape(10.dp),
+                shadowElevation = 3.dp,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .offset(y = (-2).dp)
+            ) {
+                val formattedPrice = formatPrice(product.price)
+                Text(
+                    text = formattedPrice,
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Black,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                )
+            }
+        }
+
+        Spacer(Modifier.height(3.dp))
+
+        // PRODUCT TITLE BELOW PRICE BADGE
+        Text(
+            text = product.article.ifBlank { "Producto" },
+            color = Color(0xFF1E293B),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            lineHeight = 13.sp,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        if (product.branch.isNotBlank()) {
+            Text(
+                text = product.branch.lowercase().replaceFirstChar { it.uppercase() },
+                color = Color(0xFF64748B),
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+@Composable
+private fun FlyerProductRowItem(
     product: Product,
     modifier: Modifier = Modifier
 ) {
     Surface(
-        color = Color(0xFF1E293B),
+        color = Color.White,
         shape = RoundedCornerShape(14.dp),
+        shadowElevation = 2.dp,
         modifier = modifier
             .fillMaxWidth()
-            .border(1.dp, Color(0xFF334155), RoundedCornerShape(14.dp))
+            .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(14.dp))
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(10.dp),
+                .padding(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
+            // Circle Image
+            Surface(
+                shape = CircleShape,
+                color = Color(0xFFF8FAFC),
                 modifier = Modifier
-                    .size(65.dp)
-                    .background(Color(0xFF0F172A), RoundedCornerShape(10.dp)),
-                contentAlignment = Alignment.Center
+                    .size(54.dp)
+                    .border(1.5.dp, Color(0xFFE2E8F0), CircleShape)
             ) {
-                if (!product.imageUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = ImageRequest.Builder(LocalContext.current)
-                            .data(product.imageUrl)
-                            .crossfade(true)
-                            .allowHardware(false)
-                            .build(),
-                        contentDescription = product.article,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(4.dp)
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.LocalOffer,
-                        contentDescription = null,
-                        tint = Color(0xFF64748B),
-                        modifier = Modifier.size(28.dp)
-                    )
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    if (!product.imageUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(LocalContext.current)
+                                .data(product.imageUrl)
+                                .crossfade(true)
+                                .allowHardware(false)
+                                .build(),
+                            contentDescription = product.article,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.LocalOffer,
+                            contentDescription = null,
+                            tint = Color(0xFF94A3B8),
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
                 }
             }
 
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(10.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 if (product.branch.isNotBlank()) {
                     Text(
                         text = product.branch.uppercase(),
-                        color = Color(0xFF38BDF8),
-                        fontSize = 11.sp,
+                        color = Color(0xFF8B1A1A),
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -262,8 +493,8 @@ private fun FlyerProductRow(
                 }
                 Text(
                     text = product.article.ifBlank { "Producto" },
-                    color = Color.White,
-                    fontSize = 15.sp,
+                    color = Color(0xFF1E293B),
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -273,124 +504,27 @@ private fun FlyerProductRow(
             Spacer(Modifier.width(8.dp))
 
             Surface(
-                color = Color(0xFF22C55E),
-                shape = RoundedCornerShape(10.dp)
+                color = Color(0xFFEF4444),
+                shape = RoundedCornerShape(10.dp),
+                shadowElevation = 2.dp
             ) {
-                val formattedPrice = if (product.price % 1f == 0f) {
-                    "$${product.price.toInt()}"
-                } else {
-                    "$${"%.2f".format(product.price)}"
-                }
-
                 Text(
-                    text = formattedPrice,
+                    text = formatPrice(product.price),
                     color = Color.White,
-                    fontSize = 16.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Black,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                 )
             }
         }
     }
 }
 
-@Composable
-private fun FlyerProductGridCard(
-    product: Product,
-    rowCount: Int,
-    modifier: Modifier = Modifier
-) {
-    val imageHeight = when (rowCount) {
-        1, 2 -> 115.dp
-        3 -> 90.dp
-        else -> 70.dp
-    }
-
-    Surface(
-        color = Color(0xFF1E293B),
-        shape = RoundedCornerShape(14.dp),
-        modifier = modifier
-            .border(1.dp, Color(0xFF334155), RoundedCornerShape(14.dp))
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(imageHeight)
-                    .background(Color(0xFF0F172A), RoundedCornerShape(10.dp))
-                    .padding(4.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                if (!product.imageUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = ImageRequest.Builder(LocalContext.current)
-                            .data(product.imageUrl)
-                            .crossfade(true)
-                            .allowHardware(false)
-                            .build(),
-                        contentDescription = product.article,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(2.dp)
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.LocalOffer,
-                        contentDescription = null,
-                        tint = Color(0xFF64748B),
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(6.dp))
-
-            if (product.branch.isNotBlank()) {
-                Text(
-                    text = product.branch.uppercase(),
-                    color = Color(0xFF38BDF8),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center
-                )
-            }
-            Text(
-                text = product.article.ifBlank { "Producto" },
-                color = Color.White,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(Modifier.height(6.dp))
-
-            Surface(
-                color = Color(0xFF22C55E),
-                shape = RoundedCornerShape(10.dp)
-            ) {
-                val formattedPrice = if (product.price % 1f == 0f) {
-                    "$${product.price.toInt()}"
-                } else {
-                    "$${"%.2f".format(product.price)}"
-                }
-                Text(
-                    text = formattedPrice,
-                    color = Color.White,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Black,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                )
-            }
-        }
+private fun formatPrice(price: Float): String {
+    return if (price % 1f == 0f) {
+        "$${price.toInt()}"
+    } else {
+        val priceStr = "%.2f".format(price).replace('.', ',')
+        "$$priceStr"
     }
 }

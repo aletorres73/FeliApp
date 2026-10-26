@@ -60,10 +60,10 @@ fun FlyerPreviewDialog(
     val context = LocalContext.current
     var titleInput by remember { mutableStateOf("¡SÚPER OFERTAS DEL DÍA!") }
     var subtitleInput by remember { mutableStateOf("¡Hasta agotar stock! Válido en efectivo") }
-    var layoutMode by remember { mutableStateOf(FlyerLayoutMode.LIST) }
+    var layoutMode by remember { mutableStateOf(FlyerLayoutMode.GRID) }
     var currentPageIndex by remember { mutableIntStateOf(0) }
 
-    val itemsPerPage = if (layoutMode == FlyerLayoutMode.LIST) 5 else 8
+    val itemsPerPage = if (layoutMode == FlyerLayoutMode.LIST) 5 else 9
     val pages = remember(selectedProducts, itemsPerPage) {
         if (selectedProducts.isEmpty()) listOf(emptyList())
         else selectedProducts.chunked(itemsPerPage)
@@ -144,7 +144,7 @@ fun FlyerPreviewDialog(
                             layoutMode = FlyerLayoutMode.GRID
                             currentPageIndex = 0
                         },
-                        label = { Text("Cuadrícula (2 cols)") }
+                        label = { Text("Cuadrícula (3 cols)") }
                     )
                 }
 
