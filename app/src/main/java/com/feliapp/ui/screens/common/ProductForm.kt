@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Inventory2
@@ -303,7 +304,211 @@ fun ProductForm(
             }
         }
 
-        // ----- 3. Inventario y Vencimiento -----
+        // ----- Precios Especiales por Cantidad / Volumen -----
+        Card(
+            colors = cardColors,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Precios Especiales por Cantidad / Volumen",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = { dispatch(ProductFormEvent.AddVolumePriceScale) }) {
+                        Icon(
+                            Icons.Default.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("Agregar escala")
+                    }
+                }
+
+                if (state.volumePrices.isEmpty()) {
+                    Text(
+                        text = "No hay escalas configuradas. Haz clic en '+ Agregar escala' para definir precios por volumen.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    val unitLabel = if (state.saleWeight) "kg" else "uds"
+                    val qtyKeyboardType =
+                        if (state.saleWeight) KeyboardType.Decimal else KeyboardType.Number
+
+                    state.volumePrices.forEachIndexed { index, scale ->
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                            ),
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    OutlinedTextField(
+                                        modifier = Modifier.weight(1f),
+                                        value = scale.fromQuantity,
+                                        onValueChange = {
+                                            dispatch(
+                                                ProductFormEvent.VolumePriceFromQuantityChanged(
+                                                    index,
+                                                    it
+                                                )
+                                            )
+                                        },
+                                        label = { Text("A partir de ($unitLabel)") },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(
+                                            keyboardType = qtyKeyboardType,
+                                            imeAction = ImeAction.Next
+                                        )
+                                    )
+                                    IconButton(
+                                        onClick = {
+                                            dispatch(
+                                                ProductFormEvent.RemoveVolumePriceScale(
+                                                    index
+                                                )
+                                            )
+                                        }
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Close,
+                                            contentDescription = "Eliminar escala",
+                                            tint = MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                }
+
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    OutlinedTextField(
+                                        modifier = Modifier.weight(1f),
+                                        value = scale.gains,
+                                        onValueChange = {
+                                            dispatch(
+                                                ProductFormEvent.VolumePriceGainsChanged(
+                                                    index,
+                                                    it
+                                                )
+                                            )
+                                        },
+                                        label = { Text("Margen") },
+                                        prefix = { Text("%") },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(
+                                            keyboardType = KeyboardType.Decimal,
+                                            imeAction = ImeAction.Next
+                                        )
+                                    )
+
+                                    OutlinedTextField(
+                                        modifier = Modifier.weight(1f),
+                                        value = scale.specialPrice,
+                                        onValueChange = {
+                                            dispatch(
+                                                ProductFormEvent.VolumePriceSpecialPriceChanged(
+                                                    index,
+                                                    it
+                                                )
+                                            )
+                                        },
+                                        label = { Text("Precio esp. u.") },
+                                        prefix = { Text("$") },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(
+                                            keyboardType = KeyboardType.Decimal,
+                                            imeAction = ImeAction.Done
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ----- 3. Datos de Compra y Bulto -----
+        Card(
+            colors = cardColors,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Default.ShoppingBag,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "3. Datos de Compra y Bulto",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    OutlinedTextField(
+                        modifier = Modifier.weight(1f),
+                        value = state.unitsPerBulk,
+                        onValueChange = { dispatch(ProductFormEvent.UnitsPerBulkChanged(it)) },
+                        label = { Text("Unidades por bulto") },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Next
+                        ),
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        modifier = Modifier.weight(1f),
+                        value = state.bulkCost,
+                        onValueChange = { dispatch(ProductFormEvent.BulkCostChanged(it)) },
+                        label = { Text("Costo del bulto") },
+                        prefix = { Text("$") },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Decimal,
+                            imeAction = ImeAction.Done
+                        ),
+                        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+                        singleLine = true
+                    )
+                }
+            }
+        }
+
+        // ----- 4. Inventario y Venta -----
         Card(
             colors = cardColors,
             shape = MaterialTheme.shapes.medium,
@@ -322,7 +527,7 @@ fun ProductForm(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "3. Inventario y Venta",
+                        text = "4. Inventario y Venta",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
@@ -446,7 +651,7 @@ fun ProductForm(
             }
         }
 
-        // ----- 4. Jerarquía de Productos -----
+        // ----- 5. Jerarquía de Productos -----
         Card(
             colors = cardColors,
             shape = MaterialTheme.shapes.medium,
@@ -457,7 +662,7 @@ fun ProductForm(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    "4. Jerarquía de Productos",
+                    "5. Jerarquía de Productos",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
@@ -638,7 +843,7 @@ fun ProductForm(
             }
         }
 
-        // ----- 5. Combo -----
+        // ----- 6. Combo -----
         Card(
             colors = cardColors,
             shape = MaterialTheme.shapes.medium,
@@ -649,7 +854,7 @@ fun ProductForm(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    "5. Configuración de Combo / Pack",
+                    "6. Configuración de Combo / Pack",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
@@ -762,64 +967,6 @@ fun ProductForm(
                             }
                         }
                     }
-                }
-            }
-        }
-
-        // ----- 6. Datos de Compra y Proveedores -----
-        Card(
-            colors = cardColors,
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Default.ShoppingBag,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        "6. Datos de Compra y Bulto",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    OutlinedTextField(
-                        modifier = Modifier.weight(1f),
-                        value = state.unitsPerBulk,
-                        onValueChange = { dispatch(ProductFormEvent.UnitsPerBulkChanged(it)) },
-                        label = { Text("Unidades por bulto") },
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Number,
-                            imeAction = ImeAction.Next
-                        ),
-                        singleLine = true
-                    )
-                    OutlinedTextField(
-                        modifier = Modifier.weight(1f),
-                        value = state.bulkCost,
-                        onValueChange = { dispatch(ProductFormEvent.BulkCostChanged(it)) },
-                        label = { Text("Costo del bulto") },
-                        prefix = { Text("$") },
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Decimal,
-                            imeAction = ImeAction.Done
-                        ),
-                        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-                        singleLine = true
-                    )
                 }
             }
         }

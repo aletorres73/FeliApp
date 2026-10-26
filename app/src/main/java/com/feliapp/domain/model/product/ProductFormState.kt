@@ -1,5 +1,6 @@
 package com.feliapp.domain.model.product
 
+import com.feliapp.domain.entities.roundMoney
 import com.feliapp.domain.entities.toDoubleSafe
 import com.feliapp.domain.entities.toFloatSafe
 
@@ -27,7 +28,8 @@ data class ProductFormState(
     val comboPriceInput: String = "0",
     val unitsPerBulk: String = "",
     val bulkCost: String = "",
-    val lastSupplierId: String = ""
+    val lastSupplierId: String = "",
+    val volumePrices: List<VolumePrice> = emptyList()
 )
 
 fun Product.toFormState(): ProductFormState {
@@ -51,7 +53,8 @@ fun Product.toFormState(): ProductFormState {
         comboComponents = comboComponents,
         unitsPerBulk = unitsPerBulk?.toString().orEmpty(),
         bulkCost = bulkCost?.toString().orEmpty(),
-        lastSupplierId = lastSupplierId.orEmpty()
+        lastSupplierId = lastSupplierId.orEmpty(),
+        volumePrices = volumePrices
     )
 }
 
@@ -83,6 +86,27 @@ sealed interface ProductFormEvent {
     data class UnitsPerBulkChanged(val value: String) : ProductFormEvent
     data class BulkCostChanged(val value: String) : ProductFormEvent
     data class LastSupplierIdChanged(val value: String) : ProductFormEvent
+    data object AddVolumePriceScale : ProductFormEvent
+    data class RemoveVolumePriceScale(val index: Int) : ProductFormEvent
+    data class VolumePriceFromQuantityChanged(val index: Int, val value: String) : ProductFormEvent
+    data class VolumePriceGainsChanged(val index: Int, val value: String) : ProductFormEvent
+    data class VolumePriceSpecialPriceChanged(val index: Int, val value: String) : ProductFormEvent
+}
+
+private fun updateVolumePricesForNewCost(
+    volumePrices: List<VolumePrice>,
+    costValue: Float?
+): List<VolumePrice> {
+    if (costValue == null || costValue <= 0f) return volumePrices
+    return volumePrices.map { scale ->
+        val scaleGains = scale.gains.toFloatSafe()
+        if (scaleGains != null) {
+            val specialPriceVal = (costValue + (costValue * scaleGains / 100f)).roundMoney()
+            scale.copy(specialPrice = "%.2f".format(specialPriceVal))
+        } else {
+            scale
+        }
+    }
 }
 
 fun ProductFormState.reduce(event: ProductFormEvent): ProductFormState {
@@ -96,12 +120,15 @@ fun ProductFormState.reduce(event: ProductFormEvent): ProductFormState {
 
             val newPrice =
                 if (costValue != null && gainsValue != null)
-                    "%.2f".format(costValue + (costValue * gainsValue / 100f))
+                    "%.2f".format((costValue + (costValue * gainsValue / 100f)).roundMoney())
                 else price
+
+            val updatedVolumePrices = updateVolumePricesForNewCost(volumePrices, costValue)
 
             copy(
                 cost = newCost,
                 price = newPrice,
+                volumePrices = updatedVolumePrices,
                 editing = EditingField.COST
             )
         }
@@ -113,7 +140,7 @@ fun ProductFormState.reduce(event: ProductFormEvent): ProductFormState {
 
             val newPrice =
                 if (costValue != null && gainsValue != null)
-                    "%.2f".format(costValue + (costValue * gainsValue / 100f))
+                    "%.2f".format((costValue + (costValue * gainsValue / 100f)).roundMoney())
                 else price
 
             copy(
@@ -130,7 +157,7 @@ fun ProductFormState.reduce(event: ProductFormEvent): ProductFormState {
 
             val newGains =
                 if (costValue != null && priceValue != null && costValue != 0f)
-                    "%.0f".format(((priceValue - costValue) / costValue) * 100f)
+                    "%.0f".format((((priceValue - costValue) / costValue) * 100f).roundMoney())
                 else gains
 
             copy(
@@ -210,7 +237,7 @@ fun ProductFormState.reduce(event: ProductFormEvent): ProductFormState {
 
         ProductFormEvent.AddComboComponent -> {
             val quantity = comboQuantityInput.toIntOrNull()
-            val price = comboPriceInput.toDoubleSafe()
+            val price = comboPriceInput.toDoubleSafe()?.roundMoney()
             if (comboProductIdInput.isBlank() || quantity == null || quantity <= 0 || price == null || price < 0) {
                 this
             } else {
@@ -233,9 +260,10 @@ fun ProductFormState.reduce(event: ProductFormEvent): ProductFormState {
         is ProductFormEvent.UnitsPerBulkChanged -> {
             val nextState = copy(unitsPerBulk = event.value)
             val units = event.value.toIntOrNull()
-            val bulk = bulkCost.toDoubleSafe()
+            val bulk = bulkCost.toDoubleSafe()?.roundMoney()
             if (units != null && units > 0 && bulk != null && bulk > 0.0) {
-                nextState.reduce(ProductFormEvent.CostChanged((bulk / units).toFloat().toString()))
+                val unitCost = (bulk / units).toFloat().roundMoney()
+                nextState.reduce(ProductFormEvent.CostChanged("%.2f".format(unitCost)))
                     .copy(unitsPerBulk = event.value)
             } else {
                 nextState
@@ -244,10 +272,11 @@ fun ProductFormState.reduce(event: ProductFormEvent): ProductFormState {
 
         is ProductFormEvent.BulkCostChanged -> {
             val nextState = copy(bulkCost = event.value)
-            val bulk = event.value.toDoubleSafe()
+            val bulk = event.value.toDoubleSafe()?.roundMoney()
             val units = unitsPerBulk.toIntOrNull()
             if (units != null && units > 0 && bulk != null && bulk > 0.0) {
-                nextState.reduce(ProductFormEvent.CostChanged((bulk / units).toFloat().toString()))
+                val unitCost = (bulk / units).toFloat().roundMoney()
+                nextState.reduce(ProductFormEvent.CostChanged("%.2f".format(unitCost)))
                     .copy(bulkCost = event.value)
             } else {
                 nextState
@@ -256,13 +285,66 @@ fun ProductFormState.reduce(event: ProductFormEvent): ProductFormState {
 
         is ProductFormEvent.LastSupplierIdChanged ->
             copy(lastSupplierId = event.value)
+
+        ProductFormEvent.AddVolumePriceScale ->
+            copy(volumePrices = volumePrices + VolumePrice())
+
+        is ProductFormEvent.RemoveVolumePriceScale ->
+            copy(volumePrices = volumePrices.filterIndexed { index, _ -> index != event.index })
+
+        is ProductFormEvent.VolumePriceFromQuantityChanged -> {
+            val updated = volumePrices.mapIndexed { index, scale ->
+                if (index == event.index) scale.copy(fromQuantity = event.value) else scale
+            }
+            copy(volumePrices = updated)
+        }
+
+        is ProductFormEvent.VolumePriceGainsChanged -> {
+            val updated = volumePrices.mapIndexed { index, scale ->
+                if (index == event.index) {
+                    val newGains = event.value
+                    val costValue = cost.toFloatSafe()
+                    val gainsValue = newGains.toFloatSafe()
+                    val newSpecialPrice = if (costValue != null && gainsValue != null) {
+                        "%.2f".format((costValue + (costValue * gainsValue / 100f)).roundMoney())
+                    } else {
+                        scale.specialPrice
+                    }
+                    scale.copy(gains = newGains, specialPrice = newSpecialPrice)
+                } else scale
+            }
+            copy(volumePrices = updated)
+        }
+
+        is ProductFormEvent.VolumePriceSpecialPriceChanged -> {
+            val updated = volumePrices.mapIndexed { index, scale ->
+                if (index == event.index) {
+                    val newSpecialPrice = event.value
+                    val costValue = cost.toFloatSafe()
+                    val specialPriceValue = newSpecialPrice.toFloatSafe()
+                    val newGains =
+                        if (costValue != null && specialPriceValue != null && costValue > 0f) {
+                            "%.0f".format((((specialPriceValue - costValue) / costValue) * 100f).roundMoney())
+                        } else {
+                            scale.gains
+                        }
+                    scale.copy(specialPrice = newSpecialPrice, gains = newGains)
+                } else scale
+            }
+            copy(volumePrices = updated)
+        }
     }
 }
 
 fun ProductFormState.toProductOrNull(): Product? {
-    val costValue = cost.toFloatSafe() ?: return null
-    val priceValue = price.toFloatSafe() ?: return null
-    val gainsValue = gains.toFloatSafe() ?: return null
+    val rawCostValue = cost.toFloatSafe() ?: return null
+    val rawPriceValue = price.toFloatSafe() ?: return null
+    val rawGainsValue = gains.toFloatSafe() ?: return null
+
+    val costValue = rawCostValue.roundMoney()
+    val priceValue = rawPriceValue.roundMoney()
+    val gainsValue = rawGainsValue.roundMoney()
+
     val stockValue = if (saleWeight) 0 else stock.toIntOrNull() ?: return null
     val weightValue = if (saleWeight) weight.toFloatSafe() ?: return null else 0f
     val parentIdValue = parentId.trim().takeIf { it.isNotEmpty() }
@@ -270,7 +352,7 @@ fun ProductFormState.toProductOrNull(): Product? {
         ?: if (conversionFactor.isBlank()) null else return null
     val unitsPerBulkValue = unitsPerBulk.trim().takeIf { it.isNotEmpty() }?.toIntOrNull()
         ?: if (unitsPerBulk.isBlank()) null else return null
-    val bulkCostValue = bulkCost.trim().takeIf { it.isNotEmpty() }?.toDoubleSafe()
+    val bulkCostValue = bulkCost.trim().takeIf { it.isNotEmpty() }?.toDoubleSafe()?.roundMoney()
         ?: if (bulkCost.isBlank()) null else return null
 
     if (id.isBlank() || branch.isBlank() || article.isBlank()) return null
@@ -282,9 +364,28 @@ fun ProductFormState.toProductOrNull(): Product? {
     if (isCombo && comboComponents.isEmpty()) return null
     if (comboComponents.any { it.productId.isBlank() || it.productId == id.trim() || it.quantity <= 0 || it.priceCombo < 0.0 }) return null
 
+    val validatedVolumePrices = mutableListOf<VolumePrice>()
+    for (scale in volumePrices) {
+        val fromQty = scale.fromQuantity.toDoubleSafe() ?: return null
+        val spVal = scale.specialPrice.toDoubleSafe() ?: return null
+        if (fromQty <= 0.0 || spVal <= 0.0) return null
+
+        val roundedSp = spVal.roundMoney()
+        val gainsVal = scale.gains.toFloatSafe()?.roundMoney()
+        val gainsStr = if (gainsVal != null) "%.0f".format(gainsVal) else scale.gains
+
+        validatedVolumePrices.add(
+            scale.copy(
+                fromQuantity = scale.fromQuantity.trim(),
+                specialPrice = "%.2f".format(roundedSp),
+                gains = gainsStr
+            )
+        )
+    }
+
     val isCostOnlyEdit = editing == EditingField.COST && sourceProduct.id.isNotBlank()
-    val finalPrice = if (isCostOnlyEdit) sourceProduct.price else priceValue
-    val finalGains = if (isCostOnlyEdit) sourceProduct.gains else gainsValue
+    val finalPrice = if (isCostOnlyEdit) sourceProduct.price.roundMoney() else priceValue
+    val finalGains = if (isCostOnlyEdit) sourceProduct.gains.roundMoney() else gainsValue
 
     return sourceProduct.copy(
         id = id.trim(),
@@ -305,6 +406,7 @@ fun ProductFormState.toProductOrNull(): Product? {
         comboComponents = comboComponents,
         unitsPerBulk = unitsPerBulkValue,
         bulkCost = bulkCostValue,
-        lastSupplierId = lastSupplierId.trim().takeIf { it.isNotEmpty() }
+        lastSupplierId = lastSupplierId.trim().takeIf { it.isNotEmpty() },
+        volumePrices = validatedVolumePrices
     )
 }

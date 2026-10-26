@@ -1,5 +1,6 @@
 package com.feliapp.domain.services
 
+import com.feliapp.domain.entities.toDoubleSafe
 import com.feliapp.domain.model.order.AppliedPromotion
 import com.feliapp.domain.model.order.OrderItem
 import com.feliapp.domain.model.order.OrderItemPricing
@@ -185,8 +186,8 @@ class OrderPricingCalculator @Inject constructor() {
     private fun getVolumeUnitPrice(product: Product, quantity: Double): Double {
         val best = product.volumePrices
             .mapNotNull { rule ->
-                val fromQuantity = rule.fromQuantity.toDoubleOrNull() ?: return@mapNotNull null
-                val specialPrice = rule.specialPrice.toDoubleOrNull() ?: return@mapNotNull null
+                val fromQuantity = rule.fromQuantity.toDoubleSafe() ?: return@mapNotNull null
+                val specialPrice = rule.specialPrice.toDoubleSafe() ?: return@mapNotNull null
                 if (quantity >= fromQuantity) fromQuantity to specialPrice else null
             }
             .maxByOrNull { it.first }
