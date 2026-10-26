@@ -202,8 +202,10 @@ fun PurchasesScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item {
-                FinanceFeedback(state)
+            if (state.error != null || state.message != null || state.isLoading) {
+                item {
+                    FinanceFeedback(state)
+                }
             }
 
             // =========================================================================

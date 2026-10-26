@@ -135,8 +135,10 @@ fun CustomerLedgerScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            item {
-                FinanceFeedback(state)
+            if (state.error != null || state.message != null || state.isLoading) {
+                item {
+                    FinanceFeedback(state)
+                }
             }
 
             // =========================================================================
@@ -174,7 +176,7 @@ fun CustomerLedgerScreen(
                                     color = if (debtorsList.isNotEmpty()) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer
                                 ) {
                                     Text(
-                                        text = "${debtorsList.size} deudor(es)",
+                                        text = "${debtorsList.size} pendientes de cobro",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = if (debtorsList.isNotEmpty()) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer,
@@ -237,7 +239,7 @@ fun CustomerLedgerScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (onlyDebtors) "Deudores (${displayedCustomers.size})" else "Clientes (${displayedCustomers.size})",
+                            text = if (onlyDebtors) "+Saldo (${displayedCustomers.size})" else "Clientes (${displayedCustomers.size})",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
@@ -258,7 +260,7 @@ fun CustomerLedgerScreen(
                                 onClick = { viewModel.setOnlyDebtorsFilter(true) },
                                 label = {
                                     Text(
-                                        "Deudores (${debtorsList.size})",
+                                        "+Saldo (${debtorsList.size})",
                                         style = MaterialTheme.typography.labelMedium
                                     )
                                 },
@@ -630,7 +632,7 @@ private fun CustomerListItemCard(
             ) {
                 Column {
                     Text(
-                        text = if (isDebtor) "Deuda Pendiente" else "Saldo",
+                        text = if (isDebtor) "Saldo Pendiente" else "Saldo",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -647,7 +649,7 @@ private fun CustomerListItemCard(
                     color = if (isDebtor) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer
                 ) {
                     Text(
-                        text = if (isDebtor) "DEUDOR" else "AL DÍA",
+                        text = if (isDebtor) "PENDIENTE" else "AL DÍA",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = if (isDebtor) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer,
@@ -750,7 +752,7 @@ private fun CustomerBalanceCard(
                         else MaterialTheme.colorScheme.primary
                     ) {
                         Text(
-                            text = if (isDebtor) "DEUDOR" else "AL DÍA",
+                            text = if (isDebtor) "PENDIENTE" else "AL DÍA",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = if (isDebtor) MaterialTheme.colorScheme.onError
