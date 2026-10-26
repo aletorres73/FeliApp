@@ -72,7 +72,9 @@ fun FlyerStoryTemplate(
     layoutMode: FlyerLayoutMode = FlyerLayoutMode.GRID,
     pageIndex: Int = 1,
     totalPages: Int = 1,
-    storeName: String = "SÚPER OFERTAS",
+    storeName: String = "LO DE FELI",
+    headerTagline: String = "¡OFERTAS DEL DÍA!",
+    footerContactText: String = "¡Hacé tu pedido por WhatsApp! • Consultá envíos",
     modifier: Modifier = Modifier
 ) {
     val appIconBitmap = rememberAppIconBitmap()
@@ -133,7 +135,7 @@ fun FlyerStoryTemplate(
                                 )
                                 Spacer(Modifier.width(4.dp))
                                 Text(
-                                    text = storeName.uppercase(),
+                                    text = storeName.ifBlank { "LO DE FELI" }.uppercase(),
                                     color = OnSecondaryLight,
                                     fontWeight = FontWeight.ExtraBold,
                                     fontSize = 11.sp
@@ -142,7 +144,7 @@ fun FlyerStoryTemplate(
                         }
 
                         Text(
-                            text = "¡OFERTAS DEL DÍA!",
+                            text = headerTagline.ifBlank { "¡OFERTAS DEL DÍA!" },
                             color = SecondaryContainerLight,
                             fontWeight = FontWeight.Bold,
                             fontSize = 10.sp
@@ -288,8 +290,10 @@ fun FlyerStoryTemplate(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     val pageText = if (totalPages > 1) "  •  Pág $pageIndex de $totalPages" else ""
+                    val contactText =
+                        footerContactText.ifBlank { "¡Hacé tu pedido por WhatsApp! • Consultá envíos" }
                     Text(
-                        text = "¡Hacé tu pedido por WhatsApp! • Consultá envíos $pageText",
+                        text = "$contactText$pageText",
                         color = OnPrimaryLight,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,

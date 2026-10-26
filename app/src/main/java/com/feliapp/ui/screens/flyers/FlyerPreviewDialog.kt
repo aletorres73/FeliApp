@@ -58,8 +58,12 @@ fun FlyerPreviewDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    var storeNameInput by remember { mutableStateOf("LO DE FELI") }
+    var headerTaglineInput by remember { mutableStateOf("¡OFERTAS DEL DÍA!") }
     var titleInput by remember { mutableStateOf("¡SÚPER OFERTAS DEL DÍA!") }
     var subtitleInput by remember { mutableStateOf("¡Hasta agotar stock! Válido en efectivo") }
+    var footerContactInput by remember { mutableStateOf("¡Hacé tu pedido por WhatsApp! • Consultá envíos") }
+
     var layoutMode by remember { mutableStateOf(FlyerLayoutMode.GRID) }
     var currentPageIndex by remember { mutableIntStateOf(0) }
 
@@ -97,24 +101,59 @@ fun FlyerPreviewDialog(
                     .padding(padding)
                     .verticalScroll(rememberScrollState())
                     .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Inputs for Title & Subtitle
+                // Inputs: Store Name & Header Tagline
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        modifier = Modifier.weight(1f),
+                        value = storeNameInput,
+                        onValueChange = { storeNameInput = it },
+                        label = { Text("Insignia / Tienda") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
+                    )
+
+                    OutlinedTextField(
+                        modifier = Modifier.weight(1f),
+                        value = headerTaglineInput,
+                        onValueChange = { headerTaglineInput = it },
+                        label = { Text("Etiqueta Superior") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
+                    )
+                }
+
+                // Input: Title
                 OutlinedTextField(
                     modifier = Modifier.fillMaxWidth(),
                     value = titleInput,
                     onValueChange = { titleInput = it },
-                    label = { Text("Título del Flyer") },
+                    label = { Text("Título Principal") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
                 )
 
+                // Input: Subtitle
                 OutlinedTextField(
                     modifier = Modifier.fillMaxWidth(),
                     value = subtitleInput,
                     onValueChange = { subtitleInput = it },
                     label = { Text("Subtítulo / Aclaración") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
+                )
+
+                // Input: Footer Contact
+                OutlinedTextField(
+                    modifier = Modifier.fillMaxWidth(),
+                    value = footerContactInput,
+                    onValueChange = { footerContactInput = it },
+                    label = { Text("Texto de Contacto / Pie de Página") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done)
                 )
@@ -191,7 +230,7 @@ fun FlyerPreviewDialog(
                     }
                 }
 
-                // Flyer Live Preview Container (Aspect Ratio 9:16)
+                // Flyer Live Preview Container
                 Surface(
                     shape = MaterialTheme.shapes.large,
                     shadowElevation = 8.dp,
@@ -206,7 +245,10 @@ fun FlyerPreviewDialog(
                         products = currentPageProducts,
                         layoutMode = layoutMode,
                         pageIndex = safePageIndex + 1,
-                        totalPages = totalPages
+                        totalPages = totalPages,
+                        storeName = storeNameInput,
+                        headerTagline = headerTaglineInput,
+                        footerContactText = footerContactInput
                     )
                 }
 
@@ -234,7 +276,10 @@ fun FlyerPreviewDialog(
                                             products = pageProducts,
                                             layoutMode = layoutMode,
                                             pageIndex = pageIdx + 1,
-                                            totalPages = totalPages
+                                            totalPages = totalPages,
+                                            storeName = storeNameInput,
+                                            headerTagline = headerTaglineInput,
+                                            footerContactText = footerContactInput
                                         )
                                     }
                                     val ok = FlyerExporter.saveToGallery(
@@ -288,8 +333,8 @@ fun FlyerPreviewDialog(
                             try {
                                 val bitmap = FlyerExporter.generateFlyerBitmap(
                                     context = context,
-                                    widthPx = 720,
-                                    heightPx = 1280
+                                    widthPx = 1080,
+                                    heightPx = 1920
                                 ) {
                                     FlyerStoryTemplate(
                                         title = titleInput,
@@ -297,7 +342,10 @@ fun FlyerPreviewDialog(
                                         products = currentPageProducts,
                                         layoutMode = layoutMode,
                                         pageIndex = safePageIndex + 1,
-                                        totalPages = totalPages
+                                        totalPages = totalPages,
+                                        storeName = storeNameInput,
+                                        headerTagline = headerTaglineInput,
+                                        footerContactText = footerContactInput
                                     )
                                 }
                                 FlyerExporter.shareFlyer(context, bitmap)
