@@ -27,8 +27,8 @@ object FlyerExporter {
 
     fun generateFlyerBitmap(
         context: Context,
-        widthPx: Int = 1080,
-        heightPx: Int = 1920,
+        widthPx: Int = 720,
+        heightPx: Int = 1280,
         content: @Composable () -> Unit
     ): Bitmap {
         val activity = context.findActivity()

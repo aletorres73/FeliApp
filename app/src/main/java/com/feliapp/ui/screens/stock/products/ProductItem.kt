@@ -25,12 +25,14 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -145,23 +147,26 @@ fun ProductItem(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             if (onSelectionChange != null && selectionEnabled) {
-                                Checkbox(
-                                    checked = selected,
-                                    onCheckedChange = onSelectionChange,
-                                    modifier = Modifier.size(24.dp)
-                                )
+                                CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+                                    Checkbox(
+                                        checked = selected,
+                                        onCheckedChange = onSelectionChange,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
                                 Spacer(modifier = Modifier.width(6.dp))
                             }
                             if (!product.imageUrl.isNullOrBlank()) {
                                 AsyncImage(
                                     model = product.imageUrl,
                                     contentDescription = product.article,
-                                    contentScale = ContentScale.Fit,
+                                    contentScale = ContentScale.Crop,
                                     modifier = Modifier
-                                        .size(36.dp)
+                                        .size(28.dp)
                                         .clip(RoundedCornerShape(6.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                 )
-                                Spacer(modifier = Modifier.width(8.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
                             }
                             Text(
                                 text = if (product.article.isBlank()) product.branch else product.article,

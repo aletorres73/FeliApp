@@ -65,7 +65,7 @@ fun FlyerStoryTemplate(
         modifier = modifier
             .fillMaxSize()
             .background(bgGradient)
-            .padding(20.dp)
+            .padding(18.dp)
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
@@ -124,9 +124,9 @@ fun FlyerStoryTemplate(
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
 
-            // PRODUCTS DISPLAY (List or Grid)
+            // PRODUCTS DISPLAY (List or Grid) - Centered in middle area
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -163,6 +163,7 @@ fun FlyerStoryTemplate(
                                 rowProducts.forEach { product ->
                                     FlyerProductGridCard(
                                         product = product,
+                                        rowCount = rows.size,
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -175,7 +176,7 @@ fun FlyerStoryTemplate(
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
 
             // FOOTER (With page indicator if multi-page)
             Surface(
@@ -200,11 +201,14 @@ fun FlyerStoryTemplate(
 }
 
 @Composable
-private fun FlyerProductRow(product: Product) {
+private fun FlyerProductRow(
+    product: Product,
+    modifier: Modifier = Modifier
+) {
     Surface(
         color = Color(0xFF1E293B),
         shape = RoundedCornerShape(14.dp),
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .border(1.dp, Color(0xFF334155), RoundedCornerShape(14.dp))
     ) {
@@ -216,7 +220,7 @@ private fun FlyerProductRow(product: Product) {
         ) {
             Box(
                 modifier = Modifier
-                    .size(60.dp)
+                    .size(65.dp)
                     .background(Color(0xFF0F172A), RoundedCornerShape(10.dp)),
                 contentAlignment = Alignment.Center
             ) {
@@ -293,8 +297,15 @@ private fun FlyerProductRow(product: Product) {
 @Composable
 private fun FlyerProductGridCard(
     product: Product,
+    rowCount: Int,
     modifier: Modifier = Modifier
 ) {
+    val imageHeight = when (rowCount) {
+        1, 2 -> 115.dp
+        3 -> 90.dp
+        else -> 70.dp
+    }
+
     Surface(
         color = Color(0xFF1E293B),
         shape = RoundedCornerShape(14.dp),
@@ -305,13 +316,14 @@ private fun FlyerProductGridCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(
                 modifier = Modifier
-                    .size(60.dp)
-                    .background(Color(0xFF0F172A), RoundedCornerShape(10.dp)),
+                    .fillMaxWidth()
+                    .height(imageHeight)
+                    .background(Color(0xFF0F172A), RoundedCornerShape(10.dp))
+                    .padding(4.dp),
                 contentAlignment = Alignment.Center
             ) {
                 if (!product.imageUrl.isNullOrBlank()) {
@@ -325,14 +337,14 @@ private fun FlyerProductGridCard(
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(4.dp)
+                            .padding(2.dp)
                     )
                 } else {
                     Icon(
                         imageVector = Icons.Default.LocalOffer,
                         contentDescription = null,
                         tint = Color(0xFF64748B),
-                        modifier = Modifier.size(26.dp)
+                        modifier = Modifier.size(28.dp)
                     )
                 }
             }
@@ -353,7 +365,7 @@ private fun FlyerProductGridCard(
             Text(
                 text = product.article.ifBlank { "Producto" },
                 color = Color.White,
-                fontSize = 13.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,

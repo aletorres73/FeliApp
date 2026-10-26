@@ -623,16 +623,14 @@ fun HomeScreen(
                                 product = group.parent,
                                 isGroup = isParentOrGroup,
                                 selected = group.parent.id in selectedProductIds,
-                                selectionEnabled = !isParentOrGroup,
-                                onSelectionChange = if (!isParentOrGroup) {
-                                    { checked ->
-                                        selectedProductIds = if (checked) {
-                                            selectedProductIds + group.parent.id
-                                        } else {
-                                            selectedProductIds - group.parent.id
-                                        }
+                                selectionEnabled = true,
+                                onSelectionChange = { checked ->
+                                    selectedProductIds = if (checked) {
+                                        selectedProductIds + group.parent.id
+                                    } else {
+                                        selectedProductIds - group.parent.id
                                     }
-                                } else null,
+                                },
                                 canDelete = group.childCount == 0,
                                 isExpanded = isGroupExpanded,
                                 rotationSettings = rotationSettings,
