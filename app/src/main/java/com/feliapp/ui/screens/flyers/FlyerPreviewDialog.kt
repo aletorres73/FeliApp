@@ -288,8 +288,8 @@ fun FlyerPreviewDialog(
                             try {
                                 val bitmap = FlyerExporter.generateFlyerBitmap(
                                     context = context,
-                                    widthPx = 1080,
-                                    heightPx = 1920
+                                    widthPx = 720,
+                                    heightPx = 1280
                                 ) {
                                     FlyerStoryTemplate(
                                         title = titleInput,
