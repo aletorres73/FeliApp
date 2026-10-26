@@ -13,8 +13,11 @@ import android.provider.MediaStore
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.unit.Density
 import androidx.core.content.FileProvider
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.setViewTreeLifecycleOwner
@@ -27,12 +30,14 @@ object FlyerExporter {
 
     fun generateFlyerBitmap(
         context: Context,
-        widthPx: Int = 720,
-        heightPx: Int = 1280,
+        widthPx: Int = 1080,
+        heightPx: Int = 1920,
+        targetWidthDp: Float = 340f,
         content: @Composable () -> Unit
     ): Bitmap {
         val activity = context.findActivity()
         val rootViewGroup = activity?.window?.decorView as? ViewGroup
+        val targetDensity = widthPx / targetWidthDp
 
         val composeView = ComposeView(context).apply {
             if (activity is LifecycleOwner) {
@@ -42,7 +47,13 @@ object FlyerExporter {
                 setViewTreeSavedStateRegistryOwner(activity)
             }
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
-            setContent { content() }
+            setContent {
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = targetDensity, fontScale = 1f)
+                ) {
+                    content()
+                }
+            }
         }
 
         rootViewGroup?.addView(composeView, ViewGroup.LayoutParams(widthPx, heightPx))
