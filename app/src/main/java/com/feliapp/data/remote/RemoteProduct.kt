@@ -127,7 +127,11 @@ data class RemoteProduct(
 
     @get:PropertyName("conversionFactor")
     @set:PropertyName("conversionFactor")
-    var conversionFactor: Double? = null
+    var conversionFactor: Double? = null,
+
+    @get:PropertyName("imageUrl")
+    @set:PropertyName("imageUrl")
+    var imageUrl: String? = null
 )
 
 
@@ -179,7 +183,8 @@ fun DocumentSnapshot.toRemoteProduct(): RemoteProduct {
         isParent = get("isParent") as? Boolean,
         parentId = get("parentId").asFirestoreText(),
         stockLinked = get("stockLinked") as? Boolean,
-        conversionFactor = get("conversionFactor").asFirestoreDouble()
+        conversionFactor = get("conversionFactor").asFirestoreDouble(),
+        imageUrl = get("imageUrl").asFirestoreText()
     )
 }
 
@@ -239,7 +244,8 @@ fun RemoteProduct.toDomain() = Product(
     isParent = isParent ?: false,
     parentId = parentId,
     stockLinked = stockLinked ?: false,
-    conversionFactor = conversionFactor
+    conversionFactor = conversionFactor,
+    imageUrl = imageUrl
 )
 
 

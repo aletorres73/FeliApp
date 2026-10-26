@@ -12,19 +12,25 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -72,6 +78,7 @@ import com.feliapp.ui.screens.common.CurrentOrderBottomBar
 import com.feliapp.ui.screens.common.Fab
 import com.feliapp.ui.screens.common.LoadingIndicator
 import com.feliapp.ui.screens.common.ParentProductSelectBottomSheet
+import com.feliapp.ui.screens.flyers.FlyerPreviewDialog
 import com.feliapp.ui.viewmodel.HomeViewModel
 
 enum class ProductFilter {
@@ -152,6 +159,7 @@ fun HomeScreen(
     val rotationSubFilter = state.rotationSubFilter
     val stockAlertSubFilter = state.stockAlertSubFilter
     var selectedProductIds by remember { mutableStateOf(emptySet<String>()) }
+    var showFlyerDialog by remember { mutableStateOf(false) }
     var expandedGroupIds by remember { mutableStateOf(emptySet<String>()) }
     var collapsedGroupIds by remember { mutableStateOf(emptySet<String>()) }
     var showParentBottomSheet by remember { mutableStateOf(false) }
@@ -503,10 +511,23 @@ fun HomeScreen(
                             }
                         }
 
+                        Button(
+                            enabled = !state.loading,
+                            onClick = { showFlyerDialog = true }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Share,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text("Crear Flyer")
+                        }
+
                         OutlinedButton(
                             enabled = !state.loading && parentCandidates.isNotEmpty(),
                             onClick = { showParentBottomSheet = true }
-                        ) { Text("Agrupar en...") }
+                        ) { Text("Agrupar") }
 
                         if (showParentBottomSheet) {
                             ParentProductSelectBottomSheet(
@@ -740,6 +761,16 @@ fun HomeScreen(
             sheetState = sheetState,
             onDismissRequest = { showNavSheet = false },
             onNavigate = { nav -> navigateTo(nav) }
+        )
+    }
+
+    if (showFlyerDialog) {
+        val flyerProducts = remember(state.products, selectedProductIds) {
+            state.products.filter { it.id in selectedProductIds }
+        }
+        FlyerPreviewDialog(
+            selectedProducts = flyerProducts,
+            onDismiss = { showFlyerDialog = false }
         )
     }
 }

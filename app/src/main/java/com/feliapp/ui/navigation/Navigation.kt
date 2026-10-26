@@ -189,6 +189,9 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
                         availableProducts = homeState.products,
                         suppliers = homeState.suppliers,
                         onBackPressed = { navController.popBackStack() },
+                        onUploadImage = { bitmap, callback ->
+                            homeVm.processAndUploadProductImage(product.id, bitmap, callback)
+                        },
                         onSubmit = { updatedProduct ->
                             homeVm.updateProduct(updatedProduct)
                         }
@@ -200,6 +203,13 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
                     availableProducts = homeState.products,
                     suppliers = homeState.suppliers,
                     onBackPressed = { navController.popBackStack() },
+                    onUploadImage = { bitmap, callback ->
+                        homeVm.processAndUploadProductImage(
+                            "new_${System.currentTimeMillis()}",
+                            bitmap,
+                            callback
+                        )
+                    },
                     onSubmit = { newProduct ->
                         homeVm.addProduct(newProduct)
                     }

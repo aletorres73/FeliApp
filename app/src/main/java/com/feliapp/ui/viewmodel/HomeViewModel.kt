@@ -41,7 +41,8 @@ class HomeViewModel @Inject constructor(
     private val observeProductsUseCase: ObserveProductsUseCase,
     private val financeRepository: FinanceRepository,
     private val rotationSettingsRepository: RotationSettingsRepository,
-    private val orderRepository: OrderRepositoryInterface
+    private val orderRepository: OrderRepositoryInterface,
+    private val productImageRepository: com.feliapp.data.repositories.ProductImageRepository
 ) : ViewModel() {
 
     // ----- Overlays -----
@@ -236,6 +237,25 @@ class HomeViewModel @Inject constructor(
                 overlay = if (result) HomeOverlay.None else _state.value.overlay
             )
             Log.i("FeliAppOnly", "HomeViewModel --- updateProduct: $result")
+        }
+    }
+
+    fun processAndUploadProductImage(
+        productId: String,
+        bitmap: android.graphics.Bitmap,
+        onResult: (String?) -> Unit
+    ) {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(loading = true)
+            val res = productImageRepository.processAndUploadProductImage(productId, bitmap)
+            _state.value = _state.value.copy(loading = false)
+            if (res.isSuccess) {
+                onResult(res.getOrNull())
+            } else {
+                _state.value =
+                    _state.value.copy(message = "Error al procesar/subir imagen de producto")
+                onResult(null)
+            }
         }
     }
 

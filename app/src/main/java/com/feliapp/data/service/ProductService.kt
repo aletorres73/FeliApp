@@ -309,7 +309,8 @@ class ProductService @Inject constructor(firebaseService: FirebaseService) {
                     "conversionFactor" to product.conversionFactor,
                     "isCombo" to product.isCombo,
                     "comboComponents" to product.comboComponents,
-                    "pricingReviewPending" to product.pricingReviewPending
+                    "pricingReviewPending" to product.pricingReviewPending,
+                    "imageUrl" to product.imageUrl
                 )
 
                 if (product.parentId != currentProduct.parentId && parentProduct != null) {

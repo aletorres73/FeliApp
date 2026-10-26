@@ -65,6 +65,7 @@ fun EditProductScreen(
     availableProducts: List<Product>,
     suppliers: List<Supplier> = emptyList(),
     onBackPressed: () -> Unit,
+    onUploadImage: ((android.graphics.Bitmap, (String?) -> Unit) -> Unit)? = null,
     onSubmit: (info: Product) -> Unit
 ) {
     var editedProduct by remember(item.id) { mutableStateOf(item) }
@@ -172,6 +173,7 @@ fun EditProductScreen(
                         suppliers = suppliers,
                         onValidityChange = { isFormValid = it },
                         onChange = { editedProduct = it },
+                        onUploadImage = onUploadImage,
                         showScanner = false,
                     )
                 }

@@ -29,7 +29,8 @@ data class ProductFormState(
     val unitsPerBulk: String = "",
     val bulkCost: String = "",
     val lastSupplierId: String = "",
-    val volumePrices: List<VolumePrice> = emptyList()
+    val volumePrices: List<VolumePrice> = emptyList(),
+    val imageUrl: String? = null
 )
 
 fun Product.toFormState(): ProductFormState {
@@ -54,7 +55,8 @@ fun Product.toFormState(): ProductFormState {
         unitsPerBulk = unitsPerBulk?.toString().orEmpty(),
         bulkCost = bulkCost?.toString().orEmpty(),
         lastSupplierId = lastSupplierId.orEmpty(),
-        volumePrices = volumePrices
+        volumePrices = volumePrices,
+        imageUrl = imageUrl
     )
 }
 
@@ -92,6 +94,7 @@ sealed interface ProductFormEvent {
     data class StepVolumePriceFromQuantity(val index: Int, val delta: Double) : ProductFormEvent
     data class VolumePriceGainsChanged(val index: Int, val value: String) : ProductFormEvent
     data class VolumePriceSpecialPriceChanged(val index: Int, val value: String) : ProductFormEvent
+    data class ImageUrlChanged(val value: String?) : ProductFormEvent
 }
 
 private fun updateVolumePricesForNewCost(
@@ -170,6 +173,9 @@ fun ProductFormState.reduce(event: ProductFormEvent): ProductFormState {
 
         is ProductFormEvent.IdChanged ->
             copy(id = event.value)
+
+        is ProductFormEvent.ImageUrlChanged ->
+            copy(imageUrl = event.value)
 
         is ProductFormEvent.BranchChanged ->
             copy(branch = event.value)
@@ -423,6 +429,7 @@ fun ProductFormState.toProductOrNull(): Product? {
         unitsPerBulk = unitsPerBulkValue,
         bulkCost = bulkCostValue,
         lastSupplierId = lastSupplierId.trim().takeIf { it.isNotEmpty() },
-        volumePrices = validatedVolumePrices
+        volumePrices = validatedVolumePrices,
+        imageUrl = imageUrl
     )
 }

@@ -51,6 +51,7 @@ fun NewProductScreen(
     availableProducts: List<Product>,
     suppliers: List<Supplier> = emptyList(),
     onBackPressed: () -> Unit,
+    onUploadImage: ((android.graphics.Bitmap, (String?) -> Unit) -> Unit)? = null,
     onSubmit: (info: Product) -> Unit
 ) {
     var newProduct by remember { mutableStateOf(Product()) }
@@ -161,6 +162,7 @@ fun NewProductScreen(
                         suppliers = suppliers,
                         onValidityChange = { isFormValid = it },
                         showScanner = true,
+                        onUploadImage = onUploadImage,
                         onScan = {
                             val options = ScanOptions().apply {
                                 setBeepEnabled(true)

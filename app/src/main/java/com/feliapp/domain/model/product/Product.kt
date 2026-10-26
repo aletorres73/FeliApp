@@ -44,7 +44,8 @@ data class Product(
     val isParent: Boolean = false,
     val parentId: String? = null,
     val stockLinked: Boolean = false,
-    val conversionFactor: Double? = null
+    val conversionFactor: Double? = null,
+    val imageUrl: String? = null
 )
 
 fun Product.isValidForCreate(): Boolean {
@@ -91,7 +92,8 @@ fun Product.toRemote() = RemoteProduct(
     isParent = isParent,
     parentId = parentId,
     stockLinked = stockLinked,
-    conversionFactor = conversionFactor
+    conversionFactor = conversionFactor,
+    imageUrl = imageUrl
 )
 
 enum class ExpirationState {
