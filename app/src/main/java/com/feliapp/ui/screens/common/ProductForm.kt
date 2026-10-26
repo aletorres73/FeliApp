@@ -26,8 +26,10 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -356,7 +358,7 @@ fun ProductForm(
                             colors = CardDefaults.cardColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                             ),
-                            shape = MaterialTheme.shapes.small,
+                            shape = MaterialTheme.shapes.medium,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -400,66 +402,81 @@ fun ProductForm(
                                     }
                                 }
 
-                                OutlinedTextField(
+                                Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    value = scale.fromQuantity,
-                                    onValueChange = {
-                                        dispatch(
-                                            ProductFormEvent.VolumePriceFromQuantityChanged(
-                                                index,
-                                                it
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    FilledIconButton(
+                                        onClick = {
+                                            val delta = if (state.saleWeight) -0.5 else -1.0
+                                            dispatch(
+                                                ProductFormEvent.StepVolumePriceFromQuantity(
+                                                    index,
+                                                    delta
+                                                )
                                             )
+                                        },
+                                        modifier = Modifier.size(32.dp),
+                                        colors = IconButtonDefaults.filledIconButtonColors(
+                                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
-                                    },
-                                    label = { Text("A partir de ($unitLabel)") },
-                                    singleLine = true,
-                                    textStyle = LocalTextStyle.current.copy(
-                                        textAlign = TextAlign.Center,
-                                        fontWeight = FontWeight.SemiBold
-                                    ),
-                                    keyboardOptions = KeyboardOptions(
-                                        keyboardType = qtyKeyboardType,
-                                        imeAction = ImeAction.Next
-                                    ),
-                                    leadingIcon = {
-                                        IconButton(
-                                            onClick = {
-                                                val delta = if (state.saleWeight) -0.5 else -1.0
-                                                dispatch(
-                                                    ProductFormEvent.StepVolumePriceFromQuantity(
-                                                        index,
-                                                        delta
-                                                    )
-                                                )
-                                            }
-                                        ) {
-                                            Icon(
-                                                Icons.Default.Remove,
-                                                contentDescription = "Disminuir cantidad",
-                                                tint = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                    },
-                                    trailingIcon = {
-                                        IconButton(
-                                            onClick = {
-                                                val delta = if (state.saleWeight) 0.5 else 1.0
-                                                dispatch(
-                                                    ProductFormEvent.StepVolumePriceFromQuantity(
-                                                        index,
-                                                        delta
-                                                    )
-                                                )
-                                            }
-                                        ) {
-                                            Icon(
-                                                Icons.Default.Add,
-                                                contentDescription = "Aumentar cantidad",
-                                                tint = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Remove,
+                                            contentDescription = "Disminuir cantidad",
+                                            modifier = Modifier.size(16.dp)
+                                        )
                                     }
-                                )
+
+                                    OutlinedTextField(
+                                        modifier = Modifier.weight(1f),
+                                        value = scale.fromQuantity,
+                                        onValueChange = {
+                                            dispatch(
+                                                ProductFormEvent.VolumePriceFromQuantityChanged(
+                                                    index,
+                                                    it
+                                                )
+                                            )
+                                        },
+                                        label = { Text("A partir de ($unitLabel)") },
+                                        singleLine = true,
+                                        shape = MaterialTheme.shapes.medium,
+                                        textStyle = LocalTextStyle.current.copy(
+                                            textAlign = TextAlign.Center,
+                                            fontWeight = FontWeight.SemiBold
+                                        ),
+                                        keyboardOptions = KeyboardOptions(
+                                            keyboardType = qtyKeyboardType,
+                                            imeAction = ImeAction.Next
+                                        )
+                                    )
+
+                                    FilledIconButton(
+                                        onClick = {
+                                            val delta = if (state.saleWeight) 0.5 else 1.0
+                                            dispatch(
+                                                ProductFormEvent.StepVolumePriceFromQuantity(
+                                                    index,
+                                                    delta
+                                                )
+                                            )
+                                        },
+                                        modifier = Modifier.size(32.dp),
+                                        colors = IconButtonDefaults.filledIconButtonColors(
+                                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Add,
+                                            contentDescription = "Aumentar cantidad",
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
 
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -479,6 +496,7 @@ fun ProductForm(
                                         label = { Text("Margen") },
                                         prefix = { Text("%") },
                                         singleLine = true,
+                                        shape = MaterialTheme.shapes.medium,
                                         keyboardOptions = KeyboardOptions(
                                             keyboardType = KeyboardType.Decimal,
                                             imeAction = ImeAction.Next
@@ -499,6 +517,7 @@ fun ProductForm(
                                         label = { Text("Precio esp. u.") },
                                         prefix = { Text("$") },
                                         singleLine = true,
+                                        shape = MaterialTheme.shapes.medium,
                                         keyboardOptions = KeyboardOptions(
                                             keyboardType = KeyboardType.Decimal,
                                             imeAction = ImeAction.Done
