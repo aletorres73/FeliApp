@@ -193,7 +193,13 @@ fun PurchasesScreen(
 
     FinancePage("Compras y Proveedores", onBack) { modifier ->
         LazyColumn(
-            modifier = modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier = modifier,
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 8.dp,
+                bottom = 100.dp
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
