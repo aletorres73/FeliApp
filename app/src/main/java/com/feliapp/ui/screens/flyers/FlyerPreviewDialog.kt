@@ -1,5 +1,6 @@
 package com.feliapp.ui.screens.flyers
 
+import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -50,8 +51,17 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.edit
 import com.feliapp.domain.model.product.Product
 import kotlinx.coroutines.launch
+
+private const val PREFS_NAME = "feli_app_prefs"
+private const val KEY_STORE_NAME = "flyer_store_name"
+private const val KEY_HEADER_TAGLINE = "flyer_header_tagline"
+private const val KEY_TITLE = "flyer_title"
+private const val KEY_SUBTITLE = "flyer_subtitle"
+private const val KEY_FOOTER_CONTACT = "flyer_footer_contact"
+private const val KEY_LAYOUT_MODE = "flyer_layout_mode"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -60,14 +70,48 @@ fun FlyerPreviewDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val prefs = remember(context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    }
     val coroutineScope = rememberCoroutineScope()
-    var storeNameInput by remember { mutableStateOf("LO DE FELI") }
-    var headerTaglineInput by remember { mutableStateOf("¡OFERTAS DEL DÍA!") }
-    var titleInput by remember { mutableStateOf("¡SÚPER OFERTAS DEL DÍA!") }
-    var subtitleInput by remember { mutableStateOf("¡Hasta agotar stock! Válido en efectivo") }
-    var footerContactInput by remember { mutableStateOf("¡Hacé tu pedido por WhatsApp! • Consultá envíos") }
 
-    var layoutMode by remember { mutableStateOf(FlyerLayoutMode.GRID) }
+    var storeNameInput by remember {
+        mutableStateOf(prefs.getString(KEY_STORE_NAME, "LO DE FELI") ?: "LO DE FELI")
+    }
+    var headerTaglineInput by remember {
+        mutableStateOf(
+            prefs.getString(KEY_HEADER_TAGLINE, "¡OFERTAS DEL DÍA!") ?: "¡OFERTAS DEL DÍA!"
+        )
+    }
+    var titleInput by remember {
+        mutableStateOf(
+            prefs.getString(KEY_TITLE, "¡SÚPER OFERTAS DEL DÍA!") ?: "¡SÚPER OFERTAS DEL DÍA!"
+        )
+    }
+    var subtitleInput by remember {
+        mutableStateOf(
+            prefs.getString(KEY_SUBTITLE, "¡Hasta agotar stock! Válido en efectivo")
+                ?: "¡Hasta agotar stock! Válido en efectivo"
+        )
+    }
+    var footerContactInput by remember {
+        mutableStateOf(
+            prefs.getString(
+                KEY_FOOTER_CONTACT,
+                "¡Hacé tu pedido por WhatsApp! • Consultá envíos"
+            ) ?: "¡Hacé tu pedido por WhatsApp! • Consultá envíos"
+        )
+    }
+
+    var layoutMode by remember {
+        val savedModeName = prefs.getString(KEY_LAYOUT_MODE, FlyerLayoutMode.GRID.name)
+        val mode = try {
+            FlyerLayoutMode.valueOf(savedModeName ?: FlyerLayoutMode.GRID.name)
+        } catch (e: Exception) {
+            FlyerLayoutMode.GRID
+        }
+        mutableStateOf(mode)
+    }
     var currentPageIndex by remember { mutableIntStateOf(0) }
 
     val itemsPerPage = if (layoutMode == FlyerLayoutMode.LIST) 5 else 9
@@ -115,7 +159,10 @@ fun FlyerPreviewDialog(
                     OutlinedTextField(
                         modifier = Modifier.weight(1f),
                         value = storeNameInput,
-                        onValueChange = { storeNameInput = it },
+                        onValueChange = {
+                            storeNameInput = it
+                            prefs.edit { putString(KEY_STORE_NAME, it) }
+                        },
                         label = { Text("Insignia / Tienda") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
@@ -124,7 +171,10 @@ fun FlyerPreviewDialog(
                     OutlinedTextField(
                         modifier = Modifier.weight(1f),
                         value = headerTaglineInput,
-                        onValueChange = { headerTaglineInput = it },
+                        onValueChange = {
+                            headerTaglineInput = it
+                            prefs.edit { putString(KEY_HEADER_TAGLINE, it) }
+                        },
                         label = { Text("Etiqueta Superior") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
@@ -135,7 +185,10 @@ fun FlyerPreviewDialog(
                 OutlinedTextField(
                     modifier = Modifier.fillMaxWidth(),
                     value = titleInput,
-                    onValueChange = { titleInput = it },
+                    onValueChange = {
+                        titleInput = it
+                        prefs.edit { putString(KEY_TITLE, it) }
+                    },
                     label = { Text("Título Principal") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
@@ -145,7 +198,10 @@ fun FlyerPreviewDialog(
                 OutlinedTextField(
                     modifier = Modifier.fillMaxWidth(),
                     value = subtitleInput,
-                    onValueChange = { subtitleInput = it },
+                    onValueChange = {
+                        subtitleInput = it
+                        prefs.edit { putString(KEY_SUBTITLE, it) }
+                    },
                     label = { Text("Subtítulo / Aclaración") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
@@ -155,7 +211,10 @@ fun FlyerPreviewDialog(
                 OutlinedTextField(
                     modifier = Modifier.fillMaxWidth(),
                     value = footerContactInput,
-                    onValueChange = { footerContactInput = it },
+                    onValueChange = {
+                        footerContactInput = it
+                        prefs.edit { putString(KEY_FOOTER_CONTACT, it) }
+                    },
                     label = { Text("Texto de Contacto / Pie de Página") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done)
@@ -176,6 +235,7 @@ fun FlyerPreviewDialog(
                         selected = layoutMode == FlyerLayoutMode.LIST,
                         onClick = {
                             layoutMode = FlyerLayoutMode.LIST
+                            prefs.edit { putString(KEY_LAYOUT_MODE, FlyerLayoutMode.LIST.name) }
                             currentPageIndex = 0
                         },
                         label = { Text("Filas (1 col)") }
@@ -184,6 +244,7 @@ fun FlyerPreviewDialog(
                         selected = layoutMode == FlyerLayoutMode.GRID,
                         onClick = {
                             layoutMode = FlyerLayoutMode.GRID
+                            prefs.edit { putString(KEY_LAYOUT_MODE, FlyerLayoutMode.GRID.name) }
                             currentPageIndex = 0
                         },
                         label = { Text("Cuadrícula (3 cols)") }
