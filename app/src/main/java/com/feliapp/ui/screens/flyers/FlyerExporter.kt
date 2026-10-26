@@ -7,13 +7,15 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.net.Uri
+import android.graphics.drawable.BitmapDrawable
 import android.os.Build
 import android.provider.MediaStore
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -23,10 +25,54 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import coil.imageLoader
+import coil.request.ImageRequest
+import coil.request.SuccessResult
+import com.feliapp.domain.model.product.Product
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 
 object FlyerExporter {
+
+    suspend fun preloadProductImages(
+        context: Context,
+        products: List<Product>
+    ): Map<String, ImageBitmap> = withContext(Dispatchers.IO) {
+        val imageLoader = context.imageLoader
+        val result = mutableMapOf<String, ImageBitmap>()
+        products.forEach { product ->
+            val url = product.imageUrl
+            if (!url.isNullOrBlank() && !result.containsKey(url)) {
+                try {
+                    val request = ImageRequest.Builder(context)
+                        .data(url)
+                        .allowHardware(false)
+                        .build()
+                    val response = imageLoader.execute(request)
+                    if (response is SuccessResult) {
+                        val drawable = response.drawable
+                        val bitmap = if (drawable is BitmapDrawable) {
+                            drawable.bitmap
+                        } else {
+                            val w = drawable.intrinsicWidth.coerceAtLeast(1)
+                            val h = drawable.intrinsicHeight.coerceAtLeast(1)
+                            val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                            val c = Canvas(b)
+                            drawable.setBounds(0, 0, c.width, c.height)
+                            drawable.draw(c)
+                            b
+                        }
+                        result[url] = bitmap.asImageBitmap()
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+            }
+        }
+        result
+    }
 
     fun generateFlyerBitmap(
         context: Context,
@@ -79,22 +125,40 @@ object FlyerExporter {
         bitmap: Bitmap,
         shareTitle: String = "Compartir Flyer de Oferta"
     ) {
-        val flyerFile = saveBitmapToCache(context, bitmap)
-        if (flyerFile != null) {
-            val authority = "${context.packageName}.fileprovider"
-            val uri: Uri = FileProvider.getUriForFile(context, authority, flyerFile)
+        shareFlyers(context, listOf(bitmap), shareTitle)
+    }
 
-            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+    fun shareFlyers(
+        context: Context,
+        bitmaps: List<Bitmap>,
+        shareTitle: String = "Compartir Flyer de Oferta"
+    ) {
+        if (bitmaps.isEmpty()) return
+
+        val files = bitmaps.mapNotNull { saveBitmapToCache(context, it) }
+        if (files.isEmpty()) return
+
+        val authority = "${context.packageName}.fileprovider"
+        val uris = files.map { FileProvider.getUriForFile(context, authority, it) }
+
+        val shareIntent = if (uris.size == 1) {
+            Intent(Intent.ACTION_SEND).apply {
                 type = "image/jpeg"
-                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_STREAM, uris.first())
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-
-            val chooser = Intent.createChooser(shareIntent, shareTitle).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        } else {
+            Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = "image/jpeg"
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            context.startActivity(chooser)
         }
+
+        val chooser = Intent.createChooser(shareIntent, shareTitle).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(chooser)
     }
 
     private fun saveBitmapToCache(context: Context, bitmap: Bitmap): File? {

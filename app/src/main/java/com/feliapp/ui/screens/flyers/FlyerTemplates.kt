@@ -75,6 +75,7 @@ fun FlyerStoryTemplate(
     storeName: String = "LO DE FELI",
     headerTagline: String = "¡OFERTAS DEL DÍA!",
     footerContactText: String = "¡Hacé tu pedido por WhatsApp! • Consultá envíos",
+    loadedImages: Map<String, ImageBitmap> = emptyMap(),
     modifier: Modifier = Modifier
 ) {
     val appIconBitmap = rememberAppIconBitmap()
@@ -255,6 +256,7 @@ fun FlyerStoryTemplate(
                                     FlyerProductGridItem(
                                         product = product,
                                         circleSize = circleSize,
+                                        loadedImages = loadedImages,
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -271,7 +273,10 @@ fun FlyerStoryTemplate(
                         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
                     ) {
                         products.forEach { product ->
-                            FlyerProductRowItem(product = product)
+                            FlyerProductRowItem(
+                                product = product,
+                                loadedImages = loadedImages
+                            )
                         }
                     }
                 }
@@ -355,6 +360,7 @@ fun FlyerStoryTemplate(
 private fun FlyerProductGridItem(
     product: Product,
     circleSize: Dp = 80.dp,
+    loadedImages: Map<String, ImageBitmap> = emptyMap(),
     modifier: Modifier = Modifier
 ) {
     val titleFontSize = if (circleSize >= 100.dp) 12.5.sp else 11.sp
@@ -389,7 +395,17 @@ private fun FlyerProductGridItem(
                             .padding(6.dp), // Inner padding so image fits completely inside without touching edges
                         contentAlignment = Alignment.Center
                     ) {
-                        if (!product.imageUrl.isNullOrBlank()) {
+                        val preloadedBitmap = product.imageUrl?.let { loadedImages[it] }
+                        if (preloadedBitmap != null) {
+                            Image(
+                                bitmap = preloadedBitmap,
+                                contentDescription = product.article,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(CircleShape)
+                            )
+                        } else if (!product.imageUrl.isNullOrBlank()) {
                             AsyncImage(
                                 model = ImageRequest.Builder(LocalContext.current)
                                     .data(product.imageUrl)
@@ -468,6 +484,7 @@ private fun FlyerProductGridItem(
 @Composable
 private fun FlyerProductRowItem(
     product: Product,
+    loadedImages: Map<String, ImageBitmap> = emptyMap(),
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -498,7 +515,17 @@ private fun FlyerProductRowItem(
                         .fillMaxSize()
                         .padding(4.dp)
                 ) {
-                    if (!product.imageUrl.isNullOrBlank()) {
+                    val preloadedBitmap = product.imageUrl?.let { loadedImages[it] }
+                    if (preloadedBitmap != null) {
+                        Image(
+                            bitmap = preloadedBitmap,
+                            contentDescription = product.article,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape)
+                        )
+                    } else if (!product.imageUrl.isNullOrBlank()) {
                         AsyncImage(
                             model = ImageRequest.Builder(LocalContext.current)
                                 .data(product.imageUrl)

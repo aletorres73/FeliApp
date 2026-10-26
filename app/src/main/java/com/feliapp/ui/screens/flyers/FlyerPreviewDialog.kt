@@ -39,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.feliapp.domain.model.product.Product
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,6 +60,7 @@ fun FlyerPreviewDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     var storeNameInput by remember { mutableStateOf("LO DE FELI") }
     var headerTaglineInput by remember { mutableStateOf("¡OFERTAS DEL DÍA!") }
     var titleInput by remember { mutableStateOf("¡SÚPER OFERTAS DEL DÍA!") }
@@ -262,56 +265,63 @@ fun FlyerPreviewDialog(
                     OutlinedButton(
                         modifier = Modifier.weight(1f),
                         onClick = {
-                            try {
-                                var savedCount = 0
-                                pages.forEachIndexed { pageIdx, pageProducts ->
-                                    val bitmap = FlyerExporter.generateFlyerBitmap(
-                                        context = context,
-                                        widthPx = 1080,
-                                        heightPx = 1920
-                                    ) {
-                                        FlyerStoryTemplate(
-                                            title = titleInput,
-                                            subtitle = subtitleInput,
-                                            products = pageProducts,
-                                            layoutMode = layoutMode,
-                                            pageIndex = pageIdx + 1,
-                                            totalPages = totalPages,
-                                            storeName = storeNameInput,
-                                            headerTagline = headerTaglineInput,
-                                            footerContactText = footerContactInput
-                                        )
-                                    }
-                                    val ok = FlyerExporter.saveToGallery(
-                                        context = context,
-                                        bitmap = bitmap,
-                                        pageIndex = pageIdx + 1,
-                                        totalPages = totalPages
+                            coroutineScope.launch {
+                                try {
+                                    val loadedImages = FlyerExporter.preloadProductImages(
+                                        context,
+                                        selectedProducts
                                     )
-                                    if (ok) savedCount++
-                                }
-
-                                if (savedCount > 0) {
-                                    val msg = if (totalPages > 1) {
-                                        "¡$savedCount páginas guardadas en Galería (FeliApp/Flyers)!"
-                                    } else {
-                                        "¡Guardado en la Galería (FeliApp/Flyers)!"
+                                    var savedCount = 0
+                                    pages.forEachIndexed { pageIdx, pageProducts ->
+                                        val bitmap = FlyerExporter.generateFlyerBitmap(
+                                            context = context,
+                                            widthPx = 1080,
+                                            heightPx = 1920
+                                        ) {
+                                            FlyerStoryTemplate(
+                                                title = titleInput,
+                                                subtitle = subtitleInput,
+                                                products = pageProducts,
+                                                layoutMode = layoutMode,
+                                                pageIndex = pageIdx + 1,
+                                                totalPages = totalPages,
+                                                storeName = storeNameInput,
+                                                headerTagline = headerTaglineInput,
+                                                footerContactText = footerContactInput,
+                                                loadedImages = loadedImages
+                                            )
+                                        }
+                                        val ok = FlyerExporter.saveToGallery(
+                                            context = context,
+                                            bitmap = bitmap,
+                                            pageIndex = pageIdx + 1,
+                                            totalPages = totalPages
+                                        )
+                                        if (ok) savedCount++
                                     }
-                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                                } else {
+
+                                    if (savedCount > 0) {
+                                        val msg = if (totalPages > 1) {
+                                            "¡$savedCount páginas guardadas en Galería (FeliApp/Flyers)!"
+                                        } else {
+                                            "¡Guardado en la Galería (FeliApp/Flyers)!"
+                                        }
+                                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        Toast.makeText(
+                                            context,
+                                            "Error al guardar flyer",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                } catch (e: Exception) {
+                                    e.printStackTrace()
                                     Toast.makeText(
                                         context,
-                                        "Error al guardar flyer",
+                                        "Error al guardar flyer: ${e.message}",
                                         Toast.LENGTH_SHORT
                                     ).show()
                                 }
-                            } catch (e: Exception) {
-                                e.printStackTrace()
-                                Toast.makeText(
-                                    context,
-                                    "Error al guardar flyer: ${e.message}",
-                                    Toast.LENGTH_SHORT
-                                ).show()
                             }
                         }
                     ) {
@@ -330,32 +340,42 @@ fun FlyerPreviewDialog(
                             containerColor = MaterialTheme.colorScheme.primary
                         ),
                         onClick = {
-                            try {
-                                val bitmap = FlyerExporter.generateFlyerBitmap(
-                                    context = context,
-                                    widthPx = 1080,
-                                    heightPx = 1920
-                                ) {
-                                    FlyerStoryTemplate(
-                                        title = titleInput,
-                                        subtitle = subtitleInput,
-                                        products = currentPageProducts,
-                                        layoutMode = layoutMode,
-                                        pageIndex = safePageIndex + 1,
-                                        totalPages = totalPages,
-                                        storeName = storeNameInput,
-                                        headerTagline = headerTaglineInput,
-                                        footerContactText = footerContactInput
+                            coroutineScope.launch {
+                                try {
+                                    val loadedImages = FlyerExporter.preloadProductImages(
+                                        context,
+                                        selectedProducts
                                     )
+                                    val generatedBitmaps =
+                                        pages.mapIndexed { pageIdx, pageProducts ->
+                                            FlyerExporter.generateFlyerBitmap(
+                                                context = context,
+                                                widthPx = 1080,
+                                                heightPx = 1920
+                                            ) {
+                                                FlyerStoryTemplate(
+                                                    title = titleInput,
+                                                    subtitle = subtitleInput,
+                                                    products = pageProducts,
+                                                    layoutMode = layoutMode,
+                                                    pageIndex = pageIdx + 1,
+                                                    totalPages = totalPages,
+                                                    storeName = storeNameInput,
+                                                    headerTagline = headerTaglineInput,
+                                                    footerContactText = footerContactInput,
+                                                    loadedImages = loadedImages
+                                                )
+                                            }
+                                        }
+                                    FlyerExporter.shareFlyers(context, generatedBitmaps)
+                                } catch (e: Exception) {
+                                    e.printStackTrace()
+                                    Toast.makeText(
+                                        context,
+                                        "Error al compartir flyer: ${e.message}",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
                                 }
-                                FlyerExporter.shareFlyer(context, bitmap)
-                            } catch (e: Exception) {
-                                e.printStackTrace()
-                                Toast.makeText(
-                                    context,
-                                    "Error al compartir flyer: ${e.message}",
-                                    Toast.LENGTH_SHORT
-                                ).show()
                             }
                         }
                     ) {
