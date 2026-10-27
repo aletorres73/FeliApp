@@ -2,6 +2,7 @@ package com.feliapp.ui.screens.flyers
 
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -62,6 +63,9 @@ private const val KEY_TITLE = "flyer_title"
 private const val KEY_SUBTITLE = "flyer_subtitle"
 private const val KEY_FOOTER_CONTACT = "flyer_footer_contact"
 private const val KEY_LAYOUT_MODE = "flyer_layout_mode"
+private const val KEY_FLYER_STYLE = "flyer_style"
+private const val KEY_SHOW_VOLUME_PRICES = "flyer_show_volume_prices"
+private const val KEY_SHOW_PROMO_BADGES = "flyer_show_promo_badges"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -112,6 +116,25 @@ fun FlyerPreviewDialog(
         }
         mutableStateOf(mode)
     }
+
+    var flyerStyle by remember {
+        val savedStyleName = prefs.getString(KEY_FLYER_STYLE, FlyerStyle.STANDARD.name)
+        val style = try {
+            FlyerStyle.valueOf(savedStyleName ?: FlyerStyle.STANDARD.name)
+        } catch (e: Exception) {
+            FlyerStyle.STANDARD
+        }
+        mutableStateOf(style)
+    }
+
+    var showVolumePrices by remember {
+        mutableStateOf(prefs.getBoolean(KEY_SHOW_VOLUME_PRICES, true))
+    }
+
+    var showPromoBadges by remember {
+        mutableStateOf(prefs.getBoolean(KEY_SHOW_PROMO_BADGES, true))
+    }
+
     var currentPageIndex by remember { mutableIntStateOf(0) }
 
     val itemsPerPage = if (layoutMode == FlyerLayoutMode.LIST) 5 else 9
@@ -220,35 +243,96 @@ fun FlyerPreviewDialog(
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done)
                 )
 
-                // Layout Mode Options (List vs Grid)
-                Row(
+                // Flyer Style Selection
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = "Disposición:",
+                        text = "Estilo de Flyer:",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold
                     )
-                    FilterChip(
-                        selected = layoutMode == FlyerLayoutMode.LIST,
-                        onClick = {
-                            layoutMode = FlyerLayoutMode.LIST
-                            prefs.edit { putString(KEY_LAYOUT_MODE, FlyerLayoutMode.LIST.name) }
-                            currentPageIndex = 0
-                        },
-                        label = { Text("Filas (1 col)") }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FlyerStyle.entries.forEach { style ->
+                            FilterChip(
+                                selected = flyerStyle == style,
+                                onClick = {
+                                    flyerStyle = style
+                                    prefs.edit { putString(KEY_FLYER_STYLE, style.name) }
+                                },
+                                label = {
+                                    Text(
+                                        text = when (style) {
+                                            FlyerStyle.STANDARD -> "Estándar"
+                                            FlyerStyle.VOLUME_SPECIAL -> "Volumen (+3)"
+                                            FlyerStyle.PROMO_FLASH -> "Promos Flash"
+                                        },
+                                        fontWeight = if (flyerStyle == style) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+
+                // Layout Mode & Badges Display Toggles
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "Disposición y Detalles:",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
                     )
-                    FilterChip(
-                        selected = layoutMode == FlyerLayoutMode.GRID,
-                        onClick = {
-                            layoutMode = FlyerLayoutMode.GRID
-                            prefs.edit { putString(KEY_LAYOUT_MODE, FlyerLayoutMode.GRID.name) }
-                            currentPageIndex = 0
-                        },
-                        label = { Text("Cuadrícula (3 cols)") }
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FilterChip(
+                            selected = layoutMode == FlyerLayoutMode.LIST,
+                            onClick = {
+                                layoutMode = FlyerLayoutMode.LIST
+                                prefs.edit { putString(KEY_LAYOUT_MODE, FlyerLayoutMode.LIST.name) }
+                                currentPageIndex = 0
+                            },
+                            label = { Text("Filas") }
+                        )
+                        FilterChip(
+                            selected = layoutMode == FlyerLayoutMode.GRID,
+                            onClick = {
+                                layoutMode = FlyerLayoutMode.GRID
+                                prefs.edit { putString(KEY_LAYOUT_MODE, FlyerLayoutMode.GRID.name) }
+                                currentPageIndex = 0
+                            },
+                            label = { Text("Grilla 3x3") }
+                        )
+                        FilterChip(
+                            selected = showVolumePrices,
+                            onClick = {
+                                showVolumePrices = !showVolumePrices
+                                prefs.edit { putBoolean(KEY_SHOW_VOLUME_PRICES, showVolumePrices) }
+                            },
+                            label = { Text("Ver Escalas") }
+                        )
+                        FilterChip(
+                            selected = showPromoBadges,
+                            onClick = {
+                                showPromoBadges = !showPromoBadges
+                                prefs.edit { putBoolean(KEY_SHOW_PROMO_BADGES, showPromoBadges) }
+                            },
+                            label = { Text("Ver Badges") }
+                        )
+                    }
                 }
 
                 // Multi-page Navigation Bar if totalPages > 1
@@ -308,6 +392,9 @@ fun FlyerPreviewDialog(
                         subtitle = subtitleInput,
                         products = currentPageProducts,
                         layoutMode = layoutMode,
+                        flyerStyle = flyerStyle,
+                        showVolumePrices = showVolumePrices,
+                        showPromoBadges = showPromoBadges,
                         pageIndex = safePageIndex + 1,
                         totalPages = totalPages,
                         storeName = storeNameInput,
@@ -344,6 +431,9 @@ fun FlyerPreviewDialog(
                                                 subtitle = subtitleInput,
                                                 products = pageProducts,
                                                 layoutMode = layoutMode,
+                                                flyerStyle = flyerStyle,
+                                                showVolumePrices = showVolumePrices,
+                                                showPromoBadges = showPromoBadges,
                                                 pageIndex = pageIdx + 1,
                                                 totalPages = totalPages,
                                                 storeName = storeNameInput,
@@ -419,6 +509,9 @@ fun FlyerPreviewDialog(
                                                     subtitle = subtitleInput,
                                                     products = pageProducts,
                                                     layoutMode = layoutMode,
+                                                    flyerStyle = flyerStyle,
+                                                    showVolumePrices = showVolumePrices,
+                                                    showPromoBadges = showPromoBadges,
                                                     pageIndex = pageIdx + 1,
                                                     totalPages = totalPages,
                                                     storeName = storeNameInput,

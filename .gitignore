@@ -15,3 +15,5 @@
 local.properties
 .artifacts
 .idea
+.agents
+skills-lock.json
