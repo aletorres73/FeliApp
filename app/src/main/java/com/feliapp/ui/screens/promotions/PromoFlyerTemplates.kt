@@ -39,10 +39,12 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -191,7 +193,6 @@ fun PromoFlyerTemplate(
 
         PromoFlyerStyle.AESTHETIC_GOURMET -> {
             AestheticGourmetFlyerLayout(
-                promotion = promotion,
                 calc = calc,
                 effectiveTitle = effectiveTitle,
                 effectiveSubtitle = effectiveSubtitle,
@@ -288,7 +289,8 @@ private fun HeroBrutalFlyerLayout(
                             text = storeName.ifBlank { "LO DE FELI" }.uppercase(),
                             color = Color.Black,
                             fontWeight = FontWeight.Black,
-                            fontSize = 11.sp
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.SansSerif
                         )
                     }
                 }
@@ -297,11 +299,12 @@ private fun HeroBrutalFlyerLayout(
                     text = headerTagline.ifBlank { "¡COMBO BRUTAL!" },
                     color = Color.White,
                     fontWeight = FontWeight.Black,
-                    fontSize = if (isSquare) 11.sp else 13.sp
+                    fontSize = if (isSquare) 11.sp else 13.sp,
+                    fontFamily = FontFamily.SansSerif
                 )
             }
 
-            // Giant Background Text & Main Hero Product Showcase
+            // Giant Background Text & Main Combo Showcase Cluster
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -319,6 +322,7 @@ private fun HeroBrutalFlyerLayout(
                         color = Color.White.copy(alpha = 0.22f),
                         fontSize = if (isSquare) 52.sp else 68.sp,
                         fontWeight = FontWeight.Black,
+                        fontFamily = FontFamily.SansSerif,
                         letterSpacing = (-1).sp,
                         lineHeight = if (isSquare) 48.sp else 60.sp,
                         textAlign = TextAlign.Center
@@ -328,75 +332,29 @@ private fun HeroBrutalFlyerLayout(
                         color = Color(0xFFFFD600).copy(alpha = 0.35f),
                         fontSize = if (isSquare) 42.sp else 54.sp,
                         fontWeight = FontWeight.Black,
+                        fontFamily = FontFamily.SansSerif,
                         letterSpacing = (-1).sp,
                         lineHeight = if (isSquare) 40.sp else 50.sp,
                         textAlign = TextAlign.Center
                     )
                 }
 
-                // Foreground Layer: Main Product Hero Showcase
+                // Foreground Layer: Multi-Product Showcase Cluster
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    val heroProduct = calc.itemsWithQty.firstOrNull()?.first
                     Box(
                         contentAlignment = Alignment.BottomEnd,
                         modifier = Modifier.padding(8.dp)
                     ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = Color.White.copy(alpha = 0.15f),
-                            modifier = Modifier
-                                .size(if (isSquare) 130.dp else 170.dp)
-                                .border(3.dp, Color(0xFFFFD600), CircleShape)
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(8.dp)
-                            ) {
-                                if (heroProduct != null) {
-                                    val preloadedBitmap =
-                                        heroProduct.imageUrl?.let { loadedImages[it] }
-                                    if (preloadedBitmap != null) {
-                                        Image(
-                                            bitmap = preloadedBitmap,
-                                            contentDescription = heroProduct.article,
-                                            contentScale = ContentScale.Fit,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                    } else if (!heroProduct.imageUrl.isNullOrBlank()) {
-                                        AsyncImage(
-                                            model = ImageRequest.Builder(LocalContext.current)
-                                                .data(heroProduct.imageUrl)
-                                                .crossfade(true)
-                                                .allowHardware(false)
-                                                .build(),
-                                            contentDescription = heroProduct.article,
-                                            contentScale = ContentScale.Fit,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                    } else {
-                                        Icon(
-                                            imageVector = Icons.Default.ShoppingBag,
-                                            contentDescription = null,
-                                            tint = Color(0xFFFFD600),
-                                            modifier = Modifier.size(64.dp)
-                                        )
-                                    }
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Default.ShoppingBag,
-                                        contentDescription = null,
-                                        tint = Color(0xFFFFD600),
-                                        modifier = Modifier.size(64.dp)
-                                    )
-                                }
-                            }
-                        }
+                        ComboProductsShowcase(
+                            itemsWithQty = calc.itemsWithQty,
+                            loadedImages = loadedImages,
+                            isSquare = isSquare,
+                            primaryAccent = Color(0xFFFFD600)
+                        )
 
                         // Floating Starburst / High Impact Price Badge
                         Surface(
@@ -418,13 +376,15 @@ private fun HeroBrutalFlyerLayout(
                                     text = "POR APENAS",
                                     color = Color.Black,
                                     fontSize = 8.5.sp,
-                                    fontWeight = FontWeight.Black
+                                    fontWeight = FontWeight.Black,
+                                    fontFamily = FontFamily.SansSerif
                                 )
                                 Text(
                                     text = "$${calc.promoPrice.roundToInt()}",
                                     color = Color(0xFFD32F2F),
                                     fontSize = if (isSquare) 22.sp else 26.sp,
-                                    fontWeight = FontWeight.Black
+                                    fontWeight = FontWeight.Black,
+                                    fontFamily = FontFamily.SansSerif
                                 )
                             }
                         }
@@ -432,12 +392,13 @@ private fun HeroBrutalFlyerLayout(
 
                     Spacer(Modifier.height(8.dp))
 
-                    // Title & Included Items Pill Chips
+                    // Title & Subtitle
                     Text(
                         text = effectiveTitle.uppercase(),
                         color = Color.White,
                         fontSize = if (isSquare) 16.sp else 20.sp,
                         fontWeight = FontWeight.Black,
+                        fontFamily = FontFamily.SansSerif,
                         textAlign = TextAlign.Center
                     )
 
@@ -447,6 +408,7 @@ private fun HeroBrutalFlyerLayout(
                             color = Color(0xFFFFE082),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.SansSerif,
                             textAlign = TextAlign.Center,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -479,6 +441,7 @@ private fun HeroBrutalFlyerLayout(
                                         color = Color.White,
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
+                                        fontFamily = FontFamily.SansSerif,
                                         modifier = Modifier.padding(
                                             horizontal = 8.dp,
                                             vertical = 3.dp
@@ -507,6 +470,7 @@ private fun HeroBrutalFlyerLayout(
                         color = Color.Black,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Black,
+                        fontFamily = FontFamily.SansSerif,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(vertical = if (isSquare) 6.dp else 8.dp)
                     )
@@ -798,11 +762,10 @@ private fun CatalogCardItem(
 }
 
 // -----------------------------------------------------------------------------
-// LAYOUT 3: AESTHETIC GOURMET (Basado en Foto 5 - Iced Coffee / Minimalista Flotante)
+// LAYOUT 3: AESTHETIC GOURMET (Basado en Foto 5 - Editorial Serif & Minimalista Flotante)
 // -----------------------------------------------------------------------------
 @Composable
 private fun AestheticGourmetFlyerLayout(
-    promotion: Promotion,
     calc: PromoCalculationResult,
     effectiveTitle: String,
     effectiveSubtitle: String,
@@ -834,7 +797,7 @@ private fun AestheticGourmetFlyerLayout(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Header Bar Top Corners
+            // Header Bar Top Corners - Editorial Serif Style
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -847,13 +810,17 @@ private fun AestheticGourmetFlyerLayout(
                         text = storeName.ifBlank { "MORNING BREW" }.uppercase(),
                         color = Color(0xFF3E2723),
                         fontSize = 14.sp,
-                        fontWeight = FontWeight.Black
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Serif,
+                        letterSpacing = 1.5.sp
                     )
                     Text(
                         text = headerTagline.ifBlank { "Edición Especial" },
                         color = Color(0xFF5D4037),
                         fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Normal,
+                        fontFamily = FontFamily.Serif,
+                        letterSpacing = 0.5.sp
                     )
                 }
 
@@ -866,6 +833,8 @@ private fun AestheticGourmetFlyerLayout(
                         color = Color.White,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Serif,
+                        letterSpacing = 1.sp,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
@@ -878,73 +847,30 @@ private fun AestheticGourmetFlyerLayout(
                     .fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
-                // Layer 1: Giant Backdrop Typography
+                // Layer 1: Giant Backdrop Serif Typography
                 Text(
                     text = effectiveTitle.uppercase().take(10),
                     color = Color.White.copy(alpha = 0.55f),
                     fontSize = if (isSquare) 52.sp else 64.sp,
-                    fontWeight = FontWeight.Black,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Serif,
                     textAlign = TextAlign.Center,
                     lineHeight = if (isSquare) 50.sp else 60.sp,
-                    letterSpacing = (-1).sp
+                    letterSpacing = 1.sp
                 )
 
-                // Layer 2: Main Product Showcase
-                val heroProduct = calc.itemsWithQty.firstOrNull()?.first
+                // Layer 2: Main Combo Showcase Cluster
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = Color.White,
-                        shadowElevation = 10.dp,
-                        modifier = Modifier
-                            .size(if (isSquare) 130.dp else 160.dp)
-                            .border(3.dp, Color(0xFF8D6E63), CircleShape)
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.padding(6.dp)
-                        ) {
-                            if (heroProduct != null) {
-                                val preloadedBitmap = heroProduct.imageUrl?.let { loadedImages[it] }
-                                if (preloadedBitmap != null) {
-                                    Image(
-                                        bitmap = preloadedBitmap,
-                                        contentDescription = heroProduct.article,
-                                        contentScale = ContentScale.Fit,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                } else if (!heroProduct.imageUrl.isNullOrBlank()) {
-                                    AsyncImage(
-                                        model = ImageRequest.Builder(LocalContext.current)
-                                            .data(heroProduct.imageUrl)
-                                            .crossfade(true)
-                                            .allowHardware(false)
-                                            .build(),
-                                        contentDescription = heroProduct.article,
-                                        contentScale = ContentScale.Fit,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Default.ShoppingBag,
-                                        contentDescription = null,
-                                        tint = Color(0xFF5D4037),
-                                        modifier = Modifier.size(54.dp)
-                                    )
-                                }
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Default.ShoppingBag,
-                                    contentDescription = null,
-                                    tint = Color(0xFF5D4037),
-                                    modifier = Modifier.size(54.dp)
-                                )
-                            }
-                        }
-                    }
+                    ComboProductsShowcase(
+                        itemsWithQty = calc.itemsWithQty,
+                        loadedImages = loadedImages,
+                        isSquare = isSquare,
+                        primaryAccent = Color(0xFF8D6E63),
+                        isGourmetStyle = true
+                    )
 
                     Spacer(Modifier.height(10.dp))
 
@@ -952,7 +878,9 @@ private fun AestheticGourmetFlyerLayout(
                         text = effectiveTitle,
                         color = Color(0xFF3E2723),
                         fontSize = if (isSquare) 16.sp else 19.sp,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Serif,
+                        letterSpacing = 0.5.sp,
                         textAlign = TextAlign.Center
                     )
 
@@ -961,14 +889,15 @@ private fun AestheticGourmetFlyerLayout(
                             text = effectiveSubtitle,
                             color = Color(0xFF5D4037),
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.Normal,
+                            fontFamily = FontFamily.Serif,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.padding(horizontal = 20.dp)
                         )
                     }
                 }
 
-                // Decorative Floating Badges (Floating Depth Effect)
+                // Decorative Floating Star
                 Surface(
                     color = Color(0xFF3E2723),
                     shape = CircleShape,
@@ -1013,13 +942,16 @@ private fun AestheticGourmetFlyerLayout(
                                 text = "PRECIO ESPECIAL",
                                 color = Color(0xFFD7CCC8),
                                 fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Serif,
+                                letterSpacing = 1.sp
                             )
                             Text(
                                 text = "$${calc.promoPrice.roundToInt()}",
                                 color = Color.White,
                                 fontSize = if (isSquare) 22.sp else 26.sp,
-                                fontWeight = FontWeight.Black
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Serif
                             )
                         }
 
@@ -1033,6 +965,7 @@ private fun AestheticGourmetFlyerLayout(
                                     color = Color.White,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Serif,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                 )
                             }
@@ -1045,6 +978,8 @@ private fun AestheticGourmetFlyerLayout(
                     color = Color(0xFF3E2723),
                     fontSize = 10.5.sp,
                     fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Serif,
+                    letterSpacing = 0.5.sp,
                     modifier = Modifier.padding(vertical = 4.dp)
                 )
 
@@ -1448,6 +1383,154 @@ private fun StandardVerticalFlyerLayout(
                 }
 
                 FooterWatermark(appIconBitmap = appIconBitmap, isDark = isDarkTheme)
+            }
+        }
+    }
+}
+
+// -----------------------------------------------------------------------------
+// HELPER COMPONENTS FOR MULTI-PRODUCT COMBO SHOWCASES
+// -----------------------------------------------------------------------------
+@Composable
+private fun ComboProductsShowcase(
+    itemsWithQty: List<Pair<Product, Int>>,
+    loadedImages: Map<String, ImageBitmap>,
+    isSquare: Boolean,
+    primaryAccent: Color,
+    isGourmetStyle: Boolean = false
+) {
+    if (itemsWithQty.size <= 1) {
+        val heroProduct = itemsWithQty.firstOrNull()?.first
+        ProductCircleFrame(
+            product = heroProduct,
+            size = if (isSquare) 130.dp else 160.dp,
+            borderColor = primaryAccent,
+            loadedImages = loadedImages,
+            isGourmetStyle = isGourmetStyle,
+            badgeQuantity = itemsWithQty.firstOrNull()?.second ?: 1
+        )
+    } else {
+        // Multi-product Combo Cluster (2 to 3 overlapping products in 3D depth)
+        val displayItems = itemsWithQty.take(3)
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .height(if (isSquare) 150.dp else 180.dp)
+                .fillMaxWidth()
+        ) {
+            displayItems.forEachIndexed { index, (product, qty) ->
+                val size: Dp = when (index) {
+                    0 -> if (isSquare) 96.dp else 115.dp
+                    1 -> if (isSquare) 80.dp else 95.dp
+                    else -> if (isSquare) 70.dp else 82.dp
+                }
+                val offsetX: Dp = when (index) {
+                    0 -> (-26).dp
+                    1 -> (28).dp
+                    else -> (0).dp
+                }
+                val offsetY: Dp = when (index) {
+                    0 -> (-8).dp
+                    1 -> (-22).dp
+                    else -> (26).dp
+                }
+
+                Box(
+                    modifier = Modifier.offset(x = offsetX, y = offsetY)
+                ) {
+                    ProductCircleFrame(
+                        product = product,
+                        size = size,
+                        borderColor = if (index == 0) primaryAccent else primaryAccent.copy(alpha = 0.75f),
+                        loadedImages = loadedImages,
+                        isGourmetStyle = isGourmetStyle,
+                        badgeQuantity = qty
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProductCircleFrame(
+    product: Product?,
+    size: Dp,
+    borderColor: Color,
+    loadedImages: Map<String, ImageBitmap>,
+    isGourmetStyle: Boolean,
+    badgeQuantity: Int = 1
+) {
+    Box(contentAlignment = Alignment.BottomEnd) {
+        Surface(
+            shape = CircleShape,
+            color = if (isGourmetStyle) Color.White else Color.White.copy(alpha = 0.15f),
+            shadowElevation = if (isGourmetStyle) 8.dp else 4.dp,
+            modifier = Modifier
+                .size(size)
+                .border(2.5.dp, borderColor, CircleShape)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(6.dp)
+            ) {
+                if (product != null) {
+                    val preloadedBitmap = product.imageUrl?.let { loadedImages[it] }
+                    if (preloadedBitmap != null) {
+                        Image(
+                            bitmap = preloadedBitmap,
+                            contentDescription = product.article,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else if (!product.imageUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(LocalContext.current)
+                                .data(product.imageUrl)
+                                .crossfade(true)
+                                .allowHardware(false)
+                                .build(),
+                            contentDescription = product.article,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.ShoppingBag,
+                            contentDescription = null,
+                            tint = borderColor,
+                            modifier = Modifier.size((size.value * 0.45f).dp)
+                        )
+                    }
+                } else {
+                    Icon(
+                        imageVector = Icons.Default.ShoppingBag,
+                        contentDescription = null,
+                        tint = borderColor,
+                        modifier = Modifier.size((size.value * 0.45f).dp)
+                    )
+                }
+            }
+        }
+
+        if (badgeQuantity > 1) {
+            Surface(
+                color = borderColor,
+                shape = CircleShape,
+                modifier = Modifier
+                    .size(22.dp)
+                    .border(1.dp, Color.White, CircleShape)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "${badgeQuantity}x",
+                        color = Color.Black,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Black
+                    )
+                }
             }
         }
     }
