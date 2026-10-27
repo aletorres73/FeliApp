@@ -37,6 +37,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -47,8 +48,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -379,29 +382,34 @@ fun FlyerPreviewDialog(
                     }
                 }
 
-                // Flyer Live Preview Container
+                // Flyer Live Preview Container (Enlarged and exact 9:16 aspect ratio matching 1080x1920 print canvas)
                 Surface(
                     shape = MaterialTheme.shapes.large,
                     shadowElevation = 8.dp,
                     modifier = Modifier
-                        .fillMaxWidth(0.85f)
+                        .fillMaxWidth(0.96f)
                         .aspectRatio(9f / 16f)
                         .clip(MaterialTheme.shapes.large)
                 ) {
-                    FlyerStoryTemplate(
-                        title = titleInput,
-                        subtitle = subtitleInput,
-                        products = currentPageProducts,
-                        layoutMode = layoutMode,
-                        flyerStyle = flyerStyle,
-                        showVolumePrices = showVolumePrices,
-                        showPromoBadges = showPromoBadges,
-                        pageIndex = safePageIndex + 1,
-                        totalPages = totalPages,
-                        storeName = storeNameInput,
-                        headerTagline = headerTaglineInput,
-                        footerContactText = footerContactInput
-                    )
+                    val currentDensity = LocalDensity.current.density
+                    CompositionLocalProvider(
+                        LocalDensity provides Density(density = currentDensity, fontScale = 1f)
+                    ) {
+                        FlyerStoryTemplate(
+                            title = titleInput,
+                            subtitle = subtitleInput,
+                            products = currentPageProducts,
+                            layoutMode = layoutMode,
+                            flyerStyle = flyerStyle,
+                            showVolumePrices = showVolumePrices,
+                            showPromoBadges = showPromoBadges,
+                            pageIndex = safePageIndex + 1,
+                            totalPages = totalPages,
+                            storeName = storeNameInput,
+                            headerTagline = headerTaglineInput,
+                            footerContactText = footerContactInput
+                        )
+                    }
                 }
 
                 Spacer(Modifier.height(4.dp))

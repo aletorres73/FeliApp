@@ -126,21 +126,21 @@ fun FlyerStoryTemplate(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(130.dp),
+                    .height(98.dp),
                 contentAlignment = Alignment.TopCenter
             ) {
                 // Background Banner in Style Gradient
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(95.dp)
+                        .height(70.dp)
                         .background(Brush.verticalGradient(colors = headerGradientColors))
                 ) {
                     // Header Accents: Store Badge & Tagline
                     Row(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.Top
                     ) {
@@ -149,21 +149,21 @@ fun FlyerStoryTemplate(
                             shape = RoundedCornerShape(20.dp)
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.5.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Star,
                                     contentDescription = null,
                                     tint = SecondaryContainerLight,
-                                    modifier = Modifier.size(12.dp)
+                                    modifier = Modifier.size(11.dp)
                                 )
                                 Spacer(Modifier.width(4.dp))
                                 Text(
                                     text = storeName.ifBlank { "LO DE FELI" }.uppercase(),
                                     color = Color.White,
                                     fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 11.sp
+                                    fontSize = 10.5.sp
                                 )
                             }
                         }
@@ -183,15 +183,15 @@ fun FlyerStoryTemplate(
                     color = SurfaceLight,
                     shadowElevation = 6.dp,
                     modifier = Modifier
-                        .size(68.dp)
+                        .size(56.dp)
                         .align(Alignment.BottomCenter)
-                        .border(3.dp, SurfaceLight, CircleShape)
+                        .border(2.5.dp, SurfaceLight, CircleShape)
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(SurfaceLight)
-                            .padding(3.dp),
+                            .padding(2.5.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         if (appIconBitmap != null) {
@@ -208,7 +208,7 @@ fun FlyerStoryTemplate(
                                 imageVector = Icons.Default.Storefront,
                                 contentDescription = "Logo FeliApp",
                                 tint = primaryBadgeColor,
-                                modifier = Modifier.size(36.dp)
+                                modifier = Modifier.size(28.dp)
                             )
                         }
                     }
@@ -231,14 +231,14 @@ fun FlyerStoryTemplate(
                         }
                     },
                     color = primaryBadgeColor,
-                    fontSize = 21.sp,
+                    fontSize = 20.sp,
                     fontWeight = FontWeight.Black,
                     textAlign = TextAlign.Center,
-                    lineHeight = 24.sp
+                    lineHeight = 23.sp
                 )
 
                 if (subtitle.isNotBlank()) {
-                    Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(1.dp))
                     Text(
                         text = subtitle,
                         color = OnSurfaceVariantLight,
@@ -263,14 +263,14 @@ fun FlyerStoryTemplate(
                     // 3-COLUMN GRID
                     val rows = products.chunked(3)
                     val circleSize = when (rows.size) {
-                        1 -> 96.dp
+                        1 -> if (products.size <= 2) 108.dp else 100.dp
                         2 -> 80.dp
-                        else -> 66.dp
+                        else -> 50.dp
                     }
                     val rowSpacing = when (rows.size) {
-                        1 -> 16.dp
-                        2 -> 8.dp
-                        else -> 4.dp
+                        1 -> if (products.size <= 2) 22.dp else 18.dp
+                        2 -> 10.dp
+                        else -> 2.dp
                     }
 
                     Column(
@@ -307,27 +307,45 @@ fun FlyerStoryTemplate(
                     }
                 } else {
                     // 1-COLUMN LIST MODE (4 products per page)
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)
-                    ) {
-                        products.forEach { product ->
-                            FlyerProductRowItem(
-                                product = product,
-                                flyerStyle = flyerStyle,
-                                showVolumePrices = showVolumePrices,
-                                showPromoBadges = showPromoBadges,
-                                primaryBadgeColor = primaryBadgeColor,
-                                loadedImages = loadedImages
+                    if (products.size == 1) {
+                        FlyerSingleProductHeroItem(
+                            product = products.first(),
+                            flyerStyle = flyerStyle,
+                            showVolumePrices = showVolumePrices,
+                            showPromoBadges = showPromoBadges,
+                            primaryBadgeColor = primaryBadgeColor,
+                            loadedImages = loadedImages
+                        )
+                    } else {
+                        val isFourItems = products.size >= 4
+                        val itemSpacing =
+                            if (products.size == 2) 12.dp else if (isFourItems) 3.dp else 6.dp
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(
+                                itemSpacing,
+                                Alignment.CenterVertically
                             )
+                        ) {
+                            products.forEach { product ->
+                                FlyerProductRowItem(
+                                    product = product,
+                                    flyerStyle = flyerStyle,
+                                    showVolumePrices = showVolumePrices,
+                                    showPromoBadges = showPromoBadges,
+                                    primaryBadgeColor = primaryBadgeColor,
+                                    loadedImages = loadedImages,
+                                    isCompact = isFourItems
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(2.dp))
 
-            // FOOTER & WATERMARK SECTION
+            // FOOTER & WATERMARK SECTION WITH SAFE PRINT MARGIN
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -343,10 +361,10 @@ fun FlyerStoryTemplate(
                     Text(
                         text = "$contactText$pageText",
                         color = OnPrimaryLight,
-                        fontSize = 11.sp,
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(vertical = 7.dp, horizontal = 12.dp)
+                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 12.dp)
                     )
                 }
 
@@ -358,7 +376,7 @@ fun FlyerStoryTemplate(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 5.dp),
+                            .padding(vertical = 8.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -383,13 +401,13 @@ fun FlyerStoryTemplate(
                         Text(
                             text = "Generado por ",
                             color = OutlineVariantLight,
-                            fontSize = 10.sp,
+                            fontSize = 10.5.sp,
                             fontWeight = FontWeight.Medium
                         )
                         Text(
                             text = "FeliApp",
                             color = SecondaryContainerLight,
-                            fontSize = 10.sp,
+                            fontSize = 10.5.sp,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -400,170 +418,7 @@ fun FlyerStoryTemplate(
 }
 
 @Composable
-private fun FlyerProductGridItem(
-    product: Product,
-    circleSize: Dp = 66.dp,
-    flyerStyle: FlyerStyle = FlyerStyle.STANDARD,
-    showVolumePrices: Boolean = true,
-    showPromoBadges: Boolean = true,
-    primaryBadgeColor: Color = PrimaryLight,
-    loadedImages: Map<String, ImageBitmap> = emptyMap(),
-    modifier: Modifier = Modifier
-) {
-    val titleFontSize =
-        if (circleSize >= 90.dp) 11.5.sp else if (circleSize >= 80.dp) 10.5.sp else 9.5.sp
-    val branchFontSize = if (circleSize >= 80.dp) 9.sp else 8.5.sp
-    val priceFontSize = if (circleSize >= 80.dp) 11.sp else 10.sp
-
-    val hasVolumePrice = product.volumePrices.isNotEmpty()
-    val hasDiscount = (product.suggestedPrice != null && product.suggestedPrice > product.price)
-
-    val ribbonText = remember(product, flyerStyle) {
-        when {
-            product.isCombo -> "COMBO"
-            hasDiscount -> "% OFF"
-            hasVolumePrice -> "OFERTA"
-            flyerStyle == FlyerStyle.PROMO_FLASH -> "PROMO"
-            else -> null
-        }
-    }
-
-    Column(
-        modifier = modifier.padding(horizontal = 2.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        // CIRCULAR IMAGE WITH OVERLAPPING PRICE BADGE & RIBBON
-        Box(
-            modifier = Modifier.fillMaxWidth(),
-            contentAlignment = Alignment.TopCenter
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                // Circular Product Frame in Warm Surface
-                Surface(
-                    shape = CircleShape,
-                    color = SurfaceLight,
-                    shadowElevation = 3.dp,
-                    modifier = Modifier
-                        .size(circleSize)
-                        .border(2.dp, OutlineVariantLight, CircleShape)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(SurfaceContainerLight)
-                            .padding(5.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        val preloadedBitmap = product.imageUrl?.let { loadedImages[it] }
-                        if (preloadedBitmap != null) {
-                            Image(
-                                bitmap = preloadedBitmap,
-                                contentDescription = product.article,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clip(CircleShape)
-                            )
-                        } else if (!product.imageUrl.isNullOrBlank()) {
-                            AsyncImage(
-                                model = ImageRequest.Builder(LocalContext.current)
-                                    .data(product.imageUrl)
-                                    .crossfade(true)
-                                    .allowHardware(false)
-                                    .build(),
-                                contentDescription = product.article,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clip(CircleShape)
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.ShoppingBag,
-                                contentDescription = null,
-                                tint = SecondaryLight,
-                                modifier = Modifier.size(circleSize / 2.2f)
-                            )
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(8.dp))
-            }
-
-            // Optional Promo Ribbon Overlaid Top-Right of Image
-            if (showPromoBadges && ribbonText != null) {
-                PromoRibbonBadge(
-                    text = ribbonText,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .offset(x = 2.dp, y = (-2).dp)
-                )
-            }
-
-            // Price Badge Overlaid at Bottom Center of Circle
-            Surface(
-                color = primaryBadgeColor,
-                shape = RoundedCornerShape(9.dp),
-                shadowElevation = 3.dp,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .offset(y = (-1).dp)
-            ) {
-                val formattedPrice = formatPrice(product.price)
-                Text(
-                    text = formattedPrice,
-                    color = OnPrimaryLight,
-                    fontSize = priceFontSize,
-                    fontWeight = FontWeight.Black,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp)
-                )
-            }
-        }
-
-        Spacer(Modifier.height(2.dp))
-
-        // PRODUCT TITLE BELOW PRICE BADGE
-        Text(
-            text = product.article.ifBlank { "Producto" },
-            color = OnSurfaceLight,
-            fontSize = titleFontSize,
-            fontWeight = FontWeight.ExtraBold,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            lineHeight = 11.5.sp,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        if (product.branch.isNotBlank()) {
-            Text(
-                text = product.branch.lowercase().replaceFirstChar { it.uppercase() },
-                color = SecondaryLight,
-                fontSize = branchFontSize,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center
-            )
-        }
-
-        // Volume price callout badges (Calculated Total in Pesos & Multiple Scales Support)
-        if (showVolumePrices && product.volumePrices.isNotEmpty()) {
-            Spacer(Modifier.height(2.dp))
-            VolumePriceBadge(
-                volumePrices = product.volumePrices,
-                saleWeight = product.saleWeight,
-                isGridMode = true
-            )
-        }
-    }
-}
-
-@Composable
-private fun FlyerProductRowItem(
+private fun FlyerSingleProductHeroItem(
     product: Product,
     flyerStyle: FlyerStyle = FlyerStyle.STANDARD,
     showVolumePrices: Boolean = true,
@@ -587,6 +442,348 @@ private fun FlyerProductRowItem(
 
     Surface(
         color = SurfaceLight,
+        shape = RoundedCornerShape(20.dp),
+        shadowElevation = 4.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .border(1.5.dp, OutlineVariantLight, RoundedCornerShape(20.dp))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Hero Large Circle Image with Price Badge & Ribbon
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Surface(
+                        shape = CircleShape,
+                        color = SurfaceLight,
+                        shadowElevation = 4.dp,
+                        modifier = Modifier
+                            .size(125.dp)
+                            .border(3.dp, OutlineVariantLight, CircleShape)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(SurfaceContainerLight)
+                                .padding(6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            val preloadedBitmap = product.imageUrl?.let { loadedImages[it] }
+                            if (preloadedBitmap != null) {
+                                Image(
+                                    bitmap = preloadedBitmap,
+                                    contentDescription = product.article,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .clip(CircleShape)
+                                )
+                            } else if (!product.imageUrl.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = ImageRequest.Builder(LocalContext.current)
+                                        .data(product.imageUrl)
+                                        .crossfade(true)
+                                        .allowHardware(false)
+                                        .build(),
+                                    contentDescription = product.article,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .clip(CircleShape)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.ShoppingBag,
+                                    contentDescription = null,
+                                    tint = SecondaryLight,
+                                    modifier = Modifier.size(56.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+                }
+
+                // Optional Promo Ribbon Badge Top-Right
+                if (showPromoBadges && ribbonText != null) {
+                    PromoRibbonBadge(
+                        text = ribbonText,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(x = (-8).dp, y = 0.dp)
+                    )
+                }
+
+                // Price Badge centered at bottom of circle
+                Surface(
+                    color = primaryBadgeColor,
+                    shape = RoundedCornerShape(12.dp),
+                    shadowElevation = 4.dp,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .offset(y = 2.dp)
+                ) {
+                    Text(
+                        text = formatPrice(product.price),
+                        color = OnPrimaryLight,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Black,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(2.dp))
+
+            // Branch Tag
+            if (product.branch.isNotBlank()) {
+                Surface(
+                    color = SecondaryContainerLight,
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(
+                        text = product.branch.uppercase(),
+                        color = SecondaryLight,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                    )
+                }
+            }
+
+            // Product Article Title
+            Text(
+                text = product.article.ifBlank { "Producto" },
+                color = OnSurfaceLight,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Black,
+                textAlign = TextAlign.Center,
+                lineHeight = 22.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            // Volume Price Scales Callout
+            if (showVolumePrices && product.volumePrices.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                VolumePriceBadge(
+                    volumePrices = product.volumePrices,
+                    saleWeight = product.saleWeight,
+                    isGridMode = false
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FlyerProductGridItem(
+    product: Product,
+    circleSize: Dp = 66.dp,
+    flyerStyle: FlyerStyle = FlyerStyle.STANDARD,
+    showVolumePrices: Boolean = true,
+    showPromoBadges: Boolean = true,
+    primaryBadgeColor: Color = PrimaryLight,
+    loadedImages: Map<String, ImageBitmap> = emptyMap(),
+    modifier: Modifier = Modifier
+) {
+    val titleFontSize =
+        if (circleSize >= 95.dp) 13.sp else if (circleSize >= 75.dp) 11.5.sp else 9.5.sp
+    val priceFontSize = if (circleSize >= 75.dp) 12.sp else 10.5.sp
+
+    val hasVolumePrice = product.volumePrices.isNotEmpty()
+    val hasDiscount = (product.suggestedPrice != null && product.suggestedPrice > product.price)
+
+    val ribbonText = remember(product, flyerStyle) {
+        when {
+            product.isCombo -> "COMBO"
+            hasDiscount -> "% OFF"
+            hasVolumePrice -> "OFERTA"
+            flyerStyle == FlyerStyle.PROMO_FLASH -> "PROMO"
+            else -> null
+        }
+    }
+
+    Column(
+        modifier = modifier.padding(horizontal = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // 1. CLEAN CIRCULAR IMAGE (100% UNBLOCKED!)
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = SurfaceLight,
+                shadowElevation = 3.dp,
+                modifier = Modifier
+                    .size(circleSize)
+                    .border(2.dp, OutlineVariantLight, CircleShape)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(SurfaceContainerLight)
+                        .padding(4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val preloadedBitmap = product.imageUrl?.let { loadedImages[it] }
+                    if (preloadedBitmap != null) {
+                        Image(
+                            bitmap = preloadedBitmap,
+                            contentDescription = product.article,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape)
+                        )
+                    } else if (!product.imageUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(LocalContext.current)
+                                .data(product.imageUrl)
+                                .crossfade(true)
+                                .allowHardware(false)
+                                .build(),
+                            contentDescription = product.article,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape)
+                        )
+                    } else {
+                        Surface(
+                            shape = CircleShape,
+                            color = primaryBadgeColor.copy(alpha = 0.12f),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.LocalOffer,
+                                    contentDescription = null,
+                                    tint = primaryBadgeColor,
+                                    modifier = Modifier.size(circleSize / 2.2f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Optional Promo Ribbon Overlaid Top-Right of Image
+            if (showPromoBadges && ribbonText != null) {
+                PromoRibbonBadge(
+                    text = ribbonText,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 2.dp, y = (-2).dp)
+                )
+            }
+        }
+
+        Spacer(Modifier.height(3.dp))
+
+        // 2. COMBINED PRICE & BRAND BADGE (ULTRA-COMPACT ONE-LINE BADGE BELOW IMAGE)
+        Surface(
+            color = primaryBadgeColor,
+            shape = RoundedCornerShape(7.dp),
+            shadowElevation = 2.dp
+        ) {
+            val formattedPrice = formatPrice(product.price)
+            val badgeText = if (product.branch.isNotBlank()) {
+                "$formattedPrice • ${product.branch.uppercase()}"
+            } else {
+                formattedPrice
+            }
+            Text(
+                text = badgeText,
+                color = OnPrimaryLight,
+                fontSize = priceFontSize,
+                fontWeight = FontWeight.Black,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+        }
+
+        Spacer(Modifier.height(2.dp))
+
+        // 3. PRODUCT TITLE WITH FIXED HEIGHT FOR UNIFORM ALIGNMENT
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(if (circleSize >= 95.dp) 34.dp else if (circleSize >= 75.dp) 28.dp else 24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = product.article.ifBlank { "Producto" },
+                color = OnSurfaceLight,
+                fontSize = titleFontSize,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                lineHeight = if (circleSize >= 75.dp) 13.sp else 11.sp
+            )
+        }
+
+        // Volume price callout badges (Calculated Total in Pesos & Multiple Scales Support)
+        if (showVolumePrices && product.volumePrices.isNotEmpty()) {
+            Spacer(Modifier.height(3.dp))
+            VolumePriceBadge(
+                volumePrices = product.volumePrices,
+                saleWeight = product.saleWeight,
+                isGridMode = true
+            )
+        }
+    }
+}
+
+@Composable
+private fun FlyerProductRowItem(
+    product: Product,
+    flyerStyle: FlyerStyle = FlyerStyle.STANDARD,
+    showVolumePrices: Boolean = true,
+    showPromoBadges: Boolean = true,
+    primaryBadgeColor: Color = PrimaryLight,
+    loadedImages: Map<String, ImageBitmap> = emptyMap(),
+    isCompact: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val hasVolumePrice = product.volumePrices.isNotEmpty()
+    val hasDiscount = (product.suggestedPrice != null && product.suggestedPrice > product.price)
+
+    val ribbonText = remember(product, flyerStyle) {
+        when {
+            product.isCombo -> "COMBO"
+            hasDiscount -> "% OFF"
+            hasVolumePrice -> "OFERTA"
+            flyerStyle == FlyerStyle.PROMO_FLASH -> "PROMO"
+            else -> null
+        }
+    }
+
+    val imageSize = if (isCompact) 50.dp else 62.dp
+    val titleFontSize = if (isCompact) 12.5.sp else 14.sp
+    val priceFontSize = if (isCompact) 12.5.sp else 14.sp
+    val cardPaddingVertical = if (isCompact) 4.dp else 8.dp
+    val cardPaddingHorizontal = if (isCompact) 8.dp else 10.dp
+
+    Surface(
+        color = SurfaceLight,
         shape = RoundedCornerShape(12.dp),
         shadowElevation = 2.dp,
         modifier = modifier
@@ -596,7 +793,7 @@ private fun FlyerProductRowItem(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = cardPaddingHorizontal, vertical = cardPaddingVertical),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Circle Image without overlapping badge
@@ -604,7 +801,7 @@ private fun FlyerProductRowItem(
                 shape = CircleShape,
                 color = SurfaceContainerLight,
                 modifier = Modifier
-                    .size(50.dp)
+                    .size(imageSize)
                     .border(1.5.dp, OutlineVariantLight, CircleShape)
             ) {
                 Box(
@@ -637,17 +834,28 @@ private fun FlyerProductRowItem(
                                 .clip(CircleShape)
                         )
                     } else {
-                        Icon(
-                            imageVector = Icons.Default.LocalOffer,
-                            contentDescription = null,
-                            tint = SecondaryLight,
-                            modifier = Modifier.size(22.dp)
-                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = primaryBadgeColor.copy(alpha = 0.12f),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.LocalOffer,
+                                    contentDescription = null,
+                                    tint = primaryBadgeColor,
+                                    modifier = Modifier.size(if (isCompact) 20.dp else 26.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
 
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(if (isCompact) 8.dp else 12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 // Header line with Branch Name + Promo Badge clean side-by-side
@@ -656,7 +864,7 @@ private fun FlyerProductRowItem(
                         Text(
                             text = product.branch.uppercase(),
                             color = SecondaryLight,
-                            fontSize = 9.5.sp,
+                            fontSize = if (isCompact) 9.5.sp else 10.5.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -674,8 +882,9 @@ private fun FlyerProductRowItem(
                 Text(
                     text = product.article.ifBlank { "Producto" },
                     color = OnSurfaceLight,
-                    fontSize = 12.sp,
+                    fontSize = titleFontSize,
                     fontWeight = FontWeight.ExtraBold,
+                    lineHeight = if (isCompact) 14.sp else 16.5.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -700,9 +909,12 @@ private fun FlyerProductRowItem(
                 Text(
                     text = formatPrice(product.price),
                     color = OnPrimaryLight,
-                    fontSize = 12.sp,
+                    fontSize = priceFontSize,
                     fontWeight = FontWeight.Black,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    modifier = Modifier.padding(
+                        horizontal = if (isCompact) 8.dp else 10.dp,
+                        vertical = if (isCompact) 3.5.dp else 5.dp
+                    )
                 )
             }
         }
@@ -710,6 +922,7 @@ private fun FlyerProductRowItem(
 }
 
 private data class FormattedVolumeScale(
+    val qtyNum: Double,
     val qtyLabel: String,
     val unitPriceFormatted: String,
     val totalPriceFormatted: String,
@@ -750,6 +963,7 @@ private fun formatVolumeScale(scale: VolumePrice, saleWeight: Boolean): Formatte
         }
 
         FormattedVolumeScale(
+            qtyNum = qtyNum,
             qtyLabel = qtyLabel,
             unitPriceFormatted = "$formattedUnit/kg",
             totalPriceFormatted = formattedTotal,
@@ -761,6 +975,7 @@ private fun formatVolumeScale(scale: VolumePrice, saleWeight: Boolean): Formatte
         val qtyLabel = if (qtyNum % 1.0 == 0.0) "${qtyInt}u" else "${cleanQty}u"
 
         FormattedVolumeScale(
+            qtyNum = qtyNum,
             qtyLabel = qtyLabel,
             unitPriceFormatted = "$formattedUnit c/u",
             totalPriceFormatted = formattedTotal,
@@ -779,6 +994,7 @@ private fun VolumePriceBadge(
 ) {
     val formattedScales = remember(volumePrices, saleWeight) {
         volumePrices.mapNotNull { formatVolumeScale(it, saleWeight) }
+            .sortedBy { it.qtyNum }
     }
 
     if (formattedScales.isEmpty()) return
@@ -789,7 +1005,7 @@ private fun VolumePriceBadge(
         Column(
             modifier = modifier,
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(1.5.dp)
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             scalesToShow.forEach { scale ->
                 Surface(
@@ -798,7 +1014,7 @@ private fun VolumePriceBadge(
                     border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFFB300))
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                        modifier = Modifier.padding(horizontal = 4.5.dp, vertical = 1.5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -807,11 +1023,11 @@ private fun VolumePriceBadge(
                             tint = Color(0xFFE65100),
                             modifier = Modifier.size(8.dp)
                         )
-                        Spacer(Modifier.width(2.dp))
+                        Spacer(Modifier.width(2.5.dp))
                         Text(
                             text = scale.compactDisplay,
                             color = Color(0xFF4E342E),
-                            fontSize = 8.sp,
+                            fontSize = 8.5.sp,
                             fontWeight = FontWeight.ExtraBold,
                             maxLines = 1,
                             softWrap = false
@@ -821,20 +1037,22 @@ private fun VolumePriceBadge(
             }
         }
     } else {
-        // List mode (1 column): Chunk in rows of 2 chips so 3, 4 or more scales wrap gracefully without squeezing
+        // List mode / Hero mode: Center-aligned rows of 2 chips
         val scalesToShow = formattedScales.take(4)
         val scaleRows = scalesToShow.chunked(2)
 
         Column(
-            modifier = modifier,
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+            modifier = modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.5.dp)
         ) {
             scaleRows.forEach { rowScales ->
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    rowScales.forEach { scale ->
+                    rowScales.forEachIndexed { index, scale ->
+                        if (index > 0) Spacer(Modifier.width(4.dp))
                         Surface(
                             color = Color(0xFFFFF8E1),
                             shape = RoundedCornerShape(6.dp),
@@ -844,7 +1062,7 @@ private fun VolumePriceBadge(
                             )
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
@@ -857,7 +1075,7 @@ private fun VolumePriceBadge(
                                 Text(
                                     text = scale.compactDisplay,
                                     color = Color(0xFF4E342E),
-                                    fontSize = 8.5.sp,
+                                    fontSize = 9.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     maxLines = 1,
                                     softWrap = false
