@@ -102,7 +102,8 @@ fun calculatePromotionDetails(
     if (promotion.comboGroups.isNotEmpty()) {
         val groupItems = promotion.comboGroups.map { group ->
             val groupProducts = group.productIds.mapNotNull { productMap[it] }
-            val representative = groupProducts.firstOrNull()
+            val representative = groupProducts.firstOrNull { !it.imageUrl.isNullOrBlank() }
+                ?: groupProducts.firstOrNull()
             val reqQty = group.quantity.coerceAtLeast(1)
             PromoGroupDisplayItem(
                 groupName = group.name.ifBlank { "Categoría" },
@@ -396,7 +397,7 @@ private fun HeroBrutalFlyerLayout(
                     )
                 }
 
-                // Foreground Layer: Multi-Product Showcase Cluster
+                // Foreground Layer: Multi-Product Showcase Cluster (Floating Cutouts)
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
@@ -794,46 +795,13 @@ private fun CatalogGroupCardItem(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Surface(
-                shape = CircleShape,
-                color = Color(0xFFFFF8E1),
-                modifier = Modifier
-                    .size(if (isSquare) 44.dp else 52.dp)
-                    .border(2.dp, Color(0xFFFFD600), CircleShape)
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(2.dp)
-                ) {
-                    val preloadedBitmap = product?.imageUrl?.let { loadedImages[it] }
-                    if (preloadedBitmap != null) {
-                        Image(
-                            bitmap = preloadedBitmap,
-                            contentDescription = group.groupName,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else if (!product?.imageUrl.isNullOrBlank()) {
-                        AsyncImage(
-                            model = ImageRequest.Builder(LocalContext.current)
-                                .data(product.imageUrl)
-                                .crossfade(true)
-                                .allowHardware(false)
-                                .build(),
-                            contentDescription = group.groupName,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.ShoppingBag,
-                            contentDescription = null,
-                            tint = Color(0xFFC62828),
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                }
-            }
+            FreeFloatingCutoutFrame(
+                product = product,
+                size = if (isSquare) 46.dp else 54.dp,
+                loadedImages = loadedImages,
+                badgeQuantity = 1,
+                glowColor = Color(0xFFFFD600).copy(alpha = 0.3f)
+            )
 
             Spacer(Modifier.width(10.dp))
 
@@ -892,47 +860,13 @@ private fun CatalogCardItem(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // Overlapping Product Thumbnail
-            Surface(
-                shape = CircleShape,
-                color = Color(0xFFFFF8E1),
-                modifier = Modifier
-                    .size(if (isSquare) 44.dp else 52.dp)
-                    .border(2.dp, Color(0xFFFFD600), CircleShape)
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(2.dp)
-                ) {
-                    val preloadedBitmap = product.imageUrl?.let { loadedImages[it] }
-                    if (preloadedBitmap != null) {
-                        Image(
-                            bitmap = preloadedBitmap,
-                            contentDescription = product.article,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else if (!product.imageUrl.isNullOrBlank()) {
-                        AsyncImage(
-                            model = ImageRequest.Builder(LocalContext.current)
-                                .data(product.imageUrl)
-                                .crossfade(true)
-                                .allowHardware(false)
-                                .build(),
-                            contentDescription = product.article,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.ShoppingBag,
-                            contentDescription = null,
-                            tint = Color(0xFFC62828),
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                }
-            }
+            FreeFloatingCutoutFrame(
+                product = product,
+                size = if (isSquare) 46.dp else 54.dp,
+                loadedImages = loadedImages,
+                badgeQuantity = quantity,
+                glowColor = Color(0xFFFFD600).copy(alpha = 0.3f)
+            )
 
             Spacer(Modifier.width(10.dp))
 
@@ -1076,7 +1010,7 @@ private fun AestheticGourmetFlyerLayout(
                     letterSpacing = 1.sp
                 )
 
-                // Layer 2: Main Combo Showcase Cluster
+                // Layer 2: Main Combo Showcase Cluster (Floating Cutouts)
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
@@ -1640,7 +1574,7 @@ private fun StandardVerticalFlyerLayout(
 }
 
 // -----------------------------------------------------------------------------
-// HELPER COMPONENTS FOR MULTI-PRODUCT COMBO SHOWCASES
+// HELPER COMPONENTS FOR FREE-FLOATING TRANSPARENT CUTOUT COMBO SHOWCASES
 // -----------------------------------------------------------------------------
 @Composable
 private fun ComboProductsShowcase(
@@ -1651,51 +1585,53 @@ private fun ComboProductsShowcase(
     isGourmetStyle: Boolean = false
 ) {
     if (itemsWithQty.size <= 1) {
-        val heroProduct = itemsWithQty.firstOrNull()?.first
-        ProductCircleFrame(
+        val (heroProduct, qty) = itemsWithQty.firstOrNull() ?: (null to 1)
+        FreeFloatingCutoutFrame(
             product = heroProduct,
-            size = if (isSquare) 130.dp else 160.dp,
-            borderColor = primaryAccent,
+            size = if (isSquare) 140.dp else 175.dp,
             loadedImages = loadedImages,
-            isGourmetStyle = isGourmetStyle,
-            badgeQuantity = itemsWithQty.firstOrNull()?.second ?: 1
+            badgeQuantity = qty,
+            glowColor = if (isGourmetStyle) Color(0xFF8D6E63).copy(alpha = 0.3f) else primaryAccent.copy(
+                alpha = 0.4f
+            )
         )
     } else {
-        // Multi-product Combo Cluster (2 to 3 overlapping products in 3D depth)
+        // Multi-product Combo Cluster (2 to 3 overlapping floating cutouts in 3D depth)
         val displayItems = itemsWithQty.take(3)
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .height(if (isSquare) 150.dp else 180.dp)
+                .height(if (isSquare) 150.dp else 185.dp)
                 .fillMaxWidth()
         ) {
             displayItems.forEachIndexed { index, (product, qty) ->
                 val size: Dp = when (index) {
-                    0 -> if (isSquare) 96.dp else 115.dp
-                    1 -> if (isSquare) 80.dp else 95.dp
-                    else -> if (isSquare) 70.dp else 82.dp
+                    0 -> if (isSquare) 110.dp else 135.dp
+                    1 -> if (isSquare) 90.dp else 110.dp
+                    else -> if (isSquare) 78.dp else 92.dp
                 }
                 val offsetX: Dp = when (index) {
-                    0 -> (-26).dp
-                    1 -> (28).dp
+                    0 -> (-28).dp
+                    1 -> (30).dp
                     else -> (0).dp
                 }
                 val offsetY: Dp = when (index) {
-                    0 -> (-8).dp
-                    1 -> (-22).dp
-                    else -> (26).dp
+                    0 -> (-6).dp
+                    1 -> (-20).dp
+                    else -> (28).dp
                 }
 
                 Box(
                     modifier = Modifier.offset(x = offsetX, y = offsetY)
                 ) {
-                    ProductCircleFrame(
+                    FreeFloatingCutoutFrame(
                         product = product,
                         size = size,
-                        borderColor = if (index == 0) primaryAccent else primaryAccent.copy(alpha = 0.75f),
                         loadedImages = loadedImages,
-                        isGourmetStyle = isGourmetStyle,
-                        badgeQuantity = qty
+                        badgeQuantity = qty,
+                        glowColor = if (isGourmetStyle) Color(0xFF8D6E63).copy(alpha = 0.25f) else primaryAccent.copy(
+                            alpha = 0.35f
+                        )
                     )
                 }
             }
@@ -1704,81 +1640,103 @@ private fun ComboProductsShowcase(
 }
 
 @Composable
-private fun ProductCircleFrame(
+private fun FreeFloatingCutoutFrame(
     product: Product?,
     size: Dp,
-    borderColor: Color,
     loadedImages: Map<String, ImageBitmap>,
-    isGourmetStyle: Boolean,
-    badgeQuantity: Int = 1
+    badgeQuantity: Int = 1,
+    glowColor: Color = Color(0xFFFFD600).copy(alpha = 0.35f)
 ) {
-    Box(contentAlignment = Alignment.BottomEnd) {
-        Surface(
-            shape = CircleShape,
-            color = if (isGourmetStyle) Color.White else Color.White.copy(alpha = 0.15f),
-            shadowElevation = if (isGourmetStyle) 8.dp else 4.dp,
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier.size(size)
+    ) {
+        // Ambient Radial Glow Backdrop behind PNG Cutout
+        Box(
             modifier = Modifier
-                .size(size)
-                .border(2.5.dp, borderColor, CircleShape)
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(6.dp)
-            ) {
-                if (product != null) {
-                    val preloadedBitmap = product.imageUrl?.let { loadedImages[it] }
-                    if (preloadedBitmap != null) {
-                        Image(
-                            bitmap = preloadedBitmap,
-                            contentDescription = product.article,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize()
+                .size((size.value * 0.85f).dp)
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            glowColor,
+                            glowColor.copy(alpha = 0.15f),
+                            Color.Transparent
                         )
-                    } else if (!product.imageUrl.isNullOrBlank()) {
-                        AsyncImage(
-                            model = ImageRequest.Builder(LocalContext.current)
-                                .data(product.imageUrl)
-                                .crossfade(true)
-                                .allowHardware(false)
-                                .build(),
-                            contentDescription = product.article,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
+                    ),
+                    shape = CircleShape
+                )
+        )
+
+        // Floating PNG Cutout
+        if (product != null) {
+            val preloadedBitmap = product.imageUrl?.let { loadedImages[it] }
+            if (preloadedBitmap != null) {
+                Image(
+                    bitmap = preloadedBitmap,
+                    contentDescription = product.article,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(0.92f)
+                )
+            } else if (!product.imageUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = ImageRequest.Builder(LocalContext.current)
+                        .data(product.imageUrl)
+                        .crossfade(true)
+                        .allowHardware(false)
+                        .build(),
+                    contentDescription = product.article,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(0.92f)
+                )
+            } else {
+                Surface(
+                    shape = CircleShape,
+                    color = Color.White.copy(alpha = 0.2f),
+                    modifier = Modifier.size((size.value * 0.7f).dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Default.ShoppingBag,
                             contentDescription = null,
-                            tint = borderColor,
-                            modifier = Modifier.size((size.value * 0.45f).dp)
+                            tint = Color.White,
+                            modifier = Modifier.size((size.value * 0.35f).dp)
                         )
                     }
-                } else {
+                }
+            }
+        } else {
+            Surface(
+                shape = CircleShape,
+                color = Color.White.copy(alpha = 0.2f),
+                modifier = Modifier.size((size.value * 0.7f).dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Default.ShoppingBag,
                         contentDescription = null,
-                        tint = borderColor,
-                        modifier = Modifier.size((size.value * 0.45f).dp)
+                        tint = Color.White,
+                        modifier = Modifier.size((size.value * 0.35f).dp)
                     )
                 }
             }
         }
 
+        // Quantity Badge
         if (badgeQuantity > 1) {
             Surface(
-                color = borderColor,
+                color = Color(0xFFFFD600),
                 shape = CircleShape,
+                shadowElevation = 4.dp,
                 modifier = Modifier
-                    .size(22.dp)
-                    .border(1.dp, Color.White, CircleShape)
+                    .align(Alignment.BottomEnd)
+                    .size(24.dp)
+                    .border(1.5.dp, Color.Black, CircleShape)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(
                         text = "${badgeQuantity}x",
                         color = Color.Black,
-                        fontSize = 9.5.sp,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Black
                     )
                 }
@@ -1829,52 +1787,13 @@ private fun PromoGroupRow(
 
             Spacer(Modifier.width(8.dp))
 
-            Surface(
-                shape = CircleShape,
-                color = if (isDarkTheme) Color(0xFF18181B) else Color(0xFFF1F5F9),
-                modifier = Modifier
-                    .size(if (isSquare) 34.dp else 40.dp)
-                    .border(1.dp, cardBorderColor, CircleShape)
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(2.dp)
-                ) {
-                    val preloadedBitmap = product?.imageUrl?.let { loadedImages[it] }
-                    if (preloadedBitmap != null) {
-                        Image(
-                            bitmap = preloadedBitmap,
-                            contentDescription = group.groupName,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(CircleShape)
-                        )
-                    } else if (!product?.imageUrl.isNullOrBlank()) {
-                        AsyncImage(
-                            model = ImageRequest.Builder(LocalContext.current)
-                                .data(product.imageUrl)
-                                .crossfade(true)
-                                .allowHardware(false)
-                                .build(),
-                            contentDescription = group.groupName,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(CircleShape)
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.ShoppingBag,
-                            contentDescription = null,
-                            tint = primaryAccent,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            }
+            FreeFloatingCutoutFrame(
+                product = product,
+                size = if (isSquare) 34.dp else 40.dp,
+                loadedImages = loadedImages,
+                badgeQuantity = 1,
+                glowColor = primaryAccent.copy(alpha = 0.25f)
+            )
 
             Spacer(Modifier.width(10.dp))
 
@@ -1943,53 +1862,13 @@ private fun PromoItemRow(
 
             Spacer(Modifier.width(8.dp))
 
-            // Thumbnail Image
-            Surface(
-                shape = CircleShape,
-                color = if (isDarkTheme) Color(0xFF18181B) else Color(0xFFF1F5F9),
-                modifier = Modifier
-                    .size(if (isSquare) 34.dp else 40.dp)
-                    .border(1.dp, cardBorderColor, CircleShape)
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(2.dp)
-                ) {
-                    val preloadedBitmap = product.imageUrl?.let { loadedImages[it] }
-                    if (preloadedBitmap != null) {
-                        Image(
-                            bitmap = preloadedBitmap,
-                            contentDescription = product.article,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(CircleShape)
-                        )
-                    } else if (!product.imageUrl.isNullOrBlank()) {
-                        AsyncImage(
-                            model = ImageRequest.Builder(LocalContext.current)
-                                .data(product.imageUrl)
-                                .crossfade(true)
-                                .allowHardware(false)
-                                .build(),
-                            contentDescription = product.article,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(CircleShape)
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.ShoppingBag,
-                            contentDescription = null,
-                            tint = primaryAccent,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            }
+            FreeFloatingCutoutFrame(
+                product = product,
+                size = if (isSquare) 34.dp else 40.dp,
+                loadedImages = loadedImages,
+                badgeQuantity = 1,
+                glowColor = primaryAccent.copy(alpha = 0.25f)
+            )
 
             Spacer(Modifier.width(10.dp))
 
@@ -2068,6 +1947,14 @@ private fun FooterWatermark(
     }
 }
 
+private fun extractKeyBackdropWord(title: String): String {
+    val clean = title.uppercase().trim()
+    val words = clean.split("\\s+".toRegex()).filter {
+        (it.length >= 3) && it != "COMBO" && it != "PROMO" && it != "OFERTA" && it != "FINDE"
+    }
+    return if (words.isNotEmpty()) words.first() else if (clean.isNotBlank()) clean.take(8) else "OFERTA"
+}
+
 @Composable
 private fun rememberAppIconBitmap(): ImageBitmap? {
     val context = LocalContext.current
@@ -2086,14 +1973,6 @@ private fun rememberAppIconBitmap(): ImageBitmap? {
             null
         }
     }
-}
-
-private fun extractKeyBackdropWord(title: String): String {
-    val clean = title.uppercase().trim()
-    val words = clean.split("\\s+".toRegex()).filter {
-        it.length >= 3 && it != "COMBO" && it != "PROMO" && it != "OFERTA" && it != "FINDE"
-    }
-    return if (words.isNotEmpty()) words.first() else if (clean.isNotBlank()) clean.take(8) else "OFERTA"
 }
 
 private data class Quintuple<A, B, C, D, E>(
