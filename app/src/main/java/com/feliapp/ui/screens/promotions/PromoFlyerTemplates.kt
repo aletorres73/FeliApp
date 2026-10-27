@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -62,6 +63,10 @@ enum class PromoFlyerAspect(val displayName: String, val widthPx: Int, val heigh
 }
 
 enum class PromoFlyerStyle(val displayName: String, val description: String) {
+    MODERN_EDITORIAL(
+        "Editorial Poster",
+        "Diseño de cartel moderno con tipografía gigante, héroe central y composición de revista"
+    ),
     NEON_FLASH("Flash Neón", "Alto contraste con acentos neón para máximo impacto"),
     STANDARD_BURGUNDY("Marca Borgoña", "Diseño borgoña y dorado clásico de la marca"),
     SAVINGS_GREEN("Verde Ahorro", "Enfocado en descuentos y propuesta de ahorro económico"),
@@ -203,7 +208,7 @@ fun PromoFlyerTemplate(
     storeName: String = "LO DE FELI",
     footerContactText: String = "¡Hacé tu pedido por WhatsApp! • Consultá envíos",
     aspectRatio: PromoFlyerAspect = PromoFlyerAspect.STORY_9_16,
-    flyerStyle: PromoFlyerStyle = PromoFlyerStyle.NEON_FLASH,
+    flyerStyle: PromoFlyerStyle = PromoFlyerStyle.MODERN_EDITORIAL,
     loadedImages: Map<String, ImageBitmap> = emptyMap(),
     modifier: Modifier = Modifier
 ) {
@@ -216,6 +221,21 @@ fun PromoFlyerTemplate(
     val effectiveSubtitle = subtitle.ifBlank { promotion.description }
 
     when (flyerStyle) {
+        PromoFlyerStyle.MODERN_EDITORIAL -> {
+            ModernEditorialPosterFlyerLayout(
+                calc = calc,
+                effectiveTitle = effectiveTitle,
+                effectiveSubtitle = effectiveSubtitle,
+                headerTagline = headerTagline,
+                storeName = storeName,
+                footerContactText = footerContactText,
+                aspectRatio = aspectRatio,
+                loadedImages = loadedImages,
+                appIconBitmap = appIconBitmap,
+                modifier = modifier
+            )
+        }
+
         PromoFlyerStyle.HERO_BRUTAL -> {
             HeroBrutalFlyerLayout(
                 calc = calc,
@@ -276,6 +296,290 @@ fun PromoFlyerTemplate(
                 appIconBitmap = appIconBitmap,
                 modifier = modifier
             )
+        }
+    }
+}
+
+// -----------------------------------------------------------------------------
+// LAYOUT 0: MODERN EDITORIAL POSTER (Inspirado en la referencia Morning Brew Bistro)
+// -----------------------------------------------------------------------------
+@Composable
+private fun ModernEditorialPosterFlyerLayout(
+    calc: PromoCalculationResult,
+    effectiveTitle: String,
+    effectiveSubtitle: String,
+    headerTagline: String,
+    storeName: String,
+    footerContactText: String,
+    aspectRatio: PromoFlyerAspect,
+    loadedImages: Map<String, ImageBitmap>,
+    appIconBitmap: ImageBitmap?,
+    modifier: Modifier = Modifier
+) {
+    val isSquare = aspectRatio == PromoFlyerAspect.SQUARE_1_1
+
+    // Warm roasted cream / taupe background gradient
+    val bgGradient = listOf(
+        Color(0xFFDECFC0),
+        Color(0xFFD2C1AF),
+        Color(0xFFC3B09E)
+    )
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(bgGradient))
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            // 1. TOP HEADER GRID (Store Brand Top-Left + Tagline Top-Right)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = if (isSquare) 10.dp else 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                // Top-Left: Store Name in Heavy Display Sans Typography (Stacked)
+                val storeLines = remember(storeName) {
+                    val name = storeName.ifBlank { "LO DE FELI" }.trim()
+                    val parts = name.split("\\s+".toRegex())
+                    if (parts.size >= 2) {
+                        listOf(
+                            parts.first().uppercase(),
+                            parts.drop(1).joinToString(" ").uppercase()
+                        )
+                    } else {
+                        listOf(name.uppercase(), "")
+                    }
+                }
+
+                Column {
+                    Text(
+                        text = storeLines[0],
+                        color = Color(0xFF1D120C),
+                        fontSize = if (isSquare) 22.sp else 28.sp,
+                        fontWeight = FontWeight.Black,
+                        fontFamily = FontFamily.SansSerif,
+                        lineHeight = if (isSquare) 20.sp else 25.sp,
+                        letterSpacing = (-0.5).sp
+                    )
+                    if (storeLines[1].isNotBlank()) {
+                        Text(
+                            text = storeLines[1],
+                            color = Color(0xFF1D120C),
+                            fontSize = if (isSquare) 22.sp else 28.sp,
+                            fontWeight = FontWeight.Black,
+                            fontFamily = FontFamily.SansSerif,
+                            lineHeight = if (isSquare) 20.sp else 25.sp,
+                            letterSpacing = (-0.5).sp
+                        )
+                    }
+                }
+
+                // Top-Right: Slogan / Tagline
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = headerTagline.ifBlank { "Rico • Casero .\nlisto para vos." },
+                        color = Color(0xFF2E1E16),
+                        fontSize = if (isSquare) 11.sp else 12.5.sp,
+                        fontWeight = FontWeight.Black,
+                        fontFamily = FontFamily.SansSerif,
+                        textAlign = TextAlign.End,
+                        lineHeight = 15.sp
+                    )
+                }
+            }
+
+            // 2. CENTER HERO SHOWCASE (Giant White Condensed Backdrop Text + Floating Cutout Hero)
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                // Layer 1: Giant Crisp White Condensed Backdrop Typography
+                val backdropWord = remember(effectiveTitle) {
+                    extractKeyBackdropWord(effectiveTitle)
+                }
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "COMBO",
+                        color = Color.White.copy(alpha = 0.98f),
+                        fontSize = if (isSquare) 68.sp else 95.sp,
+                        fontWeight = FontWeight.Black,
+                        fontFamily = FontFamily.SansSerif,
+                        letterSpacing = (-3).sp,
+                        lineHeight = if (isSquare) 60.sp else 82.sp,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = backdropWord,
+                        color = Color.White.copy(alpha = 0.98f),
+                        fontSize = if (isSquare) 68.sp else 95.sp,
+                        fontWeight = FontWeight.Black,
+                        fontFamily = FontFamily.SansSerif,
+                        letterSpacing = (-3).sp,
+                        lineHeight = if (isSquare) 60.sp else 82.sp,
+                        textAlign = TextAlign.Center
+                    )
+                }
+
+                // Main Combo Showcase Cluster (Floating Cutout Hero with Ambient Glow & Ground Shadow)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    ComboProductsShowcase(
+                        itemsWithQty = calc.itemsWithQty,
+                        loadedImages = loadedImages,
+                        isSquare = isSquare,
+                        primaryAccent = Color(0xFF1D120C),
+                        isGourmetStyle = true
+                    )
+                }
+            }
+
+            // 3. BOTTOM CONTENT GRID (Slogan Bottom-Left + Price Proposition Bottom-Right)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = if (isSquare) 6.dp else 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom
+            ) {
+                // Bottom-Left: Catchy Multi-line Slogan or Custom Subtitle (Full Text Without Truncation)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = effectiveSubtitle.ifBlank { "Super Sabroso.\n100% Casero.\nPedilo hoy." },
+                        color = Color(0xFF1D120C),
+                        fontSize = if (isSquare) 10.5.sp else 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.SansSerif,
+                        lineHeight = if (isSquare) 13.5.sp else 15.sp,
+                        softWrap = true
+                    )
+                }
+
+                Spacer(Modifier.width(12.dp))
+
+                // Bottom-Right: Value Callout Card with Special Price
+                Surface(
+                    color = Color(0xFF1D120C),
+                    shape = RoundedCornerShape(16.dp),
+                    shadowElevation = 6.dp,
+                    modifier = Modifier.width(if (isSquare) 170.dp else 190.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.Start
+                    ) {
+                        Text(
+                            text = "PRECIO ESPECIAL",
+                            color = Color(0xFFFFD54F),
+                            fontSize = 8.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.SansSerif,
+                            letterSpacing = 0.5.sp
+                        )
+                        Row(
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "$${calc.promoPrice.roundToInt()}",
+                                color = Color.White,
+                                fontSize = if (isSquare) 20.sp else 24.sp,
+                                fontWeight = FontWeight.Black,
+                                fontFamily = FontFamily.SansSerif
+                            )
+                            if (calc.savingsAmount > 0) {
+                                Surface(
+                                    color = Color(0xFFD32F2F),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text(
+                                        text = "-$${calc.savingsAmount.roundToInt()}",
+                                        color = Color.White,
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Black,
+                                        modifier = Modifier.padding(
+                                            horizontal = 6.dp,
+                                            vertical = 2.dp
+                                        )
+                                    )
+                                }
+                            } else if (calc.discountPercent > 0) {
+                                Surface(
+                                    color = Color(0xFFD32F2F),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text(
+                                        text = "${calc.discountPercent}% OFF",
+                                        color = Color.White,
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Black,
+                                        modifier = Modifier.padding(
+                                            horizontal = 6.dp,
+                                            vertical = 2.dp
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. FOOTER SOCIAL HANDLE & WATERMARK BAR
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                // Contact / Slogan Banner
+                if (footerContactText.isNotBlank()) {
+                    Text(
+                        text = footerContactText,
+                        color = Color(0xFF2E1E16),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.SansSerif,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(bottom = 2.dp)
+                    )
+                }
+
+                // Social Handle line
+                Row(
+                    modifier = Modifier.padding(bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    val handle = remember(storeName) {
+                        val cleanName = storeName.lowercase().replace("\\s+".toRegex(), "")
+                        if (cleanName.isNotBlank()) "@$cleanName" else "@lodefeli"
+                    }
+                    Text(
+                        text = handle,
+                        color = Color(0xFF1D120C),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Black,
+                        fontFamily = FontFamily.SansSerif
+                    )
+                }
+
+                FooterWatermark(appIconBitmap = appIconBitmap, isDark = false)
+            }
         }
     }
 }
@@ -1586,40 +1890,67 @@ private fun ComboProductsShowcase(
 ) {
     if (itemsWithQty.size <= 1) {
         val (heroProduct, qty) = itemsWithQty.firstOrNull() ?: (null to 1)
+        val heroSize = if (isGourmetStyle) {
+            if (isSquare) 210.dp else 270.dp
+        } else {
+            if (isSquare) 140.dp else 175.dp
+        }
         FreeFloatingCutoutFrame(
             product = heroProduct,
-            size = if (isSquare) 140.dp else 175.dp,
+            size = heroSize,
             loadedImages = loadedImages,
             badgeQuantity = qty,
-            glowColor = if (isGourmetStyle) Color(0xFF8D6E63).copy(alpha = 0.3f) else primaryAccent.copy(
+            glowColor = if (isGourmetStyle) Color(0xFF8D6E63).copy(alpha = 0.35f) else primaryAccent.copy(
                 alpha = 0.4f
-            )
+            ),
+            rotationDegrees = if (isGourmetStyle) -6f else 0f
         )
     } else {
         // Multi-product Combo Cluster (2 to 3 overlapping floating cutouts in 3D depth)
         val displayItems = itemsWithQty.take(3)
+        val containerHeight = if (isGourmetStyle) {
+            if (isSquare) 210.dp else 260.dp
+        } else {
+            if (isSquare) 150.dp else 185.dp
+        }
+
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .height(if (isSquare) 150.dp else 185.dp)
+                .height(containerHeight)
                 .fillMaxWidth()
         ) {
             displayItems.forEachIndexed { index, (product, qty) ->
-                val size: Dp = when (index) {
-                    0 -> if (isSquare) 110.dp else 135.dp
-                    1 -> if (isSquare) 90.dp else 110.dp
-                    else -> if (isSquare) 78.dp else 92.dp
+                val size: Dp = if (isGourmetStyle) {
+                    when (index) {
+                        0 -> if (isSquare) 160.dp else 200.dp
+                        1 -> if (isSquare) 130.dp else 160.dp
+                        else -> if (isSquare) 110.dp else 135.dp
+                    }
+                } else {
+                    when (index) {
+                        0 -> if (isSquare) 110.dp else 135.dp
+                        1 -> if (isSquare) 90.dp else 110.dp
+                        else -> if (isSquare) 78.dp else 92.dp
+                    }
                 }
                 val offsetX: Dp = when (index) {
-                    0 -> (-28).dp
-                    1 -> (30).dp
+                    0 -> (-38).dp
+                    1 -> (40).dp
                     else -> (0).dp
                 }
                 val offsetY: Dp = when (index) {
-                    0 -> (-6).dp
-                    1 -> (-20).dp
-                    else -> (28).dp
+                    0 -> (-12).dp
+                    1 -> (-28).dp
+                    else -> (36).dp
                 }
+                val tiltAngle: Float = if (isGourmetStyle) {
+                    when (index) {
+                        0 -> -7f
+                        1 -> 8f
+                        else -> -4f
+                    }
+                } else 0f
 
                 Box(
                     modifier = Modifier.offset(x = offsetX, y = offsetY)
@@ -1629,9 +1960,10 @@ private fun ComboProductsShowcase(
                         size = size,
                         loadedImages = loadedImages,
                         badgeQuantity = qty,
-                        glowColor = if (isGourmetStyle) Color(0xFF8D6E63).copy(alpha = 0.25f) else primaryAccent.copy(
+                        glowColor = if (isGourmetStyle) Color(0xFF8D6E63).copy(alpha = 0.3f) else primaryAccent.copy(
                             alpha = 0.35f
-                        )
+                        ),
+                        rotationDegrees = tiltAngle
                     )
                 }
             }
@@ -1645,16 +1977,38 @@ private fun FreeFloatingCutoutFrame(
     size: Dp,
     loadedImages: Map<String, ImageBitmap>,
     badgeQuantity: Int = 1,
-    glowColor: Color = Color(0xFFFFD600).copy(alpha = 0.35f)
+    glowColor: Color = Color(0xFFFFD600).copy(alpha = 0.35f),
+    rotationDegrees: Float = 0f
 ) {
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier.size(size)
+        modifier = Modifier
+            .size(size)
+            .graphicsLayer { rotationZ = rotationDegrees }
     ) {
+        // Realistic Dark Cast Ground Shadow under Cutout
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .offset(y = (size.value * 0.12f).dp)
+                .width((size.value * 0.82f).dp)
+                .height((size.value * 0.16f).dp)
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            Color.Black.copy(alpha = 0.45f),
+                            Color.Black.copy(alpha = 0.15f),
+                            Color.Transparent
+                        )
+                    ),
+                    shape = CircleShape
+                )
+        )
+
         // Ambient Radial Glow Backdrop behind PNG Cutout
         Box(
             modifier = Modifier
-                .size((size.value * 0.85f).dp)
+                .size((size.value * 0.88f).dp)
                 .background(
                     Brush.radialGradient(
                         colors = listOf(

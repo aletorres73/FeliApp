@@ -112,11 +112,12 @@ fun PromoFlyerPreviewDialog(
     }
 
     var flyerStyle by remember(promotion) {
-        val savedStyleName = prefs.getString(KEY_PROMO_FLYER_STYLE, PromoFlyerStyle.NEON_FLASH.name)
+        val savedStyleName =
+            prefs.getString(KEY_PROMO_FLYER_STYLE, PromoFlyerStyle.MODERN_EDITORIAL.name)
         val style = try {
-            PromoFlyerStyle.valueOf(savedStyleName ?: PromoFlyerStyle.NEON_FLASH.name)
+            PromoFlyerStyle.valueOf(savedStyleName ?: PromoFlyerStyle.MODERN_EDITORIAL.name)
         } catch (e: Exception) {
-            PromoFlyerStyle.NEON_FLASH
+            PromoFlyerStyle.MODERN_EDITORIAL
         }
         mutableStateOf(style)
     }
