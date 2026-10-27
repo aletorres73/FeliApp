@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.ShoppingBag
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -39,6 +41,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,7 +62,16 @@ enum class PromoFlyerAspect(val displayName: String, val widthPx: Int, val heigh
 enum class PromoFlyerStyle(val displayName: String, val description: String) {
     NEON_FLASH("Flash Neón", "Alto contraste con acentos neón para máximo impacto"),
     STANDARD_BURGUNDY("Marca Borgoña", "Diseño borgoña y dorado clásico de la marca"),
-    SAVINGS_GREEN("Verde Ahorro", "Enfocado en descuentos y propuesta de ahorro económico")
+    SAVINGS_GREEN("Verde Ahorro", "Enfocado en descuentos y propuesta de ahorro económico"),
+    HERO_BRUTAL("Hero Impacto", "Tipografía gigante de fondo con producto estrella superpuesto"),
+    CATALOG_OFERTAS(
+        "Catálogo / Menú",
+        "Tarjetas horizontales con productos desbordantes y precios destacados"
+    ),
+    AESTHETIC_GOURMET(
+        "Aesthetic Gourmet",
+        "Diseño minimalista con texto de fondo y elementos flotantes"
+    )
 }
 
 data class PromoCalculationResult(
@@ -146,7 +158,920 @@ fun PromoFlyerTemplate(
     val effectiveTitle = title.ifBlank { promotion.name.ifBlank { "PROMOCIÓN ESPECIAL" } }
     val effectiveSubtitle = subtitle.ifBlank { promotion.description }
 
-    // Theme Color Configuration
+    when (flyerStyle) {
+        PromoFlyerStyle.HERO_BRUTAL -> {
+            HeroBrutalFlyerLayout(
+                calc = calc,
+                effectiveTitle = effectiveTitle,
+                effectiveSubtitle = effectiveSubtitle,
+                headerTagline = headerTagline,
+                storeName = storeName,
+                footerContactText = footerContactText,
+                aspectRatio = aspectRatio,
+                loadedImages = loadedImages,
+                appIconBitmap = appIconBitmap,
+                modifier = modifier
+            )
+        }
+
+        PromoFlyerStyle.CATALOG_OFERTAS -> {
+            CatalogOfertasFlyerLayout(
+                calc = calc,
+                effectiveTitle = effectiveTitle,
+                effectiveSubtitle = effectiveSubtitle,
+                headerTagline = headerTagline,
+                storeName = storeName,
+                footerContactText = footerContactText,
+                aspectRatio = aspectRatio,
+                loadedImages = loadedImages,
+                appIconBitmap = appIconBitmap,
+                modifier = modifier
+            )
+        }
+
+        PromoFlyerStyle.AESTHETIC_GOURMET -> {
+            AestheticGourmetFlyerLayout(
+                promotion = promotion,
+                calc = calc,
+                effectiveTitle = effectiveTitle,
+                effectiveSubtitle = effectiveSubtitle,
+                headerTagline = headerTagline,
+                storeName = storeName,
+                footerContactText = footerContactText,
+                aspectRatio = aspectRatio,
+                loadedImages = loadedImages,
+                appIconBitmap = appIconBitmap,
+                modifier = modifier
+            )
+        }
+
+        else -> {
+            StandardVerticalFlyerLayout(
+                promotion = promotion,
+                calc = calc,
+                effectiveTitle = effectiveTitle,
+                effectiveSubtitle = effectiveSubtitle,
+                headerTagline = headerTagline,
+                storeName = storeName,
+                footerContactText = footerContactText,
+                aspectRatio = aspectRatio,
+                flyerStyle = flyerStyle,
+                loadedImages = loadedImages,
+                appIconBitmap = appIconBitmap,
+                modifier = modifier
+            )
+        }
+    }
+}
+
+// -----------------------------------------------------------------------------
+// LAYOUT 1: HERO BRUTAL (Basado en Estilos Fast Food / Combo Impacto - Fotos 2 y 3)
+// -----------------------------------------------------------------------------
+@Composable
+private fun HeroBrutalFlyerLayout(
+    calc: PromoCalculationResult,
+    effectiveTitle: String,
+    effectiveSubtitle: String,
+    headerTagline: String,
+    storeName: String,
+    footerContactText: String,
+    aspectRatio: PromoFlyerAspect,
+    loadedImages: Map<String, ImageBitmap>,
+    appIconBitmap: ImageBitmap?,
+    modifier: Modifier = Modifier
+) {
+    val isSquare = aspectRatio == PromoFlyerAspect.SQUARE_1_1
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color(0xFF880E4F),
+                        Color(0xFFB71C1C),
+                        Color(0xFFD32F2F),
+                        Color(0xFF4A0000)
+                    )
+                )
+            )
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            // Header Bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = if (isSquare) 8.dp else 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    color = Color(0xFFFFD600),
+                    shape = RoundedCornerShape(20.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.FlashOn,
+                            contentDescription = null,
+                            tint = Color.Black,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = storeName.ifBlank { "LO DE FELI" }.uppercase(),
+                            color = Color.Black,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+
+                Text(
+                    text = headerTagline.ifBlank { "¡COMBO BRUTAL!" },
+                    color = Color.White,
+                    fontWeight = FontWeight.Black,
+                    fontSize = if (isSquare) 11.sp else 13.sp
+                )
+            }
+
+            // Giant Background Text & Main Hero Product Showcase
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                // Background Layer: Giant Impact Typography
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "COMBO",
+                        color = Color.White.copy(alpha = 0.22f),
+                        fontSize = if (isSquare) 52.sp else 68.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = (-1).sp,
+                        lineHeight = if (isSquare) 48.sp else 60.sp,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = effectiveTitle.uppercase().take(12),
+                        color = Color(0xFFFFD600).copy(alpha = 0.35f),
+                        fontSize = if (isSquare) 42.sp else 54.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = (-1).sp,
+                        lineHeight = if (isSquare) 40.sp else 50.sp,
+                        textAlign = TextAlign.Center
+                    )
+                }
+
+                // Foreground Layer: Main Product Hero Showcase
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    val heroProduct = calc.itemsWithQty.firstOrNull()?.first
+                    Box(
+                        contentAlignment = Alignment.BottomEnd,
+                        modifier = Modifier.padding(8.dp)
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.15f),
+                            modifier = Modifier
+                                .size(if (isSquare) 130.dp else 170.dp)
+                                .border(3.dp, Color(0xFFFFD600), CircleShape)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(8.dp)
+                            ) {
+                                if (heroProduct != null) {
+                                    val preloadedBitmap =
+                                        heroProduct.imageUrl?.let { loadedImages[it] }
+                                    if (preloadedBitmap != null) {
+                                        Image(
+                                            bitmap = preloadedBitmap,
+                                            contentDescription = heroProduct.article,
+                                            contentScale = ContentScale.Fit,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    } else if (!heroProduct.imageUrl.isNullOrBlank()) {
+                                        AsyncImage(
+                                            model = ImageRequest.Builder(LocalContext.current)
+                                                .data(heroProduct.imageUrl)
+                                                .crossfade(true)
+                                                .allowHardware(false)
+                                                .build(),
+                                            contentDescription = heroProduct.article,
+                                            contentScale = ContentScale.Fit,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Default.ShoppingBag,
+                                            contentDescription = null,
+                                            tint = Color(0xFFFFD600),
+                                            modifier = Modifier.size(64.dp)
+                                        )
+                                    }
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.ShoppingBag,
+                                        contentDescription = null,
+                                        tint = Color(0xFFFFD600),
+                                        modifier = Modifier.size(64.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        // Floating Starburst / High Impact Price Badge
+                        Surface(
+                            color = Color(0xFFFFD600),
+                            shape = RoundedCornerShape(16.dp),
+                            shadowElevation = 8.dp,
+                            modifier = Modifier
+                                .offset(x = 12.dp, y = 12.dp)
+                                .border(2.dp, Color.Black, RoundedCornerShape(16.dp))
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(
+                                    horizontal = 12.dp,
+                                    vertical = 6.dp
+                                ),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = "POR APENAS",
+                                    color = Color.Black,
+                                    fontSize = 8.5.sp,
+                                    fontWeight = FontWeight.Black
+                                )
+                                Text(
+                                    text = "$${calc.promoPrice.roundToInt()}",
+                                    color = Color(0xFFD32F2F),
+                                    fontSize = if (isSquare) 22.sp else 26.sp,
+                                    fontWeight = FontWeight.Black
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+
+                    // Title & Included Items Pill Chips
+                    Text(
+                        text = effectiveTitle.uppercase(),
+                        color = Color.White,
+                        fontSize = if (isSquare) 16.sp else 20.sp,
+                        fontWeight = FontWeight.Black,
+                        textAlign = TextAlign.Center
+                    )
+
+                    if (effectiveSubtitle.isNotBlank()) {
+                        Text(
+                            text = effectiveSubtitle,
+                            color = Color(0xFFFFE082),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    // Included Products Chips Row
+                    if (calc.itemsWithQty.isNotEmpty()) {
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(
+                                6.dp,
+                                Alignment.CenterHorizontally
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 8.dp)
+                        ) {
+                            calc.itemsWithQty.take(3).forEach { (product, qty) ->
+                                Surface(
+                                    color = Color.Black.copy(alpha = 0.5f),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.border(
+                                        1.dp,
+                                        Color(0xFFFFD600),
+                                        RoundedCornerShape(12.dp)
+                                    )
+                                ) {
+                                    Text(
+                                        text = "${qty}x ${product.article}",
+                                        color = Color.White,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(
+                                            horizontal = 8.dp,
+                                            vertical = 3.dp
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Bottom CTA Callout Strip & Watermark
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Surface(
+                    color = Color(0xFFFFD600),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = footerContactText.ifBlank { "¡HACÉ TU PEDIDO YA POR WHATSAPP!" },
+                        color = Color.Black,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Black,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(vertical = if (isSquare) 6.dp else 8.dp)
+                    )
+                }
+
+                FooterWatermark(
+                    appIconBitmap = appIconBitmap,
+                    isDark = true
+                )
+            }
+        }
+    }
+}
+
+// -----------------------------------------------------------------------------
+// LAYOUT 2: CATALOG / MENÚ DE OFERTAS (Basado en Fotos 1 y 4 - Tarjetas con Desborde Pop-Out)
+// -----------------------------------------------------------------------------
+@Composable
+private fun CatalogOfertasFlyerLayout(
+    calc: PromoCalculationResult,
+    effectiveTitle: String,
+    effectiveSubtitle: String,
+    headerTagline: String,
+    storeName: String,
+    footerContactText: String,
+    aspectRatio: PromoFlyerAspect,
+    loadedImages: Map<String, ImageBitmap>,
+    appIconBitmap: ImageBitmap?,
+    modifier: Modifier = Modifier
+) {
+    val isSquare = aspectRatio == PromoFlyerAspect.SQUARE_1_1
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color(0xFFC62828),
+                        Color(0xFFB71C1C),
+                        Color(0xFF880E4F)
+                    )
+                )
+            )
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            // Header Top Title
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = if (isSquare) 8.dp else 12.dp, bottom = 4.dp)
+            ) {
+                Surface(
+                    color = Color.White,
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Text(
+                        text = (headerTagline.ifBlank { storeName.ifBlank { "LO DE FELI" } }).uppercase(),
+                        color = Color(0xFFC62828),
+                        fontWeight = FontWeight.Black,
+                        fontSize = 10.sp,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)
+                    )
+                }
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = effectiveTitle.uppercase(),
+                    color = Color.White,
+                    fontSize = if (isSquare) 18.sp else 22.sp,
+                    fontWeight = FontWeight.Black,
+                    textAlign = TextAlign.Center
+                )
+                if (effectiveSubtitle.isNotBlank()) {
+                    Text(
+                        text = effectiveSubtitle,
+                        color = Color(0xFFFFCDD2),
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+
+            // Cards Showcase List with Pop-Out product images
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(
+                    if (isSquare) 6.dp else 10.dp,
+                    Alignment.CenterVertically
+                )
+            ) {
+                val maxDisplay = if (isSquare) 3 else 4
+                val displayList = calc.itemsWithQty.take(maxDisplay)
+
+                if (displayList.isEmpty()) {
+                    Surface(
+                        color = Color.White,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "OFERTA ESPECIAL",
+                                fontWeight = FontWeight.Black,
+                                fontSize = 16.sp,
+                                color = Color(0xFFC62828)
+                            )
+                            Text(
+                                text = "$${calc.promoPrice.roundToInt()}",
+                                fontWeight = FontWeight.Black,
+                                fontSize = 28.sp,
+                                color = Color.Black
+                            )
+                        }
+                    }
+                } else {
+                    displayList.forEach { (product, qty) ->
+                        CatalogCardItem(
+                            product = product,
+                            quantity = qty,
+                            loadedImages = loadedImages,
+                            isSquare = isSquare
+                        )
+                    }
+                }
+            }
+
+            // Footer Contact Strip & Total Summary
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Surface(
+                    color = Color(0xFFFFD600),
+                    shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = if (isSquare) 6.dp else 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = "LLEVÁ EL COMBO POR:",
+                                color = Color.Black,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "$${calc.promoPrice.roundToInt()}",
+                                color = Color(0xFFC62828),
+                                fontSize = if (isSquare) 20.sp else 24.sp,
+                                fontWeight = FontWeight.Black
+                            )
+                        }
+
+                        Text(
+                            text = footerContactText.ifBlank { "¡Hacé tu pedido por WhatsApp!" },
+                            color = Color.Black,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            textAlign = TextAlign.End,
+                            modifier = Modifier.width(160.dp)
+                        )
+                    }
+                }
+
+                FooterWatermark(appIconBitmap = appIconBitmap, isDark = true)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CatalogCardItem(
+    product: Product,
+    quantity: Int,
+    loadedImages: Map<String, ImageBitmap>,
+    isSquare: Boolean
+) {
+    Surface(
+        color = Color.White,
+        shape = RoundedCornerShape(16.dp),
+        shadowElevation = 6.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = if (isSquare) 6.dp else 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            // Overlapping Product Thumbnail
+            Surface(
+                shape = CircleShape,
+                color = Color(0xFFFFF8E1),
+                modifier = Modifier
+                    .size(if (isSquare) 44.dp else 52.dp)
+                    .border(2.dp, Color(0xFFFFD600), CircleShape)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.padding(2.dp)
+                ) {
+                    val preloadedBitmap = product.imageUrl?.let { loadedImages[it] }
+                    if (preloadedBitmap != null) {
+                        Image(
+                            bitmap = preloadedBitmap,
+                            contentDescription = product.article,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else if (!product.imageUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(LocalContext.current)
+                                .data(product.imageUrl)
+                                .crossfade(true)
+                                .allowHardware(false)
+                                .build(),
+                            contentDescription = product.article,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.ShoppingBag,
+                            contentDescription = null,
+                            tint = Color(0xFFC62828),
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.width(10.dp))
+
+            // Article info
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "${quantity}x ${product.article}",
+                    color = Color.Black,
+                    fontSize = if (isSquare) 12.sp else 13.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (product.branch.isNotBlank()) {
+                    Text(
+                        text = product.branch,
+                        color = Color.Gray,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+
+            Spacer(Modifier.width(8.dp))
+
+            // Individual Price tag
+            Surface(
+                color = Color(0xFFFFECB3),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text(
+                    text = "$${product.price.roundToInt()}",
+                    color = Color(0xFFB71C1C),
+                    fontSize = if (isSquare) 12.sp else 13.5.sp,
+                    fontWeight = FontWeight.Black,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+        }
+    }
+}
+
+// -----------------------------------------------------------------------------
+// LAYOUT 3: AESTHETIC GOURMET (Basado en Foto 5 - Iced Coffee / Minimalista Flotante)
+// -----------------------------------------------------------------------------
+@Composable
+private fun AestheticGourmetFlyerLayout(
+    promotion: Promotion,
+    calc: PromoCalculationResult,
+    effectiveTitle: String,
+    effectiveSubtitle: String,
+    headerTagline: String,
+    storeName: String,
+    footerContactText: String,
+    aspectRatio: PromoFlyerAspect,
+    loadedImages: Map<String, ImageBitmap>,
+    appIconBitmap: ImageBitmap?,
+    modifier: Modifier = Modifier
+) {
+    val isSquare = aspectRatio == PromoFlyerAspect.SQUARE_1_1
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color(0xFFEFEBE9),
+                        Color(0xFFD7CCC8),
+                        Color(0xFFBCAAA4)
+                    )
+                )
+            )
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            // Header Bar Top Corners
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = if (isSquare) 10.dp else 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Column {
+                    Text(
+                        text = storeName.ifBlank { "MORNING BREW" }.uppercase(),
+                        color = Color(0xFF3E2723),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Black
+                    )
+                    Text(
+                        text = headerTagline.ifBlank { "Edición Especial" },
+                        color = Color(0xFF5D4037),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+
+                Surface(
+                    color = Color(0xFF3E2723),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(
+                        text = "PROMO",
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+
+            // Center Floating Hero + Giant Cutout Backdrop Text
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                // Layer 1: Giant Backdrop Typography
+                Text(
+                    text = effectiveTitle.uppercase().take(10),
+                    color = Color.White.copy(alpha = 0.55f),
+                    fontSize = if (isSquare) 52.sp else 64.sp,
+                    fontWeight = FontWeight.Black,
+                    textAlign = TextAlign.Center,
+                    lineHeight = if (isSquare) 50.sp else 60.sp,
+                    letterSpacing = (-1).sp
+                )
+
+                // Layer 2: Main Product Showcase
+                val heroProduct = calc.itemsWithQty.firstOrNull()?.first
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.White,
+                        shadowElevation = 10.dp,
+                        modifier = Modifier
+                            .size(if (isSquare) 130.dp else 160.dp)
+                            .border(3.dp, Color(0xFF8D6E63), CircleShape)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(6.dp)
+                        ) {
+                            if (heroProduct != null) {
+                                val preloadedBitmap = heroProduct.imageUrl?.let { loadedImages[it] }
+                                if (preloadedBitmap != null) {
+                                    Image(
+                                        bitmap = preloadedBitmap,
+                                        contentDescription = heroProduct.article,
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else if (!heroProduct.imageUrl.isNullOrBlank()) {
+                                    AsyncImage(
+                                        model = ImageRequest.Builder(LocalContext.current)
+                                            .data(heroProduct.imageUrl)
+                                            .crossfade(true)
+                                            .allowHardware(false)
+                                            .build(),
+                                        contentDescription = heroProduct.article,
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.ShoppingBag,
+                                        contentDescription = null,
+                                        tint = Color(0xFF5D4037),
+                                        modifier = Modifier.size(54.dp)
+                                    )
+                                }
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.ShoppingBag,
+                                    contentDescription = null,
+                                    tint = Color(0xFF5D4037),
+                                    modifier = Modifier.size(54.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    Text(
+                        text = effectiveTitle,
+                        color = Color(0xFF3E2723),
+                        fontSize = if (isSquare) 16.sp else 19.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        textAlign = TextAlign.Center
+                    )
+
+                    if (effectiveSubtitle.isNotBlank()) {
+                        Text(
+                            text = effectiveSubtitle,
+                            color = Color(0xFF5D4037),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 20.dp)
+                        )
+                    }
+                }
+
+                // Decorative Floating Badges (Floating Depth Effect)
+                Surface(
+                    color = Color(0xFF3E2723),
+                    shape = CircleShape,
+                    shadowElevation = 6.dp,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(end = 24.dp, top = 10.dp)
+                        .size(42.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Default.Star,
+                            contentDescription = null,
+                            tint = Color(0xFFFFD600),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+
+            // Bottom Value Proposition Callout & Footer
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Surface(
+                    color = Color(0xFF3E2723),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = if (isSquare) 8.dp else 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = "PRECIO ESPECIAL",
+                                color = Color(0xFFD7CCC8),
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "$${calc.promoPrice.roundToInt()}",
+                                color = Color.White,
+                                fontSize = if (isSquare) 22.sp else 26.sp,
+                                fontWeight = FontWeight.Black
+                            )
+                        }
+
+                        if (calc.savingsAmount > 0) {
+                            Surface(
+                                color = Color(0xFF8D6E63),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text(
+                                    text = "¡Ahorrás $${calc.savingsAmount.roundToInt()}!",
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Text(
+                    text = footerContactText.ifBlank { "¡Hacé tu pedido por WhatsApp!" },
+                    color = Color(0xFF3E2723),
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(vertical = 4.dp)
+                )
+
+                FooterWatermark(appIconBitmap = appIconBitmap, isDark = false)
+            }
+        }
+    }
+}
+
+// -----------------------------------------------------------------------------
+// LAYOUT BASE: STANDARD VERTICAL (Neon Flash, Burgundy, Savings Green)
+// -----------------------------------------------------------------------------
+@Composable
+private fun StandardVerticalFlyerLayout(
+    promotion: Promotion,
+    calc: PromoCalculationResult,
+    effectiveTitle: String,
+    effectiveSubtitle: String,
+    headerTagline: String,
+    storeName: String,
+    footerContactText: String,
+    aspectRatio: PromoFlyerAspect,
+    flyerStyle: PromoFlyerStyle,
+    loadedImages: Map<String, ImageBitmap>,
+    appIconBitmap: ImageBitmap?,
+    modifier: Modifier = Modifier
+) {
     val (bgGradient, headerGradient, primaryAccent, badgeBg, badgeText) = when (flyerStyle) {
         PromoFlyerStyle.NEON_FLASH -> Quintuple(
             listOf(Color(0xFF121212), Color(0xFF1E1E24), Color(0xFF0F0F14)),
@@ -170,6 +1095,14 @@ fun PromoFlyerTemplate(
             Color(0xFF047857),
             Color(0xFF10B981),
             Color(0xFFFFFFFF)
+        )
+
+        else -> Quintuple(
+            listOf(Color(0xFF121212), Color(0xFF1E1E24), Color(0xFF0F0F14)),
+            listOf(Color(0xFFD32F2F), Color(0xFFFF5722), Color(0xFFE65100)),
+            Color(0xFFFFD600),
+            Color(0xFFFFD600),
+            Color(0xFF000000)
         )
     }
 
@@ -351,7 +1284,7 @@ fun PromoFlyerTemplate(
                                     color = textColorSecondary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough,
+                                    textDecoration = TextDecoration.LineThrough,
                                     modifier = Modifier.padding(bottom = 3.dp)
                                 )
                             }
@@ -514,50 +1447,7 @@ fun PromoFlyerTemplate(
                     )
                 }
 
-                // Watermark: Generado por FeliApp
-                Surface(
-                    color = if (isDarkTheme) Color(0xFF09090B) else Color(0xFF1E293B),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 5.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (appIconBitmap != null) {
-                            Image(
-                                bitmap = appIconBitmap,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(14.dp)
-                                    .clip(CircleShape)
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.Storefront,
-                                contentDescription = null,
-                                tint = Color.LightGray,
-                                modifier = Modifier.size(12.dp)
-                            )
-                        }
-                        Spacer(Modifier.width(5.dp))
-                        Text(
-                            text = "Generado por ",
-                            color = Color.LightGray,
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Text(
-                            text = "FeliApp",
-                            color = Color.White,
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
+                FooterWatermark(appIconBitmap = appIconBitmap, isDark = isDarkTheme)
             }
         }
     }
@@ -677,6 +1567,56 @@ private fun PromoItemRow(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun FooterWatermark(
+    appIconBitmap: ImageBitmap?,
+    isDark: Boolean
+) {
+    Surface(
+        color = if (isDark) Color(0xFF09090B) else Color(0xFF1E293B),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 5.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (appIconBitmap != null) {
+                Image(
+                    bitmap = appIconBitmap,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(14.dp)
+                        .clip(CircleShape)
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Default.Storefront,
+                    contentDescription = null,
+                    tint = Color.LightGray,
+                    modifier = Modifier.size(12.dp)
+                )
+            }
+            Spacer(Modifier.width(5.dp))
+            Text(
+                text = "Generado por ",
+                color = Color.LightGray,
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = "FeliApp",
+                color = Color.White,
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.Bold
+            )
         }
     }
 }
