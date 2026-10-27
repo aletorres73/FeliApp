@@ -89,6 +89,7 @@ fun FlyerStoryTemplate(
     headerTagline: String = "¡OFERTAS DEL DÍA!",
     footerContactText: String = "¡Hacé tu pedido por WhatsApp! • Consultá envíos",
     loadedImages: Map<String, ImageBitmap> = emptyMap(),
+    pageSubtitle: String? = null,
     modifier: Modifier = Modifier
 ) {
     val appIconBitmap = rememberAppIconBitmap()
@@ -237,10 +238,15 @@ fun FlyerStoryTemplate(
                     lineHeight = 23.sp
                 )
 
-                if (subtitle.isNotBlank()) {
+                val effectiveSubtitle = listOfNotNull(
+                    subtitle.takeIf { it.isNotBlank() },
+                    pageSubtitle?.takeIf { it.isNotBlank() }
+                ).joinToString(" • ")
+
+                if (effectiveSubtitle.isNotBlank()) {
                     Spacer(Modifier.height(1.dp))
                     Text(
-                        text = subtitle,
+                        text = effectiveSubtitle,
                         color = OnSurfaceVariantLight,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -259,7 +265,17 @@ fun FlyerStoryTemplate(
                     .padding(horizontal = 12.dp),
                 contentAlignment = Alignment.Center
             ) {
-                if (layoutMode == FlyerLayoutMode.GRID) {
+                if (products.size == 1) {
+                    // Single Product Hero Layout (Used in both LIST and GRID modes when there's 1 item)
+                    FlyerSingleProductHeroItem(
+                        product = products.first(),
+                        flyerStyle = flyerStyle,
+                        showVolumePrices = showVolumePrices,
+                        showPromoBadges = showPromoBadges,
+                        primaryBadgeColor = primaryBadgeColor,
+                        loadedImages = loadedImages
+                    )
+                } else if (layoutMode == FlyerLayoutMode.GRID) {
                     // 3-COLUMN GRID
                     val rows = products.chunked(3)
                     val circleSize = when (rows.size) {
@@ -307,37 +323,26 @@ fun FlyerStoryTemplate(
                     }
                 } else {
                     // 1-COLUMN LIST MODE (4 products per page)
-                    if (products.size == 1) {
-                        FlyerSingleProductHeroItem(
-                            product = products.first(),
-                            flyerStyle = flyerStyle,
-                            showVolumePrices = showVolumePrices,
-                            showPromoBadges = showPromoBadges,
-                            primaryBadgeColor = primaryBadgeColor,
-                            loadedImages = loadedImages
+                    val isFourItems = products.size >= 4
+                    val itemSpacing =
+                        if (products.size == 2) 12.dp else if (isFourItems) 3.dp else 6.dp
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(
+                            itemSpacing,
+                            Alignment.CenterVertically
                         )
-                    } else {
-                        val isFourItems = products.size >= 4
-                        val itemSpacing =
-                            if (products.size == 2) 12.dp else if (isFourItems) 3.dp else 6.dp
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(
-                                itemSpacing,
-                                Alignment.CenterVertically
+                    ) {
+                        products.forEach { product ->
+                            FlyerProductRowItem(
+                                product = product,
+                                flyerStyle = flyerStyle,
+                                showVolumePrices = showVolumePrices,
+                                showPromoBadges = showPromoBadges,
+                                primaryBadgeColor = primaryBadgeColor,
+                                loadedImages = loadedImages,
+                                isCompact = isFourItems
                             )
-                        ) {
-                            products.forEach { product ->
-                                FlyerProductRowItem(
-                                    product = product,
-                                    flyerStyle = flyerStyle,
-                                    showVolumePrices = showVolumePrices,
-                                    showPromoBadges = showPromoBadges,
-                                    primaryBadgeColor = primaryBadgeColor,
-                                    loadedImages = loadedImages,
-                                    isCompact = isFourItems
-                                )
-                            }
                         }
                     }
                 }
@@ -859,24 +864,29 @@ private fun FlyerProductRowItem(
 
             Column(modifier = Modifier.weight(1f)) {
                 // Header line with Branch Name + Promo Badge clean side-by-side
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (product.branch.isNotBlank()) {
-                        Text(
-                            text = product.branch.uppercase(),
-                            color = SecondaryLight,
-                            fontSize = if (isCompact) 9.5.sp else 10.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    if (showPromoBadges && ribbonText != null) {
+                val hasHeaderRow =
+                    product.branch.isNotBlank() || (showPromoBadges && ribbonText != null)
+                if (hasHeaderRow) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         if (product.branch.isNotBlank()) {
-                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = product.branch.uppercase(),
+                                color = SecondaryLight,
+                                fontSize = if (isCompact) 9.5.sp else 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        PromoRibbonBadge(text = ribbonText)
+
+                        if (showPromoBadges && ribbonText != null) {
+                            if (product.branch.isNotBlank()) {
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            PromoRibbonBadge(text = ribbonText)
+                        }
                     }
+                    Spacer(Modifier.height(3.dp))
                 }
 
                 Text(
@@ -944,12 +954,14 @@ private fun formatVolumeScale(scale: VolumePrice, saleWeight: Boolean): Formatte
 
     if (qtyNum <= 0.0 || unitPriceNum <= 0.0) return null
 
-    // Rounded Total Amount in Pesos
-    val totalPriceNum = qtyNum * unitPriceNum
+    // In weighted products (saleWeight == true), qtyNum is in kg (e.g. 0.25 kg = 250g)
+    // and unitPriceNum is the cost per 100g (e.g. $1800 per 100g).
+    // Since 1 kg = 10 x 100g, total amount in pesos = (qtyNum * 10) * unitPriceNum.
+    val totalPriceNum = if (saleWeight) (qtyNum * 10) * unitPriceNum else qtyNum * unitPriceNum
     val roundedTotal = totalPriceNum.roundToInt()
-    val roundedUnit = unitPriceNum.roundToInt()
+    val pricePerKg = if (saleWeight) (unitPriceNum * 10).roundToInt() else unitPriceNum.roundToInt()
 
-    val formattedUnit = formatPrice(roundedUnit.toFloat())
+    val formattedUnit = formatPrice(pricePerKg.toFloat())
     val formattedTotal = formatPrice(roundedTotal.toFloat())
 
     return if (saleWeight) {
@@ -1037,18 +1049,18 @@ private fun VolumePriceBadge(
             }
         }
     } else {
-        // List mode / Hero mode: Center-aligned rows of 2 chips
+        // List mode / Hero mode: Left-aligned rows of 2 chips
         val scalesToShow = formattedScales.take(4)
         val scaleRows = scalesToShow.chunked(2)
 
         Column(
             modifier = modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            horizontalAlignment = Alignment.Start,
             verticalArrangement = Arrangement.spacedBy(2.5.dp)
         ) {
             scaleRows.forEach { rowScales ->
                 Row(
-                    horizontalArrangement = Arrangement.Center,
+                    horizontalArrangement = Arrangement.Start,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     rowScales.forEachIndexed { index, scale ->
@@ -1096,17 +1108,17 @@ private fun PromoRibbonBadge(
 ) {
     Surface(
         color = Color(0xFFFFD600), // High Energy Yellow
-        shape = RoundedCornerShape(5.dp),
-        shadowElevation = 2.dp,
+        shape = RoundedCornerShape(6.dp),
+        shadowElevation = 1.5.dp,
         border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE65100)),
         modifier = modifier
     ) {
         Text(
             text = text,
             color = Color(0xFFBF360C),
-            fontSize = 8.sp,
+            fontSize = 8.5.sp,
             fontWeight = FontWeight.Black,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
         )
     }
 }

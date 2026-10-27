@@ -88,6 +88,7 @@ import com.feliapp.ui.viewmodel.HomeViewModel
 
 enum class ProductFilter {
     ALL,
+    WITH_PHOTOS,
     GROUPED,
     EXPIRED,
     EXPIRING_SOON,
@@ -124,6 +125,7 @@ private fun Product.matchesStockFilter(
     recentSalesMap: Map<String, Float> = emptyMap()
 ): Boolean = when (filter) {
     ProductFilter.ALL, ProductFilter.GROUPED -> true
+    ProductFilter.WITH_PHOTOS -> !imageUrl.isNullOrBlank()
     ProductFilter.EXPIRED -> expirationState(now) == ExpirationState.EXPIRED
     ProductFilter.EXPIRING_SOON -> expirationState(now) == ExpirationState.EXPIRING_SOON
     ProductFilter.ROTATION -> {
@@ -409,7 +411,7 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 6.dp),
-                    horizontalArrangement = Arrangement.Start,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
@@ -418,6 +420,29 @@ fun HomeScreen(
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+
+                    val productsWithPhotos = remember(state.products) {
+                        state.products.filter { !it.imageUrl.isNullOrBlank() }
+                    }
+                    if (productsWithPhotos.isNotEmpty()) {
+                        TextButton(
+                            onClick = {
+                                selectedProductIds = productsWithPhotos.map { it.id }.toSet()
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Share,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                "Sel. con foto (${productsWithPhotos.size})",
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                    }
                 }
 
                 Row(
@@ -434,6 +459,7 @@ fun HomeScreen(
                                 Text(
                                     when (filter) {
                                         ProductFilter.ALL -> "Todos"
+                                        ProductFilter.WITH_PHOTOS -> "Con fotos"
                                         ProductFilter.GROUPED -> "Grupos"
                                         ProductFilter.EXPIRED -> "Vencidos"
                                         ProductFilter.EXPIRING_SOON -> "Vencen < 15 dias"
