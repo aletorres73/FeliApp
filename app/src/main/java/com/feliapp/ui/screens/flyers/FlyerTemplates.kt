@@ -58,6 +58,7 @@ import com.feliapp.ui.theme.SecondaryContainerLight
 import com.feliapp.ui.theme.SecondaryLight
 import com.feliapp.ui.theme.SurfaceContainerLight
 import com.feliapp.ui.theme.SurfaceLight
+import kotlin.math.roundToInt
 
 enum class FlyerLayoutMode {
     LIST, // Filas (1 columna)
@@ -99,13 +100,11 @@ fun FlyerStoryTemplate(
             PrimaryLight,
             SecondaryLight
         )
-
         FlyerStyle.VOLUME_SPECIAL -> Triple(
             listOf(Color(0xFF0D5C3A), Color(0xFF1B8A5A), Color(0xFF084028)),
             Color(0xFF0D5C3A),
             Color(0xFF1565C0)
         )
-
         FlyerStyle.PROMO_FLASH -> Triple(
             listOf(Color(0xFFD32F2F), Color(0xFFE65100), Color(0xFFBF360C)),
             Color(0xFFD32F2F),
@@ -266,7 +265,7 @@ fun FlyerStoryTemplate(
                     val circleSize = when (rows.size) {
                         1 -> 96.dp
                         2 -> 80.dp
-                        else -> 66.dp // 66.dp ensures 3 full rows (9 items) fit comfortably without clipping into footer
+                        else -> 66.dp
                     }
                     val rowSpacing = when (rows.size) {
                         1 -> 16.dp
@@ -307,10 +306,10 @@ fun FlyerStoryTemplate(
                         }
                     }
                 } else {
-                    // 1-COLUMN LIST MODE
+                    // 1-COLUMN LIST MODE (4 products per page)
                     Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)
+                        verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)
                     ) {
                         products.forEach { product ->
                             FlyerProductRowItem(
@@ -416,7 +415,6 @@ private fun FlyerProductGridItem(
     val branchFontSize = if (circleSize >= 80.dp) 9.sp else 8.5.sp
     val priceFontSize = if (circleSize >= 80.dp) 11.sp else 10.sp
 
-    val firstVolumePrice = remember(product) { product.volumePrices.firstOrNull() }
     val hasVolumePrice = product.volumePrices.isNotEmpty()
     val hasDiscount = (product.suggestedPrice != null && product.suggestedPrice > product.price)
 
@@ -552,10 +550,14 @@ private fun FlyerProductGridItem(
             )
         }
 
-        // Volume price callout badge (e.g. "250g+ x $1.120")
-        if (showVolumePrices && firstVolumePrice != null) {
+        // Volume price callout badges (Calculated Total in Pesos & Multiple Scales Support)
+        if (showVolumePrices && product.volumePrices.isNotEmpty()) {
             Spacer(Modifier.height(2.dp))
-            VolumePriceBadge(volumePrice = firstVolumePrice)
+            VolumePriceBadge(
+                volumePrices = product.volumePrices,
+                saleWeight = product.saleWeight,
+                isGridMode = true
+            )
         }
     }
 }
@@ -570,7 +572,6 @@ private fun FlyerProductRowItem(
     loadedImages: Map<String, ImageBitmap> = emptyMap(),
     modifier: Modifier = Modifier
 ) {
-    val firstVolumePrice = remember(product) { product.volumePrices.firstOrNull() }
     val hasVolumePrice = product.volumePrices.isNotEmpty()
     val hasDiscount = (product.suggestedPrice != null && product.suggestedPrice > product.price)
 
@@ -586,100 +587,106 @@ private fun FlyerProductRowItem(
 
     Surface(
         color = SurfaceLight,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         shadowElevation = 2.dp,
         modifier = modifier
             .fillMaxWidth()
-            .border(1.dp, OutlineVariantLight, RoundedCornerShape(14.dp))
+            .border(1.dp, OutlineVariantLight, RoundedCornerShape(12.dp))
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(8.dp),
+                .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Circle Image with optional Promo Ribbon
-            Box {
-                Surface(
-                    shape = CircleShape,
-                    color = SurfaceContainerLight,
+            // Circle Image without overlapping badge
+            Surface(
+                shape = CircleShape,
+                color = SurfaceContainerLight,
+                modifier = Modifier
+                    .size(50.dp)
+                    .border(1.5.dp, OutlineVariantLight, CircleShape)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(56.dp)
-                        .border(1.5.dp, OutlineVariantLight, CircleShape)
+                        .fillMaxSize()
+                        .padding(3.dp)
                 ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(4.dp)
-                    ) {
-                        val preloadedBitmap = product.imageUrl?.let { loadedImages[it] }
-                        if (preloadedBitmap != null) {
-                            Image(
-                                bitmap = preloadedBitmap,
-                                contentDescription = product.article,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clip(CircleShape)
-                            )
-                        } else if (!product.imageUrl.isNullOrBlank()) {
-                            AsyncImage(
-                                model = ImageRequest.Builder(LocalContext.current)
-                                    .data(product.imageUrl)
-                                    .crossfade(true)
-                                    .allowHardware(false)
-                                    .build(),
-                                contentDescription = product.article,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clip(CircleShape)
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.LocalOffer,
-                                contentDescription = null,
-                                tint = SecondaryLight,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
+                    val preloadedBitmap = product.imageUrl?.let { loadedImages[it] }
+                    if (preloadedBitmap != null) {
+                        Image(
+                            bitmap = preloadedBitmap,
+                            contentDescription = product.article,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape)
+                        )
+                    } else if (!product.imageUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(LocalContext.current)
+                                .data(product.imageUrl)
+                                .crossfade(true)
+                                .allowHardware(false)
+                                .build(),
+                            contentDescription = product.article,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape)
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.LocalOffer,
+                            contentDescription = null,
+                            tint = SecondaryLight,
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
-                }
-
-                if (showPromoBadges && ribbonText != null) {
-                    PromoRibbonBadge(
-                        text = ribbonText,
-                        modifier = Modifier.align(Alignment.TopEnd)
-                    )
                 }
             }
 
             Spacer(Modifier.width(10.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                if (product.branch.isNotBlank()) {
-                    Text(
-                        text = product.branch.uppercase(),
-                        color = SecondaryLight,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                // Header line with Branch Name + Promo Badge clean side-by-side
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (product.branch.isNotBlank()) {
+                        Text(
+                            text = product.branch.uppercase(),
+                            color = SecondaryLight,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    if (showPromoBadges && ribbonText != null) {
+                        if (product.branch.isNotBlank()) {
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        PromoRibbonBadge(text = ribbonText)
+                    }
                 }
+
                 Text(
                     text = product.article.ifBlank { "Producto" },
                     color = OnSurfaceLight,
-                    fontSize = 12.5.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.ExtraBold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
 
-                if (showVolumePrices && firstVolumePrice != null) {
+                if (showVolumePrices && product.volumePrices.isNotEmpty()) {
                     Spacer(Modifier.height(2.dp))
-                    VolumePriceBadge(volumePrice = firstVolumePrice)
+                    VolumePriceBadge(
+                        volumePrices = product.volumePrices,
+                        saleWeight = product.saleWeight,
+                        isGridMode = false
+                    )
                 }
             }
 
@@ -687,76 +694,179 @@ private fun FlyerProductRowItem(
 
             Surface(
                 color = primaryBadgeColor,
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(9.dp),
                 shadowElevation = 2.dp
             ) {
                 Text(
                     text = formatPrice(product.price),
                     color = OnPrimaryLight,
-                    fontSize = 12.5.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Black,
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                 )
             }
         }
     }
 }
 
-private fun formatVolumeQuantity(rawQty: String): String {
-    val clean = rawQty.trim().replace(',', '.')
-    val num = clean.toDoubleOrNull() ?: return "$rawQty+"
-    return when {
-        num < 1.0 -> {
-            val grams = (num * 1000).toInt()
-            "${grams}g+"
+private data class FormattedVolumeScale(
+    val qtyLabel: String,
+    val unitPriceFormatted: String,
+    val totalPriceFormatted: String,
+    val compactDisplay: String,
+    val detailedDisplay: String
+)
+
+private fun formatVolumeScale(scale: VolumePrice, saleWeight: Boolean): FormattedVolumeScale? {
+    val cleanQty = scale.fromQuantity.trim().replace(',', '.')
+    // Extract numbers from quantity (supports "0.25", "3", "30u", "1 maple", etc.)
+    val qtyNum = cleanQty.toDoubleOrNull()
+        ?: cleanQty.replace(Regex("[^0-9.]"), "").toDoubleOrNull()
+        ?: return null
+
+    val cleanPrice = scale.specialPrice.trim().replace(',', '.')
+    val unitPriceNum = cleanPrice.toDoubleOrNull()
+        ?: cleanPrice.replace(Regex("[^0-9.]"), "").toDoubleOrNull()
+        ?: return null
+
+    if (qtyNum <= 0.0 || unitPriceNum <= 0.0) return null
+
+    // Rounded Total Amount in Pesos
+    val totalPriceNum = qtyNum * unitPriceNum
+    val roundedTotal = totalPriceNum.roundToInt()
+    val roundedUnit = unitPriceNum.roundToInt()
+
+    val formattedUnit = formatPrice(roundedUnit.toFloat())
+    val formattedTotal = formatPrice(roundedTotal.toFloat())
+
+    return if (saleWeight) {
+        val qtyLabel = if (qtyNum < 1.0) {
+            val grams = (qtyNum * 1000).roundToInt()
+            "${grams}g"
+        } else if (qtyNum % 1.0 == 0.0) {
+            "${qtyNum.toInt()}kg"
+        } else {
+            "${"%.2f".format(qtyNum).replace('.', ',')}kg"
         }
 
-        num % 1.0 == 0.0 -> {
-            "${num.toInt()}+"
-        }
+        FormattedVolumeScale(
+            qtyLabel = qtyLabel,
+            unitPriceFormatted = "$formattedUnit/kg",
+            totalPriceFormatted = formattedTotal,
+            compactDisplay = "$qtyLabel x $formattedTotal",
+            detailedDisplay = "$qtyLabel x $formattedTotal ($formattedUnit/kg)"
+        )
+    } else {
+        val qtyInt = qtyNum.toInt()
+        val qtyLabel = if (qtyNum % 1.0 == 0.0) "${qtyInt}u" else "${cleanQty}u"
 
-        else -> {
-            "$rawQty+"
-        }
+        FormattedVolumeScale(
+            qtyLabel = qtyLabel,
+            unitPriceFormatted = "$formattedUnit c/u",
+            totalPriceFormatted = formattedTotal,
+            compactDisplay = "$qtyLabel x $formattedTotal",
+            detailedDisplay = "$qtyLabel x $formattedTotal ($formattedUnit c/u)"
+        )
     }
 }
 
 @Composable
 private fun VolumePriceBadge(
-    volumePrice: VolumePrice,
+    volumePrices: List<VolumePrice>,
+    saleWeight: Boolean,
+    isGridMode: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val qty = volumePrice.fromQuantity.ifBlank { "2" }
-    val priceVal = volumePrice.specialPrice.ifBlank { "0" }
-    val parsedPrice = priceVal.toFloatOrNull()
-    val formattedSpecial = if (parsedPrice != null) formatPrice(parsedPrice) else "$$priceVal"
-    val formattedQty = formatVolumeQuantity(qty)
+    val formattedScales = remember(volumePrices, saleWeight) {
+        volumePrices.mapNotNull { formatVolumeScale(it, saleWeight) }
+    }
 
-    Surface(
-        color = Color(0xFFFFF8E1), // Light Warm Amber
-        shape = RoundedCornerShape(6.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFFB300)),
-        modifier = modifier
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.5.dp),
-            verticalAlignment = Alignment.CenterVertically
+    if (formattedScales.isEmpty()) return
+
+    if (isGridMode) {
+        // Grid mode (3 columns): Stack up to 3 scales vertically
+        val scalesToShow = formattedScales.take(3)
+        Column(
+            modifier = modifier,
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(1.5.dp)
         ) {
-            Icon(
-                imageVector = Icons.Default.LocalOffer,
-                contentDescription = null,
-                tint = Color(0xFFE65100),
-                modifier = Modifier.size(8.5.dp)
-            )
-            Spacer(Modifier.width(2.5.dp))
-            Text(
-                text = "$formattedQty x $formattedSpecial c/u",
-                color = Color(0xFF4E342E),
-                fontSize = 8.sp,
-                fontWeight = FontWeight.ExtraBold,
-                maxLines = 1,
-                softWrap = false
-            )
+            scalesToShow.forEach { scale ->
+                Surface(
+                    color = Color(0xFFFFF8E1), // Light Warm Amber
+                    shape = RoundedCornerShape(5.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFFB300))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.LocalOffer,
+                            contentDescription = null,
+                            tint = Color(0xFFE65100),
+                            modifier = Modifier.size(8.dp)
+                        )
+                        Spacer(Modifier.width(2.dp))
+                        Text(
+                            text = scale.compactDisplay,
+                            color = Color(0xFF4E342E),
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+        }
+    } else {
+        // List mode (1 column): Chunk in rows of 2 chips so 3, 4 or more scales wrap gracefully without squeezing
+        val scalesToShow = formattedScales.take(4)
+        val scaleRows = scalesToShow.chunked(2)
+
+        Column(
+            modifier = modifier,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            scaleRows.forEach { rowScales ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    rowScales.forEach { scale ->
+                        Surface(
+                            color = Color(0xFFFFF8E1),
+                            shape = RoundedCornerShape(6.dp),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                Color(0xFFFFB300)
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.LocalOffer,
+                                    contentDescription = null,
+                                    tint = Color(0xFFE65100),
+                                    modifier = Modifier.size(8.5.dp)
+                                )
+                                Spacer(Modifier.width(3.dp))
+                                Text(
+                                    text = scale.compactDisplay,
+                                    color = Color(0xFF4E342E),
+                                    fontSize = 8.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -804,10 +914,6 @@ private fun rememberAppIconBitmap(): ImageBitmap? {
 }
 
 private fun formatPrice(price: Float): String {
-    return if (price % 1f == 0f) {
-        "$${price.toInt()}"
-    } else {
-        val priceStr = "%.2f".format(price).replace('.', ',')
-        "$$priceStr"
-    }
+    val rounded = price.roundToInt()
+    return "$$rounded"
 }
