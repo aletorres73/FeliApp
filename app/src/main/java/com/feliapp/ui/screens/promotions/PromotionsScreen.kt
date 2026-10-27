@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.Store
@@ -29,6 +30,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -77,6 +79,7 @@ fun PromotionsScreen(
 ) {
     val state by vm.state.collectAsState()
     var deleting by remember { mutableStateOf<Promotion?>(null) }
+    var designFlyerFor by remember { mutableStateOf<Promotion?>(null) }
     var selectedFilter by remember { mutableStateOf(PromoFilter.ALL) }
 
     val activeCount = state.promotions.count { it.active }
@@ -255,10 +258,19 @@ fun PromotionsScreen(
                     promotion = promotion,
                     onEdit = { vm.edit(promotion) },
                     onToggle = { vm.toggleActive(promotion) },
-                    onDelete = { deleting = promotion }
+                    onDelete = { deleting = promotion },
+                    onDesignFlyer = { designFlyerFor = promotion }
                 )
             }
         }
+    }
+
+    designFlyerFor?.let { promo ->
+        PromoFlyerPreviewDialog(
+            promotion = promo,
+            allProducts = state.products,
+            onDismiss = { designFlyerFor = null }
+        )
     }
 
     deleting?.let { promotion ->
@@ -283,7 +295,8 @@ private fun PromotionCard(
     promotion: Promotion,
     onEdit: () -> Unit,
     onToggle: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onDesignFlyer: () -> Unit
 ) {
     val typeLabel = when (promotion.type) {
         "ROTATION" -> "Rotación / Oferta General"
@@ -428,17 +441,35 @@ private fun PromotionCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = onToggle) {
-                    Text(if (promotion.active) "Pausar" else "Activar")
+                Button(
+                    onClick = onDesignFlyer,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Campaign,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("Diseñar Flyer", fontWeight = FontWeight.Bold)
                 }
-                TextButton(onClick = onEdit) {
-                    Text("Editar")
-                }
-                TextButton(onClick = onDelete) {
-                    Text("Eliminar", color = MaterialTheme.colorScheme.error)
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onToggle) {
+                        Text(if (promotion.active) "Pausar" else "Activar")
+                    }
+                    TextButton(onClick = onEdit) {
+                        Text("Editar")
+                    }
+                    TextButton(onClick = onDelete) {
+                        Text("Eliminar", color = MaterialTheme.colorScheme.error)
+                    }
                 }
             }
         }
