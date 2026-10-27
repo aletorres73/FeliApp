@@ -76,8 +76,17 @@ enum class PromoFlyerStyle(val displayName: String, val description: String) {
     )
 }
 
+data class PromoGroupDisplayItem(
+    val groupName: String,
+    val requiredQuantity: Int,
+    val representativeProduct: Product?,
+    val optionsCount: Int
+)
+
 data class PromoCalculationResult(
     val itemsWithQty: List<Pair<Product, Int>>,
+    val groupItems: List<PromoGroupDisplayItem>,
+    val isGroupCombo: Boolean,
     val originalTotal: Double,
     val promoPrice: Double,
     val savingsAmount: Double,
@@ -90,18 +99,61 @@ fun calculatePromotionDetails(
 ): PromoCalculationResult {
     val productMap = allProducts.associateBy { it.id }
 
+    if (promotion.comboGroups.isNotEmpty()) {
+        val groupItems = promotion.comboGroups.map { group ->
+            val groupProducts = group.productIds.mapNotNull { productMap[it] }
+            val representative = groupProducts.firstOrNull()
+            val reqQty = group.quantity.coerceAtLeast(1)
+            PromoGroupDisplayItem(
+                groupName = group.name.ifBlank { "Categoría" },
+                requiredQuantity = reqQty,
+                representativeProduct = representative,
+                optionsCount = groupProducts.size
+            )
+        }
+
+        val itemsWithQty = groupItems.mapNotNull { groupDisplay ->
+            val product = groupDisplay.representativeProduct ?: return@mapNotNull null
+            product to groupDisplay.requiredQuantity
+        }
+
+        val originalTotal = groupItems.sumOf { groupDisplay ->
+            val repPrice = groupDisplay.representativeProduct?.price ?: 0f
+            (repPrice * groupDisplay.requiredQuantity).toDouble()
+        }
+
+        val promoPrice = when (promotion.discountType) {
+            "FIXED_PRICE" -> promotion.discountValue
+            "PERCENT" -> {
+                if (originalTotal > 0) originalTotal * (1.0 - (promotion.discountValue / 100.0))
+                else 0.0
+            }
+
+            "AMOUNT" -> maxOf(0.0, originalTotal - promotion.discountValue)
+            else -> promotion.discountValue
+        }
+
+        val savingsAmount = maxOf(0.0, originalTotal - promoPrice)
+        val discountPercent = if (originalTotal > 0) {
+            ((savingsAmount / originalTotal) * 100).roundToInt()
+        } else 0
+
+        return PromoCalculationResult(
+            itemsWithQty = itemsWithQty,
+            groupItems = groupItems,
+            isGroupCombo = true,
+            originalTotal = originalTotal,
+            promoPrice = promoPrice,
+            savingsAmount = savingsAmount,
+            discountPercent = discountPercent
+        )
+    }
+
     val itemsWithQty = if (promotion.comboItems.isNotEmpty()) {
         promotion.comboItems.mapNotNull { comboItem ->
             val product = productMap[comboItem.productId] ?: return@mapNotNull null
             product to comboItem.quantity.coerceAtLeast(1)
         }
-    } else if (promotion.comboGroups.isNotEmpty()) {
-        promotion.comboGroups.flatMap { group ->
-            group.productIds.mapNotNull { id ->
-                val product = productMap[id] ?: return@mapNotNull null
-                product to group.quantity.coerceAtLeast(1)
-            }
-        }.distinctBy { it.first.id }
     } else {
         promotion.productIds.mapNotNull { id ->
             val product = productMap[id] ?: return@mapNotNull null
@@ -131,6 +183,8 @@ fun calculatePromotionDetails(
 
     return PromoCalculationResult(
         itemsWithQty = itemsWithQty,
+        groupItems = emptyList(),
+        isGroupCombo = false,
         originalTotal = originalTotal,
         promoPrice = promoPrice,
         savingsAmount = savingsAmount,
@@ -226,7 +280,7 @@ fun PromoFlyerTemplate(
 }
 
 // -----------------------------------------------------------------------------
-// LAYOUT 1: HERO BRUTAL (Basado en Estilos Fast Food / Combo Impacto - Fotos 2 y 3)
+// LAYOUT 1: HERO BRUTAL (Basado en Estilos Fast Food / Combo Impacto)
 // -----------------------------------------------------------------------------
 @Composable
 private fun HeroBrutalFlyerLayout(
@@ -327,8 +381,11 @@ private fun HeroBrutalFlyerLayout(
                         lineHeight = if (isSquare) 48.sp else 60.sp,
                         textAlign = TextAlign.Center
                     )
+                    val backdropWord = remember(effectiveTitle) {
+                        extractKeyBackdropWord(effectiveTitle)
+                    }
                     Text(
-                        text = effectiveTitle.uppercase().take(12),
+                        text = backdropWord,
                         color = Color(0xFFFFD600).copy(alpha = 0.35f),
                         fontSize = if (isSquare) 42.sp else 54.sp,
                         fontWeight = FontWeight.Black,
@@ -373,7 +430,7 @@ private fun HeroBrutalFlyerLayout(
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(
-                                    text = "POR APENAS",
+                                    text = if (calc.discountPercent > 0) "¡${calc.discountPercent}% OFF!" else "POR APENAS",
                                     color = Color.Black,
                                     fontSize = 8.5.sp,
                                     fontWeight = FontWeight.Black,
@@ -415,8 +472,44 @@ private fun HeroBrutalFlyerLayout(
                         )
                     }
 
-                    // Included Products Chips Row
-                    if (calc.itemsWithQty.isNotEmpty()) {
+                    // Included Products or Groups Chips Row
+                    if (calc.isGroupCombo && calc.groupItems.isNotEmpty()) {
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(
+                                6.dp,
+                                Alignment.CenterHorizontally
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 8.dp)
+                        ) {
+                            calc.groupItems.take(3).forEach { group ->
+                                Surface(
+                                    color = Color.Black.copy(alpha = 0.5f),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.border(
+                                        1.dp,
+                                        Color(0xFFFFD600),
+                                        RoundedCornerShape(12.dp)
+                                    )
+                                ) {
+                                    Text(
+                                        text = "${group.requiredQuantity}x ${group.groupName} (a elección)",
+                                        color = Color.White,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = FontFamily.SansSerif,
+                                        modifier = Modifier.padding(
+                                            horizontal = 8.dp,
+                                            vertical = 3.dp
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    } else if (calc.itemsWithQty.isNotEmpty()) {
                         Spacer(Modifier.height(6.dp))
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(
@@ -486,7 +579,7 @@ private fun HeroBrutalFlyerLayout(
 }
 
 // -----------------------------------------------------------------------------
-// LAYOUT 2: CATALOG / MENÚ DE OFERTAS (Basado en Fotos 1 y 4 - Tarjetas con Desborde Pop-Out)
+// LAYOUT 2: CATALOG / MENÚ DE OFERTAS (Basado en Fotos 1 y 4)
 // -----------------------------------------------------------------------------
 @Composable
 private fun CatalogOfertasFlyerLayout(
@@ -571,40 +664,50 @@ private fun CatalogOfertasFlyerLayout(
                 )
             ) {
                 val maxDisplay = if (isSquare) 3 else 4
-                val displayList = calc.itemsWithQty.take(maxDisplay)
 
-                if (displayList.isEmpty()) {
-                    Surface(
-                        color = Color.White,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = "OFERTA ESPECIAL",
-                                fontWeight = FontWeight.Black,
-                                fontSize = 16.sp,
-                                color = Color(0xFFC62828)
-                            )
-                            Text(
-                                text = "$${calc.promoPrice.roundToInt()}",
-                                fontWeight = FontWeight.Black,
-                                fontSize = 28.sp,
-                                color = Color.Black
-                            )
-                        }
-                    }
-                } else {
-                    displayList.forEach { (product, qty) ->
-                        CatalogCardItem(
-                            product = product,
-                            quantity = qty,
+                if (calc.isGroupCombo && calc.groupItems.isNotEmpty()) {
+                    calc.groupItems.take(maxDisplay).forEach { group ->
+                        CatalogGroupCardItem(
+                            group = group,
                             loadedImages = loadedImages,
                             isSquare = isSquare
                         )
+                    }
+                } else {
+                    val displayList = calc.itemsWithQty.take(maxDisplay)
+                    if (displayList.isEmpty()) {
+                        Surface(
+                            color = Color.White,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = "OFERTA ESPECIAL",
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 16.sp,
+                                    color = Color(0xFFC62828)
+                                )
+                                Text(
+                                    text = "$${calc.promoPrice.roundToInt()}",
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 28.sp,
+                                    color = Color.Black
+                                )
+                            }
+                        }
+                    } else {
+                        displayList.forEach { (product, qty) ->
+                            CatalogCardItem(
+                                product = product,
+                                quantity = qty,
+                                loadedImages = loadedImages,
+                                isSquare = isSquare
+                            )
+                        }
                     }
                 }
             }
@@ -633,12 +736,25 @@ private fun CatalogOfertasFlyerLayout(
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold
                             )
-                            Text(
-                                text = "$${calc.promoPrice.roundToInt()}",
-                                color = Color(0xFFC62828),
-                                fontSize = if (isSquare) 20.sp else 24.sp,
-                                fontWeight = FontWeight.Black
-                            )
+                            Row(verticalAlignment = Alignment.Bottom) {
+                                Text(
+                                    text = "$${calc.promoPrice.roundToInt()}",
+                                    color = Color(0xFFC62828),
+                                    fontSize = if (isSquare) 20.sp else 24.sp,
+                                    fontWeight = FontWeight.Black
+                                )
+                                if (calc.originalTotal > calc.promoPrice) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = "$${calc.originalTotal.roundToInt()}",
+                                        color = Color.DarkGray,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        textDecoration = TextDecoration.LineThrough,
+                                        modifier = Modifier.padding(bottom = 2.dp)
+                                    )
+                                }
+                            }
                         }
 
                         Text(
@@ -653,6 +769,104 @@ private fun CatalogOfertasFlyerLayout(
                 }
 
                 FooterWatermark(appIconBitmap = appIconBitmap, isDark = true)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CatalogGroupCardItem(
+    group: PromoGroupDisplayItem,
+    loadedImages: Map<String, ImageBitmap>,
+    isSquare: Boolean
+) {
+    val product = group.representativeProduct
+    Surface(
+        color = Color.White,
+        shape = RoundedCornerShape(16.dp),
+        shadowElevation = 6.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = if (isSquare) 6.dp else 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = Color(0xFFFFF8E1),
+                modifier = Modifier
+                    .size(if (isSquare) 44.dp else 52.dp)
+                    .border(2.dp, Color(0xFFFFD600), CircleShape)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.padding(2.dp)
+                ) {
+                    val preloadedBitmap = product?.imageUrl?.let { loadedImages[it] }
+                    if (preloadedBitmap != null) {
+                        Image(
+                            bitmap = preloadedBitmap,
+                            contentDescription = group.groupName,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else if (!product?.imageUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(LocalContext.current)
+                                .data(product.imageUrl)
+                                .crossfade(true)
+                                .allowHardware(false)
+                                .build(),
+                            contentDescription = group.groupName,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.ShoppingBag,
+                            contentDescription = null,
+                            tint = Color(0xFFC62828),
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.width(10.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "${group.requiredQuantity}x ${group.groupName.uppercase()} (A ELECCIÓN)",
+                    color = Color.Black,
+                    fontSize = if (isSquare) 11.sp else 12.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${group.optionsCount} opciones disponibles",
+                    color = Color(0xFFC62828),
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Spacer(Modifier.width(8.dp))
+
+            Surface(
+                color = Color(0xFFFFECB3),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text(
+                    text = "INCLUIDO",
+                    color = Color(0xFFB71C1C),
+                    fontSize = if (isSquare) 10.sp else 11.sp,
+                    fontWeight = FontWeight.Black,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
             }
         }
     }
@@ -762,7 +976,7 @@ private fun CatalogCardItem(
 }
 
 // -----------------------------------------------------------------------------
-// LAYOUT 3: AESTHETIC GOURMET (Basado en Foto 5 - Editorial Serif & Minimalista Flotante)
+// LAYOUT 3: AESTHETIC GOURMET (Editorial Serif & Minimalista Flotante)
 // -----------------------------------------------------------------------------
 @Composable
 private fun AestheticGourmetFlyerLayout(
@@ -829,7 +1043,7 @@ private fun AestheticGourmetFlyerLayout(
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Text(
-                        text = "PROMO",
+                        text = if (calc.discountPercent > 0) "${calc.discountPercent}% OFF" else "PROMO",
                         color = Color.White,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
@@ -848,8 +1062,11 @@ private fun AestheticGourmetFlyerLayout(
                 contentAlignment = Alignment.Center
             ) {
                 // Layer 1: Giant Backdrop Serif Typography
+                val backdropWord = remember(effectiveTitle) {
+                    extractKeyBackdropWord(effectiveTitle)
+                }
                 Text(
-                    text = effectiveTitle.uppercase().take(10),
+                    text = backdropWord,
                     color = Color.White.copy(alpha = 0.55f),
                     fontSize = if (isSquare) 52.sp else 64.sp,
                     fontWeight = FontWeight.Bold,
@@ -966,7 +1183,10 @@ private fun AestheticGourmetFlyerLayout(
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = FontFamily.Serif,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    modifier = Modifier.padding(
+                                        horizontal = 10.dp,
+                                        vertical = 5.dp
+                                    )
                                 )
                             }
                         }
@@ -1275,7 +1495,38 @@ private fun StandardVerticalFlyerLayout(
                     .padding(horizontal = 14.dp, vertical = 4.dp),
                 contentAlignment = Alignment.Center
             ) {
-                if (calc.itemsWithQty.isEmpty()) {
+                if (calc.isGroupCombo && calc.groupItems.isNotEmpty()) {
+                    val maxItems = if (isSquare) 3 else 4
+                    val displayGroups = calc.groupItems.take(maxItems)
+
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(
+                            if (isSquare) 4.dp else 6.dp,
+                            Alignment.CenterVertically
+                        )
+                    ) {
+                        Text(
+                            text = "INCLUYE:",
+                            color = primaryAccent,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(start = 2.dp)
+                        )
+
+                        displayGroups.forEach { group ->
+                            PromoGroupRow(
+                                group = group,
+                                isDarkTheme = isDarkTheme,
+                                cardBgColor = cardBgColor,
+                                cardBorderColor = cardBorderColor,
+                                primaryAccent = primaryAccent,
+                                loadedImages = loadedImages,
+                                isSquare = isSquare
+                            )
+                        }
+                    }
+                } else if (calc.itemsWithQty.isEmpty()) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(
                             imageVector = Icons.Default.LocalOffer,
@@ -1537,6 +1788,119 @@ private fun ProductCircleFrame(
 }
 
 @Composable
+private fun PromoGroupRow(
+    group: PromoGroupDisplayItem,
+    isDarkTheme: Boolean,
+    cardBgColor: Color,
+    cardBorderColor: Color,
+    primaryAccent: Color,
+    loadedImages: Map<String, ImageBitmap>,
+    isSquare: Boolean
+) {
+    val product = group.representativeProduct
+    Surface(
+        color = cardBgColor,
+        shape = RoundedCornerShape(10.dp),
+        shadowElevation = 2.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, cardBorderColor, RoundedCornerShape(10.dp))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = if (isSquare) 4.dp else 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                color = primaryAccent,
+                shape = CircleShape,
+                modifier = Modifier.size(if (isSquare) 24.dp else 28.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "${group.requiredQuantity}x",
+                        color = if (isDarkTheme) Color.Black else Color.White,
+                        fontSize = if (isSquare) 10.5.sp else 12.sp,
+                        fontWeight = FontWeight.Black
+                    )
+                }
+            }
+
+            Spacer(Modifier.width(8.dp))
+
+            Surface(
+                shape = CircleShape,
+                color = if (isDarkTheme) Color(0xFF18181B) else Color(0xFFF1F5F9),
+                modifier = Modifier
+                    .size(if (isSquare) 34.dp else 40.dp)
+                    .border(1.dp, cardBorderColor, CircleShape)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(2.dp)
+                ) {
+                    val preloadedBitmap = product?.imageUrl?.let { loadedImages[it] }
+                    if (preloadedBitmap != null) {
+                        Image(
+                            bitmap = preloadedBitmap,
+                            contentDescription = group.groupName,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape)
+                        )
+                    } else if (!product?.imageUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(LocalContext.current)
+                                .data(product.imageUrl)
+                                .crossfade(true)
+                                .allowHardware(false)
+                                .build(),
+                            contentDescription = group.groupName,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape)
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.ShoppingBag,
+                            contentDescription = null,
+                            tint = primaryAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.width(10.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "${group.groupName.uppercase()} (A ELECCIÓN)",
+                    color = if (isDarkTheme) Color.White else Color(0xFF1F2937),
+                    fontSize = if (isSquare) 11.5.sp else 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${group.optionsCount} opciones disponibles",
+                    color = primaryAccent,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun PromoItemRow(
     product: Product,
     quantity: Int,
@@ -1722,6 +2086,14 @@ private fun rememberAppIconBitmap(): ImageBitmap? {
             null
         }
     }
+}
+
+private fun extractKeyBackdropWord(title: String): String {
+    val clean = title.uppercase().trim()
+    val words = clean.split("\\s+".toRegex()).filter {
+        it.length >= 3 && it != "COMBO" && it != "PROMO" && it != "OFERTA" && it != "FINDE"
+    }
+    return if (words.isNotEmpty()) words.first() else if (clean.isNotBlank()) clean.take(8) else "OFERTA"
 }
 
 private data class Quintuple<A, B, C, D, E>(
