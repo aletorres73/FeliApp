@@ -6,6 +6,9 @@
     <cache-path
         name="flyers"
         path="flyers/" />
+    <cache-path
+        name="cache_root"
+        path="." />
     <external-path
         name="pictures"
         path="Pictures/" />
