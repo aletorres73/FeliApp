@@ -76,11 +76,23 @@ fun calculatePromotionDetails(
 ): PromoCalculationResult {
     val productMap = allProducts.associateBy { it.id }
 
-    val itemsWithQty = promotion.productIds.mapNotNull { id ->
-        val product = productMap[id] ?: return@mapNotNull null
-        val qty = promotion.comboItems.firstOrNull { it.productId == id }?.quantity
-            ?: promotion.minQuantity.coerceAtLeast(1)
-        product to qty
+    val itemsWithQty = if (promotion.comboItems.isNotEmpty()) {
+        promotion.comboItems.mapNotNull { comboItem ->
+            val product = productMap[comboItem.productId] ?: return@mapNotNull null
+            product to comboItem.quantity.coerceAtLeast(1)
+        }
+    } else if (promotion.comboGroups.isNotEmpty()) {
+        promotion.comboGroups.flatMap { group ->
+            group.productIds.mapNotNull { id ->
+                val product = productMap[id] ?: return@mapNotNull null
+                product to group.quantity.coerceAtLeast(1)
+            }
+        }.distinctBy { it.first.id }
+    } else {
+        promotion.productIds.mapNotNull { id ->
+            val product = productMap[id] ?: return@mapNotNull null
+            product to promotion.minQuantity.coerceAtLeast(1)
+        }
     }
 
     val originalTotal = itemsWithQty.sumOf { (product, qty) ->

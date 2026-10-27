@@ -78,21 +78,21 @@ fun PromoFlyerPreviewDialog(
     }
     val coroutineScope = rememberCoroutineScope()
 
-    var storeNameInput by remember {
+    var storeNameInput by remember(promotion) {
         mutableStateOf(prefs.getString(KEY_PROMO_STORE_NAME, "LO DE FELI") ?: "LO DE FELI")
     }
-    var headerTaglineInput by remember {
+    var headerTaglineInput by remember(promotion) {
         mutableStateOf(
             prefs.getString(KEY_PROMO_HEADER_TAGLINE, "¡SUPER COMBO!") ?: "¡SUPER COMBO!"
         )
     }
-    var titleInput by remember {
+    var titleInput by remember(promotion) {
         mutableStateOf(promotion.name)
     }
-    var subtitleInput by remember {
+    var subtitleInput by remember(promotion) {
         mutableStateOf(promotion.description)
     }
-    var footerContactInput by remember {
+    var footerContactInput by remember(promotion) {
         mutableStateOf(
             prefs.getString(
                 KEY_PROMO_FOOTER_CONTACT,
@@ -101,7 +101,7 @@ fun PromoFlyerPreviewDialog(
         )
     }
 
-    var aspectRatio by remember {
+    var aspectRatio by remember(promotion) {
         val savedName = prefs.getString(KEY_PROMO_ASPECT_RATIO, PromoFlyerAspect.STORY_9_16.name)
         val mode = try {
             PromoFlyerAspect.valueOf(savedName ?: PromoFlyerAspect.STORY_9_16.name)
@@ -111,7 +111,7 @@ fun PromoFlyerPreviewDialog(
         mutableStateOf(mode)
     }
 
-    var flyerStyle by remember {
+    var flyerStyle by remember(promotion) {
         val savedStyleName = prefs.getString(KEY_PROMO_FLYER_STYLE, PromoFlyerStyle.NEON_FLASH.name)
         val style = try {
             PromoFlyerStyle.valueOf(savedStyleName ?: PromoFlyerStyle.NEON_FLASH.name)
@@ -123,8 +123,8 @@ fun PromoFlyerPreviewDialog(
 
     // Resolve products included in promotion for image preloading
     val promotionProducts = remember(promotion, allProducts) {
-        val map = allProducts.associateBy { it.id }
-        promotion.productIds.mapNotNull { map[it] }
+        val calc = calculatePromotionDetails(promotion, allProducts)
+        calc.itemsWithQty.map { it.first }
     }
 
     Dialog(
