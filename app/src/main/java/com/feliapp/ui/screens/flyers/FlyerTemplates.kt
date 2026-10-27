@@ -322,10 +322,11 @@ fun FlyerStoryTemplate(
                         }
                     }
                 } else {
-                    // 1-COLUMN LIST MODE (4 products per page)
-                    val isFourItems = products.size >= 4
+                    // 1-COLUMN LIST MODE (max 5 products per page)
+                    val isFiveItems = products.size >= 5
+                    val isFourOrMore = products.size >= 4
                     val itemSpacing =
-                        if (products.size == 2) 12.dp else if (isFourItems) 3.dp else 6.dp
+                        if (products.size == 2) 12.dp else if (isFiveItems) 2.dp else if (isFourOrMore) 3.dp else 6.dp
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(
@@ -341,7 +342,7 @@ fun FlyerStoryTemplate(
                                 showPromoBadges = showPromoBadges,
                                 primaryBadgeColor = primaryBadgeColor,
                                 loadedImages = loadedImages,
-                                isCompact = isFourItems
+                                isCompact = isFourOrMore
                             )
                         }
                     }

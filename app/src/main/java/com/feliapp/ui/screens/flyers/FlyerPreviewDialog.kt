@@ -185,8 +185,8 @@ fun FlyerPreviewDialog(
 
     var currentPageIndex by remember { mutableIntStateOf(0) }
 
-    // 4 items per page in LIST (Filas) mode, 9 items per page in GRID (3x3) mode
-    val itemsPerPage = if (layoutMode == FlyerLayoutMode.LIST) 4 else 9
+    // 5 items per page in LIST (Filas) mode, 9 items per page in GRID (3x3) mode
+    val itemsPerPage = if (layoutMode == FlyerLayoutMode.LIST) 5 else 9
     val pages = remember(orderedProducts, itemsPerPage, pageBreaks) {
         if (orderedProducts.isEmpty()) listOf(emptyList())
         else {
