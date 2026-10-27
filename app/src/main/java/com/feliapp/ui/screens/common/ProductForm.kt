@@ -546,8 +546,14 @@ fun ProductForm(
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
-                                text = "${"%.1f".format(salesMarginPercent)}% sobre precio (+$${
+                                text = "${
                                     "%.2f".format(
+                                        Locale.US,
+                                        salesMarginPercent
+                                    )
+                                }% sobre precio (+$${
+                                    "%.2f".format(
+                                        Locale.US,
                                         profitVal
                                     )
                                 }/u)",
@@ -1225,14 +1231,30 @@ fun ProductForm(
                             ) {
                                 componentOptions.forEach { component ->
                                     DropdownMenuItem(
-                                        text = { Text("${component.article} · $${component.price}") },
+                                        text = {
+                                            Text(
+                                                "${component.article} · $${
+                                                    "%.2f".format(
+                                                        Locale.US,
+                                                        component.price
+                                                    )
+                                                }"
+                                            )
+                                        },
                                         onClick = {
                                             dispatch(
                                                 ProductFormEvent.ComboProductIdChanged(
                                                     component.id
                                                 )
                                             )
-                                            dispatch(ProductFormEvent.ComboPriceChanged(component.price.toString()))
+                                            dispatch(
+                                                ProductFormEvent.ComboPriceChanged(
+                                                    "%.2f".format(
+                                                        Locale.US,
+                                                        component.price
+                                                    )
+                                                )
+                                            )
                                             comboMenuExpanded = false
                                         }
                                     )
@@ -1285,7 +1307,12 @@ fun ProductForm(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                "$componentName x ${component.quantity} · $${component.priceCombo}",
+                                "$componentName x ${component.quantity} · $${
+                                    "%.2f".format(
+                                        Locale.US,
+                                        component.priceCombo
+                                    )
+                                }",
                                 modifier = Modifier.weight(1f),
                                 style = MaterialTheme.typography.bodyMedium
                             )
@@ -1340,7 +1367,7 @@ fun ProductForm(
                 }
                 product.previousCost?.let { cost ->
                     Text(
-                        text = "Costo anterior: \$$cost",
+                        text = "Costo anterior: $${"%.2f".format(Locale.US, cost)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

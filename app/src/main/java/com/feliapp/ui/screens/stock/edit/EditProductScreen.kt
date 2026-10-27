@@ -187,10 +187,38 @@ fun EditProductScreen(
                                     "Costo actualizado · revisar precio",
                                     style = MaterialTheme.typography.titleMedium
                                 )
-                                Text("Costo anterior: \$${editedProduct.previousCost ?: 0.0}")
-                                Text("Costo actual: \$${editedProduct.cost}")
-                                Text("Precio actual: \$${editedProduct.price}")
-                                Text("Precio sugerido: \$${editedProduct.suggestedPrice ?: 0.0}")
+                                Text(
+                                    "Costo anterior: $${
+                                        "%.2f".format(
+                                            Locale.US,
+                                            editedProduct.previousCost ?: 0.0
+                                        )
+                                    }"
+                                )
+                                Text(
+                                    "Costo actual: $${
+                                        "%.2f".format(
+                                            Locale.US,
+                                            editedProduct.cost
+                                        )
+                                    }"
+                                )
+                                Text(
+                                    "Precio actual: $${
+                                        "%.2f".format(
+                                            Locale.US,
+                                            editedProduct.price
+                                        )
+                                    }"
+                                )
+                                Text(
+                                    "Precio sugerido: $${
+                                        "%.2f".format(
+                                            Locale.US,
+                                            editedProduct.suggestedPrice ?: 0.0
+                                        )
+                                    }"
+                                )
                                 Spacer(Modifier.height(8.dp))
                                 OutlinedTextField(
                                     modifier = Modifier.fillMaxWidth(),
