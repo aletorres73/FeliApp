@@ -112,3 +112,22 @@ dependencies {
     implementation("com.google.mlkit:vision-common:17.3.0")
     implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
 }
+
+tasks.register("publishRelease") {
+    group = "publishing"
+    description =
+        "Compila el APK en release y llama al script de Node para subirlo a Firebase y actualizar Firestore"
+
+    // Hacemos que esta tarea dependa de compilar primero
+    dependsOn("assembleRelease")
+
+    doLast {
+        println("Llamando a npm run publish...")
+        exec {
+            // Se asume que Node está en el PATH
+            workingDir = file("../scripts")
+            // En Windows llamamos a npm.cmd
+            commandLine = listOf("npm.cmd", "run", "publish")
+        }
+    }
+}
