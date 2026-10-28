@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -191,9 +192,18 @@ fun PurchasesScreen(
     val paid = if (state.isDraftMode) 0.0 else draftPaymentMethods.sumOf { it.amount }
     val debt = if (state.isDraftMode) cartTotal else (cartTotal - paid)
 
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val isSummaryVisible = remember {
+        androidx.compose.runtime.derivedStateOf {
+            listState.layoutInfo.visibleItemsInfo.any { it.key == "order-summary" }
+        }
+    }
+
     FinancePage("Compras y Proveedores", onBack) { modifier ->
-        LazyColumn(
-            modifier = modifier,
+        Box(modifier = modifier) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
@@ -579,7 +589,9 @@ fun PurchasesScreen(
                                     }
                                     if (needed > 0.0) {
                                         val rawCost = roundMoney(product.cost.toDouble())
-                                        val rawSubtotal = roundMoney(needed * rawCost)
+                                        val costMultiplier = if (product.saleWeight) 10.0 else 1.0
+                                        val rawSubtotal =
+                                            roundMoney(needed * rawCost * costMultiplier)
                                         viewModel.addDraftItem(
                                             PurchaseItem(
                                                 productId = product.id,
@@ -649,7 +661,7 @@ fun PurchasesScreen(
                         }
                     }
                 } else {
-                    item {
+                    item(key = "order-summary") {
                         Card(
                             colors = CardDefaults.cardColors(
                                 containerColor = MaterialTheme.colorScheme.primaryContainer.copy(
@@ -1033,12 +1045,67 @@ fun PurchasesScreen(
                     }
                 }
             }
-        }
-    }
+            } // Cierra LazyColumn
 
-    // =========================================================================
-    // BOTTOM SHEETS DE LA PANTALLA
-    // =========================================================================
+            androidx.compose.animation.AnimatedVisibility(
+                visible = viewMode == PurchasesViewMode.PURCHASE_NEW && cartItems.isNotEmpty() && !isSummaryVisible.value,
+                enter = androidx.compose.animation.slideInVertically(initialOffsetY = { it }),
+                exit = androidx.compose.animation.slideOutVertically(targetOffsetY = { it }),
+                modifier = Modifier.align(Alignment.BottomCenter)
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shadowElevation = 8.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = "Total Estimado",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Text(
+                                text = money(cartTotal),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = if (state.isDraftMode) "📝 Pedido" else "📥 Ingreso",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Switch(
+                                checked = state.isDraftMode,
+                                onCheckedChange = { viewModel.setDraftMode(it) },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = MaterialTheme.colorScheme.tertiary,
+                                    checkedTrackColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                    uncheckedThumbColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    uncheckedTrackColor = MaterialTheme.colorScheme.primaryContainer
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        } // Cierra Box
+    } // Cierra FinancePage
+
+// =========================================================================
+// BOTTOM SHEETS DE LA PANTALLA
+// =========================================================================
 
     if (showSupplierBottomSheet) {
         SupplierBottomSheet(
@@ -1385,7 +1452,8 @@ private fun InteractiveCartItemCard(
                         onUpdate { current ->
                             val rawCost = roundMoney(current.rawUnitCost)
                             val qty = 1.0
-                            val rawSub = roundMoney(qty * rawCost)
+                            val costMultiplier = if (current.saleWeight) 10.0 else 1.0
+                            val rawSub = roundMoney(qty * rawCost * costMultiplier)
                             val sub = roundMoney(
                                 (rawSub - calculateDiscountAmount(
                                     rawSub,
@@ -1398,7 +1466,7 @@ private fun InteractiveCartItemCard(
                                 bulks = 0.0,
                                 bulkCost = null,
                                 quantity = qty,
-                                unitCost = if (qty > 0) roundMoney(sub / qty) else rawCost,
+                                unitCost = if (qty > 0) roundMoney(sub / (qty * costMultiplier)) else rawCost,
                                 rawSubtotal = rawSub,
                                 subtotal = sub
                             )
@@ -1411,13 +1479,17 @@ private fun InteractiveCartItemCard(
                     onClick = {
                         onUpdate { current ->
                             val units = current.unitsPerBulk ?: 1
+                            val costMultiplier = if (current.saleWeight) 10.0 else 1.0
                             val bCost =
-                                roundMoney(current.bulkCost ?: (current.rawUnitCost * units))
+                                roundMoney(
+                                    current.bulkCost
+                                        ?: (current.rawUnitCost * units * costMultiplier)
+                                )
                             val bulks = 1.0
                             val qty = bulks * units
                             val rawSub = roundMoney(bulks * bCost)
                             val rawCost =
-                                if (units > 0) roundMoney(bCost / units) else current.rawUnitCost
+                                if (units > 0) roundMoney(bCost / (units * costMultiplier)) else current.rawUnitCost
                             val sub = roundMoney(
                                 (rawSub - calculateDiscountAmount(
                                     rawSub,
@@ -1431,7 +1503,7 @@ private fun InteractiveCartItemCard(
                                 bulkCost = bCost,
                                 quantity = qty,
                                 rawUnitCost = rawCost,
-                                unitCost = if (qty > 0) roundMoney(sub / qty) else rawCost,
+                                unitCost = if (qty > 0) roundMoney(sub / (qty * costMultiplier)) else rawCost,
                                 rawSubtotal = rawSub,
                                 subtotal = sub
                             )
@@ -1449,15 +1521,17 @@ private fun InteractiveCartItemCard(
                             onValueChange = { valNum ->
                                 val units = valNum.toInt().coerceAtLeast(1)
                                 onUpdate { current ->
+                                    val costMultiplier = if (current.saleWeight) 10.0 else 1.0
                                     val bulks = current.bulks
                                     val bCost =
                                         roundMoney(
-                                            current.bulkCost ?: (current.rawUnitCost * units)
+                                            current.bulkCost
+                                                ?: (current.rawUnitCost * units * costMultiplier)
                                         )
                                     val qty = bulks * units
                                     val rawSub = roundMoney(bulks * bCost)
                                     val rawCost =
-                                        if (units > 0) roundMoney(bCost / units) else current.rawUnitCost
+                                        if (units > 0) roundMoney(bCost / (units * costMultiplier)) else current.rawUnitCost
                                     val sub = roundMoney(
                                         (rawSub - calculateDiscountAmount(
                                             rawSub,
@@ -1471,7 +1545,7 @@ private fun InteractiveCartItemCard(
                                         rawUnitCost = rawCost,
                                         rawSubtotal = rawSub,
                                         subtotal = sub,
-                                        unitCost = if (qty > 0) roundMoney(sub / qty) else rawCost
+                                        unitCost = if (qty > 0) roundMoney(sub / (qty * costMultiplier)) else rawCost
                                     )
                                 }
                             },
@@ -1486,9 +1560,11 @@ private fun InteractiveCartItemCard(
                             onValueChange = { bulks ->
                                 onUpdate { current ->
                                     val units = current.unitsPerBulk ?: 1
+                                    val costMultiplier = if (current.saleWeight) 10.0 else 1.0
                                     val bCost =
                                         roundMoney(
-                                            current.bulkCost ?: (current.rawUnitCost * units)
+                                            current.bulkCost
+                                                ?: (current.rawUnitCost * units * costMultiplier)
                                         )
                                     val qty = bulks * units
                                     val rawSub = roundMoney(bulks * bCost)
@@ -1504,7 +1580,7 @@ private fun InteractiveCartItemCard(
                                         quantity = qty,
                                         rawSubtotal = rawSub,
                                         subtotal = sub,
-                                        unitCost = if (qty > 0) roundMoney(sub / qty) else current.rawUnitCost
+                                        unitCost = if (qty > 0) roundMoney(sub / (qty * costMultiplier)) else current.rawUnitCost
                                     )
                                 }
                             },
@@ -1519,10 +1595,12 @@ private fun InteractiveCartItemCard(
                         onValueChange = { bCost ->
                             onUpdate { current ->
                                 val units = current.unitsPerBulk ?: 1
+                                val costMultiplier = if (current.saleWeight) 10.0 else 1.0
                                 val bulks = current.bulks
                                 val qty = bulks * units
                                 val rawSub = roundMoney(bulks * bCost)
-                                val rawCost = if (units > 0) roundMoney(bCost / units) else 0.0
+                                val rawCost =
+                                    if (units > 0) roundMoney(bCost / (units * costMultiplier)) else 0.0
                                 val sub = roundMoney(
                                     (rawSub - calculateDiscountAmount(
                                         rawSub,
@@ -1535,7 +1613,7 @@ private fun InteractiveCartItemCard(
                                     rawUnitCost = rawCost,
                                     rawSubtotal = rawSub,
                                     subtotal = sub,
-                                    unitCost = if (qty > 0) roundMoney(sub / qty) else rawCost
+                                    unitCost = if (qty > 0) roundMoney(sub / (qty * costMultiplier)) else rawCost
                                 )
                             }
                         },
@@ -1550,7 +1628,8 @@ private fun InteractiveCartItemCard(
                         value = item.quantity,
                         onValueChange = { qty ->
                             onUpdate { current ->
-                                val rawSub = roundMoney(qty * current.rawUnitCost)
+                                val costMultiplier = if (current.saleWeight) 10.0 else 1.0
+                                val rawSub = roundMoney(qty * current.rawUnitCost * costMultiplier)
                                 val sub = roundMoney(
                                     (rawSub - calculateDiscountAmount(
                                         rawSub,
@@ -1562,7 +1641,7 @@ private fun InteractiveCartItemCard(
                                     quantity = qty,
                                     rawSubtotal = rawSub,
                                     subtotal = sub,
-                                    unitCost = if (qty > 0) roundMoney(sub / qty) else current.rawUnitCost
+                                    unitCost = if (qty > 0) roundMoney(sub / (qty * costMultiplier)) else current.rawUnitCost
                                 )
                             }
                         },
@@ -1575,7 +1654,8 @@ private fun InteractiveCartItemCard(
                         value = item.rawUnitCost,
                         onValueChange = { rawCost ->
                             onUpdate { current ->
-                                val rawSub = roundMoney(current.quantity * rawCost)
+                                val costMultiplier = if (current.saleWeight) 10.0 else 1.0
+                                val rawSub = roundMoney(current.quantity * rawCost * costMultiplier)
                                 val sub = roundMoney(
                                     (rawSub - calculateDiscountAmount(
                                         rawSub,
@@ -1587,7 +1667,7 @@ private fun InteractiveCartItemCard(
                                     rawUnitCost = rawCost,
                                     rawSubtotal = rawSub,
                                     subtotal = sub,
-                                    unitCost = if (current.quantity > 0) roundMoney(sub / current.quantity) else rawCost
+                                    unitCost = if (current.quantity > 0) roundMoney(sub / (current.quantity * costMultiplier)) else rawCost
                                 )
                             }
                         },
@@ -1613,6 +1693,7 @@ private fun InteractiveCartItemCard(
                     selected = item.discountType == DiscountType.PERCENT,
                     onClick = {
                         onUpdate { current ->
+                            val costMultiplier = if (current.saleWeight) 10.0 else 1.0
                             val sub = (current.rawSubtotal - calculateDiscountAmount(
                                 current.rawSubtotal,
                                 DiscountType.PERCENT,
@@ -1621,7 +1702,7 @@ private fun InteractiveCartItemCard(
                             current.copy(
                                 discountType = DiscountType.PERCENT,
                                 subtotal = sub,
-                                unitCost = if (current.quantity > 0) sub / current.quantity else current.rawUnitCost
+                                unitCost = if (current.quantity > 0) sub / (current.quantity * costMultiplier) else current.rawUnitCost
                             )
                         }
                     },
@@ -1631,6 +1712,7 @@ private fun InteractiveCartItemCard(
                     selected = item.discountType == DiscountType.AMOUNT,
                     onClick = {
                         onUpdate { current ->
+                            val costMultiplier = if (current.saleWeight) 10.0 else 1.0
                             val sub = (current.rawSubtotal - calculateDiscountAmount(
                                 current.rawSubtotal,
                                 DiscountType.AMOUNT,
@@ -1639,7 +1721,7 @@ private fun InteractiveCartItemCard(
                             current.copy(
                                 discountType = DiscountType.AMOUNT,
                                 subtotal = sub,
-                                unitCost = if (current.quantity > 0) sub / current.quantity else current.rawUnitCost
+                                unitCost = if (current.quantity > 0) sub / (current.quantity * costMultiplier) else current.rawUnitCost
                             )
                         }
                     },
@@ -1649,6 +1731,7 @@ private fun InteractiveCartItemCard(
                     value = item.discountValue,
                     onValueChange = { dVal ->
                         onUpdate { current ->
+                            val costMultiplier = if (current.saleWeight) 10.0 else 1.0
                             val sub = (current.rawSubtotal - calculateDiscountAmount(
                                 current.rawSubtotal,
                                 current.discountType,
@@ -1657,7 +1740,7 @@ private fun InteractiveCartItemCard(
                             current.copy(
                                 discountValue = dVal,
                                 subtotal = sub,
-                                unitCost = if (current.quantity > 0) sub / current.quantity else current.rawUnitCost
+                                unitCost = if (current.quantity > 0) sub / (current.quantity * costMultiplier) else current.rawUnitCost
                             )
                         }
                     },
@@ -3158,7 +3241,8 @@ private fun DeleteDraftConfirmBottomSheet(
 
 private fun addFastProductToDraft(product: Product, viewModel: FinanceViewModel) {
     val rawCost = roundMoney(product.cost.toDouble())
-    val rawSubtotal = roundMoney(1.0 * rawCost)
+    val costMultiplier = if (product.saleWeight) 10.0 else 1.0
+    val rawSubtotal = roundMoney(1.0 * rawCost * costMultiplier)
     val newItem = PurchaseItem(
         productId = product.id,
         article = product.article,
