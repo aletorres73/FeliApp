@@ -14,12 +14,10 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.LocalOffer
-import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Card
@@ -37,12 +35,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.feliapp.ui.navigation.NavExpenses
-import com.feliapp.ui.navigation.NavLedger
 import com.feliapp.ui.navigation.NavPromotions
-import com.feliapp.ui.navigation.NavPurchases
 import com.feliapp.ui.navigation.NavRestockReport
 import com.feliapp.ui.navigation.NavRotationSettings
+import com.feliapp.ui.navigation.NavSuppliers
 import com.feliapp.ui.theme.LocalThemeController
 
 private data class NavSheetOption(
@@ -64,22 +60,10 @@ fun AppNavigationBottomSheet(
 
     val options = listOf(
         NavSheetOption(
-            "Cuenta Corriente",
-            "Saldos y libreta de clientes",
-            Icons.Default.People,
-            NavLedger
-        ),
-        NavSheetOption(
             "Compras y Proveedores",
             "Ingreso de mercadería y compras",
             Icons.Default.ShoppingCart,
-            NavPurchases
-        ),
-        NavSheetOption(
-            "Gastos",
-            "Registro de costos operativos",
-            Icons.AutoMirrored.Filled.TrendingDown,
-            NavExpenses
+            NavSuppliers
         ),
         NavSheetOption(
             "Ajustes de Rotación",

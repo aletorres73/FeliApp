@@ -133,7 +133,6 @@ fun OrderPendingScreen(
         OrderBottomSheetHandler(
             currentSheet = bottomSheet,
             onDismiss = { bottomSheet = null },
-            onSheetChange = { bottomSheet = it },
             vm = vm
         )
 
@@ -300,7 +299,6 @@ private fun OrderList(
                 order = order,
                 client = vm.getCustomerName(order.client ?: "0"),
                 onClickChip = {
-                    onClick(OrderBottomSheet.PayStatus(order))
                     Log.i("FeliAppOnly", "OrderPendingScreen --- order selected: ${order.id}")
                 },
                 onClickCard = { onClick(OrderBottomSheet.Details(order)) }
@@ -317,7 +315,6 @@ private fun OrderList(
 private fun OrderBottomSheetHandler(
     currentSheet: OrderBottomSheet?,
     onDismiss: () -> Unit,
-    onSheetChange: (OrderBottomSheet?) -> Unit,
     vm: OrderPendingViewModel
 ) {
     val sheet = currentSheet ?: return
@@ -329,13 +326,8 @@ private fun OrderBottomSheetHandler(
     ) {
         when (sheet) {
             is OrderBottomSheet.PayStatus -> {
-                UpdatePayStateBottomSheet(
-                    order = sheet.order,
-                    onStatusChange = { state ->
-                        if (state == OrderPayStatus.PAID)
-                            onSheetChange(OrderBottomSheet.UpdatePayedValue(sheet.order, state))
-                    }
-                )
+                // Ya no gestionamos pagos desde aquí, esto es solo por compatibilidad si
+                // quedaran rastros. Deberíamos mostrar un mensaje o redirigir.
             }
 
             is OrderBottomSheet.Details -> {
@@ -345,14 +337,8 @@ private fun OrderBottomSheetHandler(
             }
 
             is OrderBottomSheet.UpdatePayedValue -> {
-                UpdatePayedValueBottomSheet(sheet.order) { payed, paymentMethod ->
-                    vm.updateOrder(
-                        order = sheet.order,
-                        amountPaid = payed,
-                        paymentMethod = paymentMethod
-                    )
-                    onDismiss()
-                }
+                // Removido intencionalmente: Los pagos solo se gestionan en CustomerLedgerScreen
+                onDismiss()
             }
 
             is OrderBottomSheet.CustomerSelector -> {

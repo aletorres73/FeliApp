@@ -1,11 +1,13 @@
-package com.feliapp.ui.screens.finance
+package com.feliapp.ui.screens.finance.purchases
 
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,15 +23,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
@@ -47,9 +47,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -59,6 +57,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,7 +72,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.feliapp.domain.model.finance.DiscountType
@@ -81,7 +79,6 @@ import com.feliapp.domain.model.finance.Purchase
 import com.feliapp.domain.model.finance.PurchaseItem
 import com.feliapp.domain.model.finance.PurchaseStatus
 import com.feliapp.domain.model.finance.PurchaseType
-import com.feliapp.domain.model.finance.Supplier
 import com.feliapp.domain.model.order.PaymentMethod
 import com.feliapp.domain.model.order.PaymentType
 import com.feliapp.domain.model.product.Product
@@ -91,70 +88,50 @@ import com.feliapp.domain.model.product.salesMarginPercent
 import com.feliapp.domain.model.product.salesPerDay
 import com.feliapp.domain.model.product.stockLevel
 import com.feliapp.domain.model.product.urgencyLevel
+import com.feliapp.ui.screens.finance.FinancePage
+import com.feliapp.ui.screens.finance.dateOnly
+import com.feliapp.ui.screens.finance.formatQuantity
+import com.feliapp.ui.screens.finance.money
 import com.feliapp.ui.viewmodel.FinanceViewModel
 import kotlin.math.round
 
-enum class PurchasesViewMode {
-    SUPPLIER_LIST,
-    PURCHASE_NEW,
-    PURCHASE_HISTORY
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PurchasesScreen(
+fun NewPurchaseScreen(
     viewModel: FinanceViewModel = hiltViewModel(),
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onGoToHistory: () -> Unit
 ) {
     val state by viewModel.state.collectAsState()
+    val selectedSupplier = state.selectedSupplier
 
-    var viewMode by remember { mutableStateOf(PurchasesViewMode.SUPPLIER_LIST) }
-    var supplierSearchQuery by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        if (selectedSupplier == null) {
+            onBack()
+        }
+    }
+
+    if (selectedSupplier == null) return
+    
     var productSearchQuery by remember { mutableStateOf("") }
 
-    // BottomSheet controls
-    var showSupplierBottomSheet by remember { mutableStateOf(false) }
-    var editingSupplier by remember { mutableStateOf<Supplier?>(null) }
-    var productForItem by remember { mutableStateOf<Product?>(null) }
-    var showPaymentFor by remember { mutableStateOf<Purchase?>(null) }
     var showQuoteFor by remember { mutableStateOf<Purchase?>(null) }
     var showReceiveFor by remember { mutableStateOf<Purchase?>(null) }
-    var showDetailModalFor by remember { mutableStateOf<Purchase?>(null) }
     var showDeleteConfirmFor by remember { mutableStateOf<Purchase?>(null) }
     var showCostReviewFor by remember { mutableStateOf<Pair<Purchase, Long>?>(null) }
 
-    LaunchedEffect(Unit) { viewModel.loadPurchases() }
-
     LaunchedEffect(state.message) {
         if (state.message == "Compra confirmada y stock actualizado." || state.message == "Borrador de compra guardado.") {
-            if (viewMode == PurchasesViewMode.PURCHASE_NEW) {
-                viewMode = PurchasesViewMode.PURCHASE_HISTORY
-            }
+            onGoToHistory()
         }
     }
 
     val rotationSettings = state.rotationSettings
     val now = System.currentTimeMillis()
 
-    val filteredSuppliers = remember(state.suppliers, supplierSearchQuery) {
-        if (supplierSearchQuery.isBlank()) state.suppliers
-        else state.suppliers.filter { supplier ->
-            supplier.name.contains(supplierSearchQuery, ignoreCase = true) ||
-                    supplier.contact.contains(supplierSearchQuery, ignoreCase = true)
-        }
-    }
-
-    val selectedSupplier = state.selectedSupplier
     val allActiveProducts = remember(state.products) { state.products.filter(Product::active) }
-
-    val supplierProducts = remember(allActiveProducts, selectedSupplier?.id) {
-        val suppId = selectedSupplier?.id.orEmpty()
-        if (suppId.isBlank()) {
-            allActiveProducts
-        } else {
-            val linked = allActiveProducts.filter { it.lastSupplierId == suppId }
-            if (linked.isNotEmpty()) linked else allActiveProducts
-        }
+    val supplierProducts = remember(allActiveProducts, selectedSupplier.id) {
+        val linked = allActiveProducts.filter { it.lastSupplierId == selectedSupplier.id }
+        if (linked.isNotEmpty()) linked else allActiveProducts
     }
 
     val productSuggestions = remember(allActiveProducts, productSearchQuery) {
@@ -192,189 +169,26 @@ fun PurchasesScreen(
     val paid = if (state.isDraftMode) 0.0 else draftPaymentMethods.sumOf { it.amount }
     val debt = if (state.isDraftMode) cartTotal else (cartTotal - paid)
 
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val listState = rememberLazyListState()
     val isSummaryVisible = remember {
-        androidx.compose.runtime.derivedStateOf {
+        derivedStateOf {
             listState.layoutInfo.visibleItemsInfo.any { it.key == "order-summary" }
         }
     }
 
-    FinancePage("Compras y Proveedores", onBack) { modifier ->
+    FinancePage("Nuevo Pedido/Ingreso", onBack) { modifier ->
         Box(modifier = modifier) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = 8.dp,
-                bottom = 100.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            if (state.error != null || state.message != null || state.isLoading) {
-                item {
-                    FinanceFeedback(state)
-                }
-            }
-
-            // =========================================================================
-            // VISTA 1: LISTA INICIAL DE PROVEEDORES (SUPPLIER_LIST)
-            // =========================================================================
-            if (viewMode == PurchasesViewMode.SUPPLIER_LIST) {
-                item {
-                    OutlinedTextField(
-                        value = supplierSearchQuery,
-                        onValueChange = { supplierSearchQuery = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Buscar proveedor") },
-                        placeholder = { Text("Escribe nombre o contacto...") },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Default.Search,
-                                contentDescription = "Buscar",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        },
-                        trailingIcon = {
-                            if (supplierSearchQuery.isNotEmpty()) {
-                                IconButton(onClick = { supplierSearchQuery = "" }) {
-                                    Icon(Icons.Default.Clear, contentDescription = "Limpiar")
-                                }
-                            }
-                        },
-                        singleLine = true,
-                        shape = MaterialTheme.shapes.large,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                        )
-                    )
-                }
-
-                item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "Registrados (${filteredSuppliers.size})",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-
-                        Button(
-                            onClick = {
-                                editingSupplier = null
-                                showSupplierBottomSheet = true
-                            },
-                            shape = MaterialTheme.shapes.large
-                        ) {
-                            Icon(
-                                Icons.Default.Add,
-                                contentDescription = "Nuevo",
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text("Proveedor")
-                        }
-                    }
-                }
-
-                if (filteredSuppliers.isEmpty()) {
-                    item {
-                        Card(
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                            ),
-                            shape = MaterialTheme.shapes.large,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(24.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    "No se encontraron proveedores.",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    "Crea un nuevo proveedor para comenzar a registrar sus compras y pedidos.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Button(
-                                    onClick = {
-                                        editingSupplier = null
-                                        showSupplierBottomSheet = true
-                                    },
-                                    modifier = Modifier.padding(top = 8.dp)
-                                ) {
-                                    Text("+ Crear Proveedor")
-                                }
-                            }
-                        }
-                    }
-                }
-
-                items(filteredSuppliers, key = { "supplier-${it.id}" }) { supplier ->
-                    SupplierListItemCard(
-                        supplier = supplier,
-                        onClick = {
-                            viewModel.selectSupplier(supplier)
-                            viewMode = PurchasesViewMode.PURCHASE_HISTORY
-                        },
-                        onEdit = {
-                            editingSupplier = supplier
-                            showSupplierBottomSheet = true
-                        }
-                    )
-                }
-            }
-
-            // =========================================================================
-            // VISTA 2 / 3: BARRAS Y ACCIONES COMUNES CUANDO HAY PROVEEDOR SELECCIONADO
-            // =========================================================================
-            if (viewMode != PurchasesViewMode.SUPPLIER_LIST && selectedSupplier != null) {
-                item {
-                    OutlinedButton(
-                        onClick = {
-                            viewMode = PurchasesViewMode.SUPPLIER_LIST
-                        },
-                        shape = MaterialTheme.shapes.large,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Volver",
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text("Volver a proveedores", fontWeight = FontWeight.Bold)
-                    }
-                }
-
-                item {
-                    SupplierSummaryCard(
-                        supplier = selectedSupplier,
-                        onEdit = {
-                            editingSupplier = selectedSupplier
-                            showSupplierBottomSheet = true
-                        }
-                    )
-                }
-            }
-
-            // =========================================================================
-            // VISTA 2: FORMULARIO DE NUEVO PEDIDO / COMPRA (PURCHASE_NEW)
-            // =========================================================================
-            if (viewMode == PurchasesViewMode.PURCHASE_NEW && selectedSupplier != null) {
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 8.dp,
+                    bottom = 100.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 if (!state.editingPurchaseId.isNullOrBlank()) {
                     item {
                         Card(
@@ -408,7 +222,10 @@ fun PurchasesScreen(
                                     )
                                 }
                                 OutlinedButton(
-                                    onClick = { viewModel.clearDraft() }
+                                    onClick = {
+                                        viewModel.clearDraft()
+                                        onGoToHistory()
+                                    }
                                 ) {
                                     Text("✕ Cancelar", style = MaterialTheme.typography.labelSmall)
                                 }
@@ -431,13 +248,12 @@ fun PurchasesScreen(
                             color = MaterialTheme.colorScheme.primary
                         )
                         TextButton(
-                            onClick = { viewMode = PurchasesViewMode.PURCHASE_HISTORY }
+                            onClick = onGoToHistory
                         ) {
                             Text("Ver Historial")
                         }
                     }
 
-                    // BUSCADOR / ESCÁNER RÁPIDO DIRECTO EN PANTALLA
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
                         value = productSearchQuery,
@@ -463,7 +279,6 @@ fun PurchasesScreen(
                         shape = MaterialTheme.shapes.large
                     )
 
-                    // SUGERENCIAS DE AUTOCOMPLETADO DIRECTO
                     if (productSuggestions.isNotEmpty()) {
                         Card(
                             colors = CardDefaults.cardColors(
@@ -477,7 +292,7 @@ fun PurchasesScreen(
                             Column(modifier = Modifier.padding(8.dp)) {
                                 productSuggestions.forEach { product ->
                                     val isSupplierHabitual =
-                                        selectedSupplier?.id?.isNotBlank() == true && product.lastSupplierId == selectedSupplier.id
+                                        product.lastSupplierId == selectedSupplier.id
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -621,7 +436,6 @@ fun PurchasesScreen(
                     }
                 }
 
-                // TARJETAS INTERACTIVAS DEL CARRITO CON EDICIÓN DINÁMICA
                 items(
                     cartItems,
                     key = { "cart-${it.productId}" }
@@ -656,7 +470,7 @@ fun PurchasesScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(28.dp),
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                textAlign = TextAlign.Center
                             )
                         }
                     }
@@ -723,7 +537,6 @@ fun PurchasesScreen(
                                     )
                                 }
 
-                                // DESCUENTO TOTAL DE ORDEN
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -937,120 +750,10 @@ fun PurchasesScreen(
                 }
             }
 
-            // =========================================================================
-            // VISTA 3: HISTORIAL DE PEDIDOS CON PAGINACIÓN (PURCHASE_HISTORY)
-            // =========================================================================
-            if (viewMode == PurchasesViewMode.PURCHASE_HISTORY && selectedSupplier != null) {
-                item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "Historial de Pedidos",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        TextButton(
-                            onClick = {
-                                viewModel.clearDraft()
-                                viewMode = PurchasesViewMode.PURCHASE_NEW
-                            }
-                        ) {
-                            Text("+ Nuevo Pedido")
-                        }
-                    }
-                }
-
-                val supplierPurchases = state.supplierPurchases
-
-                if (supplierPurchases.isEmpty() && !state.isLoading) {
-                    item {
-                        Card(
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                            ),
-                            shape = MaterialTheme.shapes.large,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(20.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    "Todavía no hay compras registradas para este proveedor.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Button(
-                                    onClick = {
-                                        viewModel.clearDraft()
-                                        viewMode = PurchasesViewMode.PURCHASE_NEW
-                                    },
-                                    modifier = Modifier.padding(top = 8.dp)
-                                ) {
-                                    Text("Crear Primer Pedido")
-                                }
-                            }
-                        }
-                    }
-                }
-
-                items(supplierPurchases, key = { "purchase-${it.docId}" }) { purchase ->
-                    PurchaseHistoryCard(
-                        purchase = purchase,
-                        isBeingEdited = state.editingPurchaseId == purchase.docId,
-                        busy = state.isActionInProgress,
-                        onViewDetail = {
-                            if (purchase.status == PurchaseStatus.DRAFT) {
-                                showQuoteFor = purchase
-                            } else {
-                                showDetailModalFor = purchase
-                            }
-                        },
-                        onResume = {
-                            viewModel.loadPurchaseForEditing(purchase)
-                            viewMode = PurchasesViewMode.PURCHASE_NEW
-                        },
-                        onReceive = {
-                            showReceiveFor = purchase
-                        },
-                        onPay = { showPaymentFor = purchase }
-                    )
-                }
-
-                if (state.hasMoreSupplierPurchases) {
-                    item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            OutlinedButton(
-                                onClick = {
-                                    viewModel.loadMoreSupplierPurchases(selectedSupplier.id)
-                                },
-                                shape = MaterialTheme.shapes.large,
-                                modifier = Modifier.fillMaxWidth(0.8f)
-                            ) {
-                                Text("Cargar más pedidos")
-                            }
-                        }
-                    }
-                }
-            }
-            } // Cierra LazyColumn
-
-            androidx.compose.animation.AnimatedVisibility(
-                visible = viewMode == PurchasesViewMode.PURCHASE_NEW && cartItems.isNotEmpty() && !isSummaryVisible.value,
-                enter = androidx.compose.animation.slideInVertically(initialOffsetY = { it }),
-                exit = androidx.compose.animation.slideOutVertically(targetOffsetY = { it }),
+            AnimatedVisibility(
+                visible = cartItems.isNotEmpty() && !isSummaryVisible.value,
+                enter = slideInVertically(initialOffsetY = { it }),
+                exit = slideOutVertically(targetOffsetY = { it }),
                 modifier = Modifier.align(Alignment.BottomCenter)
             ) {
                 Surface(
@@ -1100,45 +803,19 @@ fun PurchasesScreen(
                     }
                 }
             }
-        } // Cierra Box
-    } // Cierra FinancePage
-
-// =========================================================================
-// BOTTOM SHEETS DE LA PANTALLA
-// =========================================================================
-
-    if (showSupplierBottomSheet) {
-        SupplierBottomSheet(
-            supplier = editingSupplier,
-            onDismiss = { showSupplierBottomSheet = false },
-            onSave = { name, contact ->
-                viewModel.saveSupplier(
-                    Supplier(
-                        id = editingSupplier?.id.orEmpty(),
-                        name = name,
-                        contact = contact,
-                        currentBalance = editingSupplier?.currentBalance ?: 0.0
-                    )
-                )
-                showSupplierBottomSheet = false
-            }
-        )
+        }
     }
 
-
-
     showQuoteFor?.let { purchase ->
-        val supp = state.suppliers.find { it.id == purchase.supplierId } ?: selectedSupplier
+        val supp = selectedSupplier
         PurchaseQuoteBottomSheet(
             purchase = purchase,
-            supplierName = supp?.name.orEmpty(),
-            supplierContact = supp?.contact.orEmpty(),
+            supplierName = supp.name,
+            supplierContact = supp.contact,
             busy = state.isActionInProgress,
             onDismiss = { showQuoteFor = null },
             onEditInScreen = if (purchase.status == PurchaseStatus.DRAFT) {
                 {
-                    viewModel.loadPurchaseForEditing(purchase)
-                    viewMode = PurchasesViewMode.PURCHASE_NEW
                     showQuoteFor = null
                 }
             } else null,
@@ -1158,10 +835,10 @@ fun PurchasesScreen(
     }
 
     showReceiveFor?.let { purchase ->
-        val supp = state.suppliers.find { it.id == purchase.supplierId } ?: selectedSupplier
+        val supp = selectedSupplier
         PurchaseDetailBottomSheet(
             purchase = purchase,
-            supplierName = supp?.name.orEmpty(),
+            supplierName = supp.name,
             busy = state.isActionInProgress,
             onDismiss = { showReceiveFor = null },
             onConfirmReceive = { initialPaid, paymentMethods, selectedDate ->
@@ -1183,10 +860,7 @@ fun PurchasesScreen(
                     viewModel.confirmPurchase(purchaseToConfirm)
                 }
             },
-            onRegisterPayment = null,
             onEditInScreen = {
-                viewModel.loadPurchaseForEditing(purchase)
-                viewMode = PurchasesViewMode.PURCHASE_NEW
                 showReceiveFor = null
             }
         )
@@ -1209,44 +883,6 @@ fun PurchasesScreen(
         )
     }
 
-    showDetailModalFor?.let { purchase ->
-        val supp = state.suppliers.find { it.id == purchase.supplierId } ?: selectedSupplier
-        PurchaseDetailBottomSheet(
-            purchase = purchase,
-            supplierName = supp?.name.orEmpty(),
-            busy = state.isActionInProgress,
-            onDismiss = { showDetailModalFor = null },
-            onConfirmReceive = null,
-            onRegisterPayment = { amount, methods, selectedDate ->
-                viewModel.registerPurchasePayment(
-                    purchase.docId,
-                    purchase.supplierId,
-                    amount,
-                    methods,
-                    selectedDate
-                )
-                showDetailModalFor = null
-            }
-        )
-    }
-
-    showPaymentFor?.let { purchase ->
-        PurchasePaymentBottomSheet(
-            purchase = purchase,
-            busy = state.isActionInProgress,
-            onDismiss = { showPaymentFor = null },
-            onPay = { amount, methods ->
-                viewModel.registerPurchasePayment(
-                    purchase.docId,
-                    purchase.supplierId,
-                    amount,
-                    methods
-                )
-                showPaymentFor = null
-            }
-        )
-    }
-
     showDeleteConfirmFor?.let { purchase ->
         DeleteDraftConfirmBottomSheet(
             purchase = purchase,
@@ -1254,6 +890,7 @@ fun PurchasesScreen(
             onConfirmDelete = {
                 viewModel.deletePurchaseDraft(purchase.docId)
                 showDeleteConfirmFor = null
+                onGoToHistory()
             }
         )
     }
@@ -1270,10 +907,6 @@ private fun formatInputNumber(value: Double?): String {
         String.format(java.util.Locale.US, "%.2f", rounded).trimEnd('0').trimEnd('.')
     }
 }
-
-// =========================================================================
-// TARJETA INTERACTIVA DE ÍTEM DEL CARRITO CON EDICIÓN DIRECTA Y STEPPERS
-// =========================================================================
 
 @Composable
 private fun NumericStepperField(
@@ -1444,7 +1077,6 @@ private fun InteractiveCartItemCard(
                 }
             }
 
-            // CONMUTADOR POR UNIDAD / POR BULTO
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
                     selected = !isBulk,
@@ -1678,7 +1310,6 @@ private fun InteractiveCartItemCard(
                 }
             }
 
-            // CONTROLES DE DESCUENTO POR ÍTEM (% / $)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1750,7 +1381,6 @@ private fun InteractiveCartItemCard(
                 )
             }
 
-            // BANDEROLA DE SUBTOTAL DEL ÍTEM
             Surface(
                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f),
                 shape = RoundedCornerShape(8.dp),
@@ -1795,572 +1425,6 @@ private fun InteractiveCartItemCard(
         }
     }
 }
-
-// =========================================================================
-// TARJETAS Y COMPONENTES SECUNDARIOS
-// =========================================================================
-
-private fun getSupplierInitials(name: String): String {
-    val parts = name.split(" ").filter(String::isNotBlank)
-    return when {
-        parts.size >= 2 -> (parts[0].take(1) + parts[1].take(1)).uppercase()
-        parts.size == 1 -> parts[0].take(2).uppercase()
-        else -> "P"
-    }
-}
-
-@Composable
-private fun SupplierListItemCard(
-    supplier: Supplier,
-    onClick: () -> Unit,
-    onEdit: () -> Unit
-) {
-    val isDebtor = supplier.currentBalance > 0
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        ),
-        shape = MaterialTheme.shapes.large,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .background(
-                                color = if (isDebtor) MaterialTheme.colorScheme.errorContainer
-                                else MaterialTheme.colorScheme.primaryContainer,
-                                shape = CircleShape
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = getSupplierInitials(supplier.name),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isDebtor) MaterialTheme.colorScheme.onErrorContainer
-                            else MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            text = supplier.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        if (supplier.contact.isNotBlank()) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    Icons.Default.Phone,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(12.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    text = supplier.contact,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onEdit) {
-                        Icon(
-                            Icons.Default.Edit,
-                            contentDescription = "Editar",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = "Saldo",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = money(supplier.currentBalance),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = if (isDebtor) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                    )
-                }
-
-                val hasCredit = supplier.currentBalance < -0.001
-                val badgeText = when {
-                    isDebtor -> "DEUDOR"
-                    hasCredit -> "A FAVOR"
-                    else -> "AL DÍA"
-                }
-
-                Surface(
-                    shape = CircleShape,
-                    color = if (isDebtor) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer
-                ) {
-                    Text(
-                        text = badgeText,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isDebtor) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SupplierSummaryCard(
-    supplier: Supplier,
-    onEdit: () -> Unit
-) {
-    val isDebtor = supplier.currentBalance > 0
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = if (isDebtor) MaterialTheme.colorScheme.errorContainer
-            else MaterialTheme.colorScheme.primaryContainer
-        ),
-        shape = MaterialTheme.shapes.large,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .background(
-                                color = if (isDebtor) MaterialTheme.colorScheme.error
-                                else MaterialTheme.colorScheme.primary,
-                                shape = CircleShape
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = getSupplierInitials(supplier.name),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isDebtor) MaterialTheme.colorScheme.onError
-                            else MaterialTheme.colorScheme.onPrimary
-                        )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            text = supplier.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isDebtor) MaterialTheme.colorScheme.onErrorContainer
-                            else MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        if (supplier.contact.isNotBlank()) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    Icons.Default.Phone,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(14.dp),
-                                    tint = if (isDebtor) MaterialTheme.colorScheme.onErrorContainer.copy(
-                                        alpha = 0.7f
-                                    )
-                                    else MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    text = supplier.contact,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (isDebtor) MaterialTheme.colorScheme.onErrorContainer.copy(
-                                        alpha = 0.8f
-                                    )
-                                    else MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val hasCredit = supplier.currentBalance < -0.001
-                    val badgeText = when {
-                        isDebtor -> "DEUDOR"
-                        hasCredit -> "A FAVOR"
-                        else -> "AL DÍA"
-                    }
-                    Surface(
-                        shape = CircleShape,
-                        color = if (isDebtor) MaterialTheme.colorScheme.error
-                        else MaterialTheme.colorScheme.primary
-                    ) {
-                        Text(
-                            text = badgeText,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isDebtor) MaterialTheme.colorScheme.onError
-                            else MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                        )
-                    }
-                    IconButton(onClick = onEdit) {
-                        Icon(
-                            Icons.Default.Edit,
-                            contentDescription = "Editar",
-                            tint = if (isDebtor) MaterialTheme.colorScheme.onErrorContainer
-                            else MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    }
-                }
-            }
-
-            HorizontalDivider(
-                color = if (isDebtor) MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.2f)
-                else MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.2f)
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Saldo",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (isDebtor) MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f)
-                    else MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                )
-                Text(
-                    text = money(supplier.currentBalance),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = if (isDebtor) MaterialTheme.colorScheme.error
-                    else MaterialTheme.colorScheme.primary
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun PurchaseHistoryCard(
-    purchase: Purchase,
-    isBeingEdited: Boolean,
-    busy: Boolean,
-    onViewDetail: () -> Unit,
-    onResume: () -> Unit,
-    onReceive: () -> Unit,
-    onPay: () -> Unit
-) {
-    OutlinedCard(
-        colors = CardDefaults.outlinedCardColors(
-            containerColor = if (isBeingEdited) MaterialTheme.colorScheme.tertiaryContainer.copy(
-                alpha = 0.2f
-            )
-            else MaterialTheme.colorScheme.surfaceContainerLow
-        ),
-        border = BorderStroke(
-            0.5.dp,
-            if (isBeingEdited) MaterialTheme.colorScheme.tertiary
-            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-        ),
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (purchase.docId.isNotBlank()) {
-                    Text(
-                        purchase.docId,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-                Text(
-                    dateOnly(purchase.createdAt),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            val itemCount = purchase.items.size
-            val totalUnits = purchase.items.sumOf { it.quantity }
-            val hasWeight = purchase.items.any { it.saleWeight }
-            val unitLabel = if (hasWeight) "kg" else "uds"
-            Text(
-                "$itemCount art. (${formatQuantity(totalUnits)} $unitLabel)",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    money(purchase.total),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = if (purchase.status == PurchaseStatus.DRAFT) MaterialTheme.colorScheme.tertiary
-                    else MaterialTheme.colorScheme.primary
-                )
-
-                if (isBeingEdited) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.tertiaryContainer
-                    ) {
-                        Text(
-                            "✏️ Editando",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
-                } else when (purchase.status) {
-                    PurchaseStatus.DRAFT -> {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f)
-                        ) {
-                            Text(
-                                "● Borrador",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
-                    }
-
-                    PurchaseStatus.RECEIVED -> {
-                        if (purchase.debt > 0.0) {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f)
-                            ) {
-                                Text(
-                                    "● Pendiente",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
-                        } else {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                            ) {
-                                Text(
-                                    "● Pagada",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    PurchaseStatus.CANCELLED -> {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest
-                        ) {
-                            Text(
-                                "Cancelada",
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (purchase.status == PurchaseStatus.DRAFT) {
-                    TextButton(
-                        enabled = !busy,
-                        onClick = onViewDetail,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                    ) {
-                        Text("👁️ Ver / Compartir", style = MaterialTheme.typography.labelSmall)
-                    }
-                    Spacer(Modifier.width(4.dp))
-                    OutlinedButton(
-                        enabled = !busy,
-                        onClick = onResume,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                        shape = MaterialTheme.shapes.medium
-                    ) {
-                        Text("✏️ Editar", style = MaterialTheme.typography.labelSmall)
-                    }
-                    Spacer(Modifier.width(4.dp))
-                    OutlinedButton(
-                        enabled = !busy,
-                        onClick = onReceive,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                        shape = MaterialTheme.shapes.medium
-                    ) {
-                        Text(
-                            "📥 Recepcionar",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                } else {
-                    TextButton(
-                        enabled = !busy,
-                        onClick = onViewDetail,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                    ) {
-                        Text("👁️ Ver Detalle", style = MaterialTheme.typography.labelSmall)
-                    }
-                    if (purchase.debt > 0.0) {
-                        Spacer(Modifier.width(4.dp))
-                        OutlinedButton(
-                            enabled = !busy,
-                            onClick = onPay,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                            shape = MaterialTheme.shapes.medium
-                        ) {
-                            Text(
-                                "💳 Abonar",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-// =========================================================================
-// MODALES BOTTOM SHEET (CON SOPORTE PARA PAGOS MIXTOS MULTI-MEDIO)
-// =========================================================================
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SupplierBottomSheet(
-    supplier: Supplier?,
-    onDismiss: () -> Unit,
-    onSave: (String, String) -> Unit
-) {
-    var name by remember(supplier) { mutableStateOf(supplier?.name.orEmpty()) }
-    var contact by remember(supplier) { mutableStateOf(supplier?.contact.orEmpty()) }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                text = if (supplier == null) "Nuevo Proveedor" else "Editar Proveedor",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-            HorizontalDivider()
-
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text("Nombre de la empresa / proveedor") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large
-            )
-            OutlinedTextField(
-                value = contact,
-                onValueChange = { contact = it },
-                label = { Text("Teléfono / Contacto") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large
-            )
-
-            Row(
-                horizontalArrangement = Arrangement.End,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp)
-            ) {
-                TextButton(onClick = onDismiss) { Text("Cancelar") }
-                Spacer(Modifier.width(8.dp))
-                Button(
-                    enabled = name.isNotBlank(),
-                    onClick = { onSave(name.trim(), contact.trim()) },
-                    shape = MaterialTheme.shapes.large
-                ) {
-                    Text("Guardar")
-                }
-            }
-        }
-    }
-}
-
-
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -2593,7 +1657,6 @@ private fun PurchaseQuoteBottomSheet(
     }
 }
 
-// BOTTOM SHEET CON SOPORTE COMPLETO PARA PAGOS MIXTOS (Efectivo, Transferencia, Tarjeta, QR)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PurchaseDetailBottomSheet(
@@ -2602,11 +1665,9 @@ private fun PurchaseDetailBottomSheet(
     busy: Boolean,
     onDismiss: () -> Unit,
     onConfirmReceive: ((Double, List<PaymentMethod>, Long) -> Unit)?,
-    onRegisterPayment: ((Double, List<PaymentMethod>, Long) -> Unit)?,
     onEditInScreen: (() -> Unit)? = null
 ) {
     val isDraft = purchase.status == PurchaseStatus.DRAFT
-    val hasPendingDebt = purchase.debt > 0.0
 
     var cashAmountText by remember(purchase.docId) { mutableStateOf("") }
     var transferAmountText by remember(purchase.docId) { mutableStateOf("") }
@@ -2620,7 +1681,7 @@ private fun PurchaseDetailBottomSheet(
     val qr = qrAmountText.toDoubleOrNull() ?: 0.0
 
     val totalPaymentCalculated = cash + transfer + card + qr
-    val targetTotal = if (isDraft) purchase.total else purchase.debt
+    val targetTotal = purchase.total
 
     val paymentMethods = remember(cash, transfer, card, qr) {
         listOf(
@@ -2632,12 +1693,6 @@ private fun PurchaseDetailBottomSheet(
     }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    val modalTitle = when {
-        isDraft -> "Recepcionar Pedido a Stock"
-        hasPendingDebt -> "Abonar Saldo de Compra"
-        else -> "Detalle de Compra"
-    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -2651,7 +1706,7 @@ private fun PurchaseDetailBottomSheet(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                modalTitle,
+                "Recepcionar Pedido a Stock",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
@@ -2771,145 +1826,98 @@ private fun PurchaseDetailBottomSheet(
                 )
             }
 
-            if (!isDraft) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Monto pagado", style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        money(purchase.payed),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Saldo pendiente", style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        money(purchase.debt),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = if (purchase.debt > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                    )
-                }
+            Text(
+                "Desglose de Pago (Efectivo / Transferencia / Tarjeta / QR):",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = cashAmountText,
+                    onValueChange = { cashAmountText = it },
+                    label = { Text("Efectivo") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                    shape = MaterialTheme.shapes.large
+                )
+                OutlinedTextField(
+                    value = transferAmountText,
+                    onValueChange = { transferAmountText = it },
+                    label = { Text("Transferencia") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                    shape = MaterialTheme.shapes.large
+                )
             }
 
-            if (!isDraft && !hasPendingDebt) {
-                Row(
-                    horizontalArrangement = Arrangement.End,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp)
-                ) {
-                    Button(onClick = onDismiss, shape = MaterialTheme.shapes.large) {
-                        Text("Cerrar")
-                    }
-                }
-            } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = cardAmountText,
+                    onValueChange = { cardAmountText = it },
+                    label = { Text("Tarjeta") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                    shape = MaterialTheme.shapes.large
+                )
+                OutlinedTextField(
+                    value = qrAmountText,
+                    onValueChange = { qrAmountText = it },
+                    label = { Text("QR") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                    shape = MaterialTheme.shapes.large
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
-                    "Desglose de Pago (Efectivo / Transferencia / Tarjeta / QR):",
-                    style = MaterialTheme.typography.labelSmall,
+                    "Total Abonado Ahora:",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    money(totalPaymentCalculated),
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.primary
                 )
+            }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = cashAmountText,
-                        onValueChange = { cashAmountText = it },
-                        label = { Text("Efectivo") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.large
-                    )
-                    OutlinedTextField(
-                        value = transferAmountText,
-                        onValueChange = { transferAmountText = it },
-                        label = { Text("Transferencia") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.large
-                    )
-                }
+            val remainingDebt = targetTotal - totalPaymentCalculated
+            Text(
+                "Saldo: ${money(remainingDebt)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = if (remainingDebt > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+            )
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = cardAmountText,
-                        onValueChange = { cardAmountText = it },
-                        label = { Text("Tarjeta") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.large
-                    )
-                    OutlinedTextField(
-                        value = qrAmountText,
-                        onValueChange = { qrAmountText = it },
-                        label = { Text("QR") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.large
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+            Row(
+                horizontalArrangement = Arrangement.End,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                TextButton(onClick = onDismiss) { Text("Cancelar") }
+                Spacer(Modifier.width(8.dp))
+                Button(
+                    enabled = !busy && totalPaymentCalculated >= 0.0 && (isDraft || totalPaymentCalculated > 0.0),
+                    onClick = {
+                        onConfirmReceive?.invoke(
+                            totalPaymentCalculated,
+                            paymentMethods,
+                            paymentDate
+                        )
+                    },
+                    shape = MaterialTheme.shapes.large
                 ) {
-                    Text(
-                        "Total Abonado Ahora:",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        money(totalPaymentCalculated),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-
-                val remainingDebt = targetTotal - totalPaymentCalculated
-                Text(
-                    "Saldo: ${money(remainingDebt)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (remainingDebt > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                )
-
-                Row(
-                    horizontalArrangement = Arrangement.End,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    TextButton(onClick = onDismiss) { Text("Cancelar") }
-                    Spacer(Modifier.width(8.dp))
-                    Button(
-                        enabled = !busy && totalPaymentCalculated >= 0.0 && (isDraft || totalPaymentCalculated > 0.0),
-                        onClick = {
-                            if (isDraft) {
-                                onConfirmReceive?.invoke(
-                                    totalPaymentCalculated,
-                                    paymentMethods,
-                                    paymentDate
-                                )
-                            } else {
-                                onRegisterPayment?.invoke(
-                                    totalPaymentCalculated,
-                                    paymentMethods,
-                                    paymentDate
-                                )
-                            }
-                        },
-                        shape = MaterialTheme.shapes.large
-                    ) {
-                        Text(if (isDraft) "Confirmar Recepción e Ingresar" else "Registrar Pago")
-                    }
+                    Text("Confirmar Recepción e Ingresar")
                 }
             }
         }
@@ -3015,172 +2023,6 @@ private fun CostReviewBottomSheet(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PurchasePaymentBottomSheet(
-    purchase: Purchase,
-    busy: Boolean,
-    onDismiss: () -> Unit,
-    onPay: (Double, List<PaymentMethod>) -> Unit
-) {
-    var cashText by remember(purchase.docId) { mutableStateOf("") }
-    var transferText by remember(purchase.docId) { mutableStateOf("") }
-    var cardText by remember(purchase.docId) { mutableStateOf("") }
-    var qrText by remember(purchase.docId) { mutableStateOf("") }
-
-    val cash = cashText.toDoubleOrNull() ?: 0.0
-    val transfer = transferText.toDoubleOrNull() ?: 0.0
-    val card = cardText.toDoubleOrNull() ?: 0.0
-    val qr = qrText.toDoubleOrNull() ?: 0.0
-
-    val totalCalculated = cash + transfer + card + qr
-    val paymentMethods = remember(cash, transfer, card, qr) {
-        listOf(
-            PaymentMethod(PaymentType.CASH, cash),
-            PaymentMethod(PaymentType.TRANSFER, transfer),
-            PaymentMethod(PaymentType.CARD, card),
-            PaymentMethod(PaymentType.QR, qr)
-        ).filter { it.amount > 0.0 }
-    }
-
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                "Pagar Compra a Proveedor",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-
-            HorizontalDivider()
-
-            Text(
-                "Deuda pendiente: ${money(purchase.debt)}",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.error
-            )
-
-            if (purchase.debt <= 0) {
-                Text(
-                    "No hay saldo pendiente por abonar.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Row(
-                    horizontalArrangement = Arrangement.End,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp)
-                ) {
-                    Button(onClick = onDismiss, shape = MaterialTheme.shapes.large) {
-                        Text("Cerrar")
-                    }
-                }
-            } else {
-                Text(
-                    "Ingresa los importes por medio de pago:",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold
-                )
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = cashText,
-                        onValueChange = { cashText = it },
-                        label = { Text("Efectivo") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.large
-                    )
-                    OutlinedTextField(
-                        value = transferText,
-                        onValueChange = { transferText = it },
-                        label = { Text("Transferencia") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.large
-                    )
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = cardText,
-                        onValueChange = { cardText = it },
-                        label = { Text("Tarjeta") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.large
-                    )
-                    OutlinedTextField(
-                        value = qrText,
-                        onValueChange = { qrText = it },
-                        label = { Text("QR") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.large
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        "Total Abonado:",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        money(totalCalculated),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-
-                val remainingDebt = purchase.debt - totalCalculated
-                Text(
-                    "Saldo: ${money(remainingDebt)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (remainingDebt > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                )
-
-                Row(
-                    horizontalArrangement = Arrangement.End,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp)
-                ) {
-                    TextButton(onClick = onDismiss) { Text("Cancelar") }
-                    Spacer(Modifier.width(8.dp))
-                    Button(
-                        enabled = !busy && totalCalculated > 0.0,
-                        onClick = { onPay(totalCalculated, paymentMethods) },
-                        shape = MaterialTheme.shapes.large
-                    ) {
-                        Text("Registrar Pago")
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
 private fun DeleteDraftConfirmBottomSheet(
     purchase: Purchase,
     onDismiss: () -> Unit,
@@ -3234,10 +2076,6 @@ private fun DeleteDraftConfirmBottomSheet(
         }
     }
 }
-
-// =========================================================================
-// FUNCIONES AUXILIARES DE CÁLCULO Y CONSTRUCCIÓN
-// =========================================================================
 
 private fun addFastProductToDraft(product: Product, viewModel: FinanceViewModel) {
     val rawCost = roundMoney(product.cost.toDouble())

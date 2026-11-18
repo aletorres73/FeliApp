@@ -18,7 +18,13 @@ object NavPromotions
 object NavLedger
 
 @Serializable
-object NavPurchases
+object NavSuppliers
+
+@Serializable
+object NavSupplierHistory
+
+@Serializable
+object NavNewPurchase
 
 @Serializable
 object NavExpenses

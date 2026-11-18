@@ -40,7 +40,9 @@ import com.feliapp.ui.screens.finance.CustomerLedgerScreen
 import com.feliapp.ui.screens.finance.ExpensesScreen
 import com.feliapp.ui.screens.finance.FinanceDashboardScreen
 import com.feliapp.ui.screens.finance.NotificationsScreen
-import com.feliapp.ui.screens.finance.PurchasesScreen
+import com.feliapp.ui.screens.finance.purchases.NewPurchaseScreen
+import com.feliapp.ui.screens.finance.purchases.PurchaseHistoryScreen
+import com.feliapp.ui.screens.finance.purchases.SupplierListScreen
 import com.feliapp.ui.screens.orders.orderDraft.NewOrderScreen
 import com.feliapp.ui.screens.orders.ordersPendings.OrderPendingScreen
 import com.feliapp.ui.screens.promotions.PromotionsScreen
@@ -85,7 +87,9 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
         currentRouteName?.contains("NavDashboard") == true -> NavDashboard
         currentRouteName?.contains("NavOrder") == true -> NavOrder
         currentRouteName?.contains("NavLedger") == true -> NavLedger
-        currentRouteName?.contains("NavPurchases") == true -> NavPurchases
+        currentRouteName?.contains("NavSuppliers") == true -> NavSuppliers
+        currentRouteName?.contains("NavSupplierHistory") == true -> NavSupplierHistory
+        currentRouteName?.contains("NavNewPurchase") == true -> NavNewPurchase
         currentRouteName?.contains("NavExpenses") == true -> NavExpenses
         currentRouteName?.contains("NavNotifications") == true -> NavNotifications
         currentRouteName?.contains("NavRestockReport") == true -> NavRestockReport
@@ -175,7 +179,7 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
                     onGoToProduct = { product ->
                         navController.navigate(NavEditProduct(productId = product.id))
                     },
-                    onGoToPurchases = { navController.navigate(NavPurchases) },
+                    onGoToPurchases = { navController.navigate(NavSuppliers) },
                     rotationSettings = settings,
                     recentSalesMap = recentSalesMap
                 )
@@ -245,8 +249,31 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
             composable<NavLedger> {
                 CustomerLedgerScreen(onBack = null)
             }
-            composable<NavPurchases> {
-                PurchasesScreen(onBack = { navController.popBackStack() })
+            composable<NavSuppliers> {
+                SupplierListScreen(
+                    onBack = { navController.popBackStack() },
+                    onSupplierSelected = {
+                        navController.navigate(NavSupplierHistory)
+                    }
+                )
+            }
+            composable<NavSupplierHistory> {
+                PurchaseHistoryScreen(
+                    onBack = { navController.popBackStack() },
+                    onNewPurchase = {
+                        navController.navigate(NavNewPurchase)
+                    }
+                )
+            }
+            composable<NavNewPurchase> {
+                NewPurchaseScreen(
+                    onBack = { navController.popBackStack() },
+                    onGoToHistory = {
+                        navController.navigate(NavSupplierHistory) {
+                            popUpTo(NavSupplierHistory) { inclusive = true }
+                        }
+                    }
+                )
             }
             composable<NavExpenses> {
                 ExpensesScreen(onBack = { navController.popBackStack() })

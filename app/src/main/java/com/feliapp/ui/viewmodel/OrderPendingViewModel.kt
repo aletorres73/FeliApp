@@ -9,10 +9,10 @@ import com.feliapp.domain.model.order.OrderFilter
 import com.feliapp.domain.model.order.OrderModel
 import com.feliapp.domain.model.order.OrderPayStatus
 import com.feliapp.domain.model.order.OrderQueryConfig
-import com.feliapp.domain.model.order.PaymentMethod
+
 import com.feliapp.domain.usescases.order.GetAllCustomers
 import com.feliapp.domain.usescases.order.LoadNextOrdersPageUseCase
-import com.feliapp.domain.usescases.order.PayOrderUseCase
+
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,7 +28,6 @@ import javax.inject.Inject
 @HiltViewModel
 class OrderPendingViewModel @Inject constructor(
     private val loadNextPage: LoadNextOrdersPageUseCase,
-    private val payOrderUseCase: PayOrderUseCase,
     private val getAllCustomers: GetAllCustomers
 ) : ViewModel() {
 
@@ -127,7 +126,7 @@ class OrderPendingViewModel @Inject constructor(
         }
     }
 
-    private fun updatePayState(newState: OrderPayStatus, orderId: Int, payed: Double) {
+    fun updatePayState(newState: OrderPayStatus, orderId: Int, payed: Double) {
         viewModelScope.launch {
             val updatedOrders = _state.value.orders.map { order ->
                 if (order.id == orderId) {
@@ -137,38 +136,6 @@ class OrderPendingViewModel @Inject constructor(
                 }
             }
             _state.update { it.copy(orders = updatedOrders) }
-
-        }
-    }
-
-    fun updateOrder(order: OrderModel, amountPaid: Double, paymentMethod: List<PaymentMethod>) {
-        viewModelScope.launch {
-            _state.update { it.copy(loading = true) }
-
-            // Llamamos al nuevo flujo que descuenta deuda y crea transacción
-            val result = payOrderUseCase(order, amountPaid, paymentMethod)
-
-            if (result) {
-                // Actualizamos la lista local para que la UI cambie al instante
-                val updatedOrders = _state.value.orders.map {
-                    if (it.docId == order.docId) {
-                        val newPayed = it.payed + amountPaid
-                        it.copy(
-                            payStatus = if (newPayed >= it.total) OrderPayStatus.PAID else OrderPayStatus.PENDING,
-                            payed = newPayed
-                        )
-                    } else it
-                }
-                _state.update {
-                    it.copy(
-                        orders = updatedOrders,
-                        message = "Pago registrado y deuda actualizada"
-                    )
-                }
-            } else {
-                _state.update { it.copy(message = "Error al procesar el pago") }
-            }
-            _state.update { it.copy(loading = false) }
         }
     }
 
