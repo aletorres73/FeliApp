@@ -52,6 +52,7 @@ import com.feliapp.ui.screens.stock.products.HomeScreen
 import com.feliapp.ui.screens.stock.products.RestockReportScreen
 import com.feliapp.ui.screens.update.AppUpdateDialog
 import com.feliapp.ui.screens.update.AppUpdateViewModel
+import com.feliapp.ui.viewmodel.FinanceViewModel
 import com.feliapp.ui.viewmodel.HomeViewModel
 import com.feliapp.ui.viewmodel.OrderViewModel
 
@@ -76,6 +77,8 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
 
     val homeVm: HomeViewModel = hiltViewModel()
     val homeState by homeVm.state.collectAsState()
+
+    val financeVm: FinanceViewModel = hiltViewModel()
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRouteName = navBackStackEntry?.destination?.route
@@ -247,18 +250,26 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
                 })
             }
             composable<NavLedger> {
-                CustomerLedgerScreen(onBack = null)
+                CustomerLedgerScreen(
+                    viewModel = financeVm,
+                    onBack = null
+                )
             }
             composable<NavSuppliers> {
                 SupplierListScreen(
+                    viewModel = financeVm,
                     onBack = { navController.popBackStack() },
                     onSupplierSelected = {
                         navController.navigate(NavSupplierHistory)
+                    },
+                    onNewPurchase = {
+                        navController.navigate(NavNewPurchase)
                     }
                 )
             }
             composable<NavSupplierHistory> {
                 PurchaseHistoryScreen(
+                    viewModel = financeVm,
                     onBack = { navController.popBackStack() },
                     onNewPurchase = {
                         navController.navigate(NavNewPurchase)
@@ -267,6 +278,7 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
             }
             composable<NavNewPurchase> {
                 NewPurchaseScreen(
+                    viewModel = financeVm,
                     onBack = { navController.popBackStack() },
                     onGoToHistory = {
                         navController.navigate(NavSupplierHistory) {
@@ -276,10 +288,14 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
                 )
             }
             composable<NavExpenses> {
-                ExpensesScreen(onBack = { navController.popBackStack() })
+                ExpensesScreen(
+                    viewModel = financeVm,
+                    onBack = { navController.popBackStack() }
+                )
             }
             composable<NavDashboard> {
                 FinanceDashboardScreen(
+                    viewModel = financeVm,
                     onBack = null,
                     onNavigateToExpenses = { navController.navigate(NavExpenses) },
                     onNavigateToLedger = {
@@ -294,7 +310,10 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
                 )
             }
             composable<NavNotifications> {
-                NotificationsScreen(onBack = { navController.popBackStack() })
+                NotificationsScreen(
+                    viewModel = financeVm,
+                    onBack = { navController.popBackStack() }
+                )
             }
             composable<NavRotationSettings> {
                 com.feliapp.ui.screens.settings.RotationSettingsScreen(onBack = { navController.popBackStack() })

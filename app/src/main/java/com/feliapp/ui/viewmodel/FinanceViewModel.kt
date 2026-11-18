@@ -60,7 +60,8 @@ class FinanceViewModel @Inject constructor(
         val error: String? = null,
         val message: String? = null,
         val rotationSettings: RotationSettings = RotationSettings(),
-        val initialDashboardRange: String = "TODAY"
+        val initialDashboardRange: String = "TODAY",
+        val supplierTabIndex: Int = 0
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -97,6 +98,10 @@ class FinanceViewModel @Inject constructor(
 
     fun setOnlyDebtorsFilter(enabled: Boolean) {
         _state.update { it.copy(onlyDebtorsFilter = enabled) }
+    }
+
+    fun setSupplierTabIndex(index: Int) {
+        _state.update { it.copy(supplierTabIndex = index) }
     }
 
     fun selectCustomer(customer: Customer) {

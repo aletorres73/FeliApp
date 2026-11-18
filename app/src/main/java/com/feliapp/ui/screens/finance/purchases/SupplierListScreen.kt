@@ -19,10 +19,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -33,7 +36,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRowDefaults.SecondaryIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -47,24 +53,34 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.feliapp.domain.model.finance.Purchase
+import com.feliapp.domain.model.finance.PurchaseStatus
 import com.feliapp.domain.model.finance.Supplier
 import com.feliapp.ui.screens.finance.FinanceFeedback
 import com.feliapp.ui.screens.finance.FinancePage
+import com.feliapp.ui.screens.finance.dateOnly
+import com.feliapp.ui.screens.finance.formatQuantity
 import com.feliapp.ui.screens.finance.money
 import com.feliapp.ui.viewmodel.FinanceViewModel
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SupplierListScreen(
     viewModel: FinanceViewModel = hiltViewModel(),
     onBack: () -> Unit,
-    onSupplierSelected: () -> Unit
+    onSupplierSelected: () -> Unit,
+    onNewPurchase: () -> Unit
 ) {
     val state by viewModel.state.collectAsState()
     var supplierSearchQuery by remember { mutableStateOf("") }
     var showSupplierBottomSheet by remember { mutableStateOf(false) }
     var editingSupplier by remember { mutableStateOf<Supplier?>(null) }
+
+    var showDeleteDraftDialog by remember { mutableStateOf<Purchase?>(null) }
+    val tabIndex = state.supplierTabIndex
 
     LaunchedEffect(Unit) { viewModel.loadPurchases() }
 
@@ -76,137 +92,249 @@ fun SupplierListScreen(
         }
     }
 
+    val pendingDrafts = remember(state.purchases) {
+        state.purchases.filter { it.status == PurchaseStatus.DRAFT }
+    }
+
     FinancePage("Compras y Proveedores", onBack) { modifier ->
         Box(modifier = modifier) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 8.dp,
-                    bottom = 100.dp
-                ),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                if (state.error != null || state.message != null || state.isLoading) {
-                    item {
-                        FinanceFeedback(state)
+            Column(modifier = Modifier.fillMaxSize()) {
+                SecondaryTabRow(
+                    selectedTabIndex = tabIndex,
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.primary,
+                    indicator = {
+                        SecondaryIndicator(
+                            Modifier.tabIndicatorOffset(tabIndex),
+                            color = MaterialTheme.colorScheme.primary
+                        )
                     }
-                }
-
-                item {
-                    OutlinedTextField(
-                        value = supplierSearchQuery,
-                        onValueChange = { supplierSearchQuery = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Buscar proveedor") },
-                        placeholder = { Text("Escribe nombre o contacto...") },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Default.Search,
-                                contentDescription = "Buscar",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        },
-                        trailingIcon = {
-                            if (supplierSearchQuery.isNotEmpty()) {
-                                IconButton(onClick = { supplierSearchQuery = "" }) {
-                                    Icon(Icons.Default.Clear, contentDescription = "Limpiar")
+                ) {
+                    Tab(
+                        selected = tabIndex == 0,
+                        onClick = { viewModel.setSupplierTabIndex(0) },
+                        text = { Text("Proveedores", fontWeight = FontWeight.Bold) }
+                    )
+                    Tab(
+                        selected = tabIndex == 1,
+                        onClick = { viewModel.setSupplierTabIndex(1) },
+                        text = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Pendientes", fontWeight = FontWeight.Bold)
+                                if (pendingDrafts.isNotEmpty()) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.errorContainer
+                                    ) {
+                                        Text(
+                                            text = pendingDrafts.size.toString(),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onErrorContainer,
+                                            modifier = Modifier.padding(
+                                                horizontal = 6.dp,
+                                                vertical = 2.dp
+                                            )
+                                        )
+                                    }
                                 }
                             }
-                        },
-                        singleLine = true,
-                        shape = MaterialTheme.shapes.large,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                        )
+                        }
                     )
                 }
 
-                item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                if (tabIndex == 0) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 8.dp,
+                            bottom = 100.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text(
-                            "Registrados (${filteredSuppliers.size})",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-
-                        Button(
-                            onClick = {
-                                editingSupplier = null
-                                showSupplierBottomSheet = true
-                            },
-                            shape = MaterialTheme.shapes.large
-                        ) {
-                            Icon(
-                                Icons.Default.Add,
-                                contentDescription = "Nuevo",
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text("Proveedor")
+                        if (state.error != null || state.message != null || state.isLoading) {
+                            item { FinanceFeedback(state) }
                         }
-                    }
-                }
 
-                if (filteredSuppliers.isEmpty()) {
-                    item {
-                        Card(
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                            ),
-                            shape = MaterialTheme.shapes.large,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(24.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                        item {
+                            OutlinedTextField(
+                                value = supplierSearchQuery,
+                                onValueChange = { supplierSearchQuery = it },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 8.dp),
+                                label = { Text("Buscar proveedor") },
+                                placeholder = { Text("Escribe nombre o contacto...") },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Default.Search,
+                                        contentDescription = "Buscar",
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                },
+                                trailingIcon = {
+                                    if (supplierSearchQuery.isNotEmpty()) {
+                                        IconButton(onClick = { supplierSearchQuery = "" }) {
+                                            Icon(
+                                                Icons.Default.Clear,
+                                                contentDescription = "Limpiar"
+                                            )
+                                        }
+                                    }
+                                },
+                                singleLine = true,
+                                shape = MaterialTheme.shapes.large,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                                )
+                            )
+                        }
+
+                        item {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    "No se encontraron proveedores.",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.SemiBold
+                                    "Registrados (${filteredSuppliers.size})",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
                                 )
-                                Text(
-                                    "Crea un nuevo proveedor para comenzar a registrar sus compras y pedidos.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+
                                 Button(
                                     onClick = {
                                         editingSupplier = null
                                         showSupplierBottomSheet = true
                                     },
-                                    modifier = Modifier.padding(top = 8.dp)
+                                    shape = MaterialTheme.shapes.large
                                 ) {
-                                    Text("+ Crear Proveedor")
+                                    Icon(
+                                        Icons.Default.Add,
+                                        contentDescription = "Nuevo",
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Proveedor")
                                 }
                             }
                         }
-                    }
-                }
 
-                items(filteredSuppliers, key = { "supplier-${it.id}" }) { supplier ->
-                    SupplierListItemCard(
-                        supplier = supplier,
-                        onClick = {
-                            viewModel.selectSupplier(supplier)
-                            onSupplierSelected()
-                        },
-                        onEdit = {
-                            editingSupplier = supplier
-                            showSupplierBottomSheet = true
+                        if (filteredSuppliers.isEmpty() && !state.isLoading) {
+                            item {
+                                Card(
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                                    ),
+                                    shape = MaterialTheme.shapes.large,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(24.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            "No se encontraron proveedores.",
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            "Crea un nuevo proveedor para comenzar a registrar sus compras y pedidos.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Button(
+                                            onClick = {
+                                                editingSupplier = null
+                                                showSupplierBottomSheet = true
+                                            },
+                                            modifier = Modifier.padding(top = 8.dp)
+                                        ) {
+                                            Text("+ Crear Proveedor")
+                                        }
+                                    }
+                                }
+                            }
                         }
-                    )
+
+                        items(filteredSuppliers, key = { "supplier-${it.id}" }) { supplier ->
+                            SupplierListItemCard(
+                                supplier = supplier,
+                                onClick = {
+                                    viewModel.selectSupplier(supplier)
+                                    onSupplierSelected()
+                                },
+                                onEdit = {
+                                    editingSupplier = supplier
+                                    showSupplierBottomSheet = true
+                                }
+                            )
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 16.dp,
+                            bottom = 100.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (pendingDrafts.isEmpty() && !state.isLoading) {
+                            item {
+                                Card(
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                                    ),
+                                    shape = MaterialTheme.shapes.large,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(24.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            "No hay pedidos pendientes.",
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            "Todos los pedidos a tus proveedores se han completado y recibido en el stock.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        items(pendingDrafts, key = { "draft-${it.docId}" }) { draft ->
+                            val supplier = state.suppliers.find { it.id == draft.supplierId }
+                            PendingPurchaseCard(
+                                purchase = draft,
+                                supplier = supplier,
+                                onResume = {
+                                    viewModel.loadPurchaseForEditing(draft)
+                                    onNewPurchase()
+                                },
+                                onDelete = {
+                                    showDeleteDraftDialog = draft
+                                }
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -228,6 +356,152 @@ fun SupplierListScreen(
                 showSupplierBottomSheet = false
             }
         )
+    }
+
+    showDeleteDraftDialog?.let { draft ->
+        AlertDialog(
+            onDismissRequest = { showDeleteDraftDialog = null },
+            title = { Text("Eliminar Pedido Pendiente", fontWeight = FontWeight.Bold) },
+            text = { Text("¿Estás seguro de que deseas eliminar este pedido pendiente? Se perderán todos los datos.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.deletePurchaseDraft(draft.docId)
+                        showDeleteDraftDialog = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("Eliminar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDraftDialog = null }) {
+                    Text("Cancelar")
+                }
+            },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        )
+    }
+}
+
+@Composable
+private fun PendingPurchaseCard(
+    purchase: Purchase,
+    supplier: Supplier?,
+    onResume: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        ),
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    if (supplier != null) {
+                        Text(
+                            text = supplier.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    } else {
+                        Text("Proveedor Desconocido", style = MaterialTheme.typography.titleMedium)
+                    }
+                    Text(
+                        "ID: ${purchase.docId}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f)
+                ) {
+                    Text(
+                        "● Borrador",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+
+            val itemCount = purchase.items.size
+            val totalUnits = purchase.items.sumOf { it.quantity }
+            val hasWeight = purchase.items.any { it.saleWeight }
+            val unitLabel = if (hasWeight) "kg" else "uds"
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "${dateOnly(purchase.createdAt)} · $itemCount art. (${
+                        formatQuantity(
+                            totalUnits
+                        )
+                    } $unitLabel)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    money(purchase.total),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.tertiary
+                )
+            }
+
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 4.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(
+                    onClick = onDelete,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Icon(
+                        Icons.Default.Delete,
+                        contentDescription = "Eliminar",
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("Eliminar", style = MaterialTheme.typography.labelMedium)
+                }
+                Spacer(Modifier.width(8.dp))
+                Button(
+                    onClick = onResume,
+                    shape = MaterialTheme.shapes.medium,
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary)
+                ) {
+                    Text(
+                        "Continuar Edición / Ingresar",
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
+            }
+        }
     }
 }
 
