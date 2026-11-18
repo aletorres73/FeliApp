@@ -369,6 +369,7 @@ class ProductService @Inject constructor(firebaseService: FirebaseService) {
         }
         if (current.unitsPerBulk != updated.unitsPerBulk) put("unitsPerBulk", updated.unitsPerBulk)
         if (current.bulkCost != updated.bulkCost) put("bulkCost", updated.bulkCost)
+        if (current.volumePrices != updated.volumePrices) put("volumePrices", updated.volumePrices)
     }
 
     fun observeProducts(): Flow<List<RemoteProduct>> = callbackFlow {
