@@ -2,18 +2,23 @@ package com.feliapp.data.repositories
 
 import com.feliapp.data.remote.toDomain
 import com.feliapp.data.service.ProductService
+import com.feliapp.di.ApplicationScope
 import com.feliapp.domain.interfaces.ProductRepositoryInterface
 import com.feliapp.domain.model.product.AddProductResult
 import com.feliapp.domain.model.product.Product
 import com.feliapp.domain.model.product.toRemote
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class ProductsRepository @Inject constructor(
     private val db: ProductService,
+    @ApplicationScope private val externalScope: CoroutineScope
 ) :
     ProductRepositoryInterface {
 
@@ -58,10 +63,19 @@ class ProductsRepository @Inject constructor(
         return db.destroyGroup(parentId)
     }
 
-    override fun observeProducts(): Flow<List<Product>> {
-        return db.observeProducts()
+    private val productsSharedFlow: Flow<List<Product>> by lazy {
+        db.observeProducts()
             .map { remoteList ->
                 remoteList.map { it.toDomain() }
             }
+            .shareIn(
+                scope = externalScope,
+                started = SharingStarted.WhileSubscribed(5000),
+                replay = 1
+            )
+    }
+
+    override fun observeProducts(): Flow<List<Product>> {
+        return productsSharedFlow
     }
 }

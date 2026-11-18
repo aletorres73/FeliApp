@@ -2,6 +2,7 @@ package com.feliapp.data.repositories
 
 import com.feliapp.data.remote.toRemoteProduct
 import com.feliapp.data.service.FirebaseService
+import com.feliapp.di.ApplicationScope
 import com.feliapp.domain.model.customers.Customer
 import com.feliapp.domain.model.finance.AppNotification
 import com.feliapp.domain.model.finance.AppNotificationType
@@ -27,9 +28,12 @@ import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.tasks.await
 import java.util.Date
 import javax.inject.Inject
@@ -40,22 +44,35 @@ import com.feliapp.data.remote.toDomain as productToDomain
 import com.feliapp.data.service.toDomain as orderToDomain
 
 @Singleton
-class FinanceRepository @Inject constructor(firebase: FirebaseService) {
+class FinanceRepository @Inject constructor(
+    firebase: FirebaseService,
+    @ApplicationScope private val externalScope: CoroutineScope
+) {
     private val db: FirebaseFirestore = firebase.getFirebaseService()
 
-    suspend fun getCustomers(): List<Customer> = db.collection("customers").get().await().documents
-        .map { document ->
-            val data = document.data.orEmpty()
-            Customer(
-                id = data["id"] as? String ?: document.id,
-                name = data["name"] as? String ?: "",
-                lastname = data["lastname"] as? String ?: "",
-                phone = data["phone"] as? String ?: "",
-                address = data["address"] as? String ?: "",
-                currentBalance = data["currentBalance"].asDouble() ?: 0.0,
-                lastPurchaseDate = data["lastPurchaseDate"].asLong()
-            )
-        }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { "${it.name} ${it.lastname}" })
+    private var cachedCustomers: List<Customer>? = null
+    private var cachedSuppliers: List<Supplier>? = null
+
+    suspend fun getCustomers(forceRefresh: Boolean = false): List<Customer> {
+        if (!forceRefresh && cachedCustomers != null) {
+            return cachedCustomers!!
+        }
+        val result = db.collection("customers").get().await().documents
+            .map { document ->
+                val data = document.data.orEmpty()
+                Customer(
+                    id = data["id"] as? String ?: document.id,
+                    name = data["name"] as? String ?: "",
+                    lastname = data["lastname"] as? String ?: "",
+                    phone = data["phone"] as? String ?: "",
+                    address = data["address"] as? String ?: "",
+                    currentBalance = data["currentBalance"].asDouble() ?: 0.0,
+                    lastPurchaseDate = data["lastPurchaseDate"].asLong()
+                )
+            }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { "${it.name} ${it.lastname}" })
+        cachedCustomers = result
+        return result
+    }
 
     suspend fun getCustomerLedger(
         customer: Customer,
@@ -141,19 +158,27 @@ class FinanceRepository @Inject constructor(firebase: FirebaseService) {
                 ).await()
             }
         }
+        cachedCustomers = null // Invalida el cache
         return ref.id
     }
 
-    suspend fun getSuppliers(): List<Supplier> = db.collection("suppliers").get().await().documents
-        .map { document ->
-            val data = document.data.orEmpty()
-            Supplier(
-                id = document.id,
-                name = data["name"] as? String ?: "",
-                contact = data["contact"] as? String ?: "",
-                currentBalance = data["currentBalance"].asDouble() ?: 0.0
-            )
-        }.sortedBy { it.name.lowercase() }
+    suspend fun getSuppliers(forceRefresh: Boolean = false): List<Supplier> {
+        if (!forceRefresh && cachedSuppliers != null) {
+            return cachedSuppliers!!
+        }
+        val result = db.collection("suppliers").get().await().documents
+            .map { document ->
+                val data = document.data.orEmpty()
+                Supplier(
+                    id = document.id,
+                    name = data["name"] as? String ?: "",
+                    contact = data["contact"] as? String ?: "",
+                    currentBalance = data["currentBalance"].asDouble() ?: 0.0
+                )
+            }.sortedBy { it.name.lowercase() }
+        cachedSuppliers = result
+        return result
+    }
 
     suspend fun getProducts(): List<Product> = db.collection("products").get().await().documents
         .map { it.toRemoteProduct().productToDomain() }
@@ -191,6 +216,7 @@ class FinanceRepository @Inject constructor(firebase: FirebaseService) {
         } else {
             ref.update(values).await()
         }
+        cachedSuppliers = null // Invalida el cache
         return ref.id
     }
 
@@ -374,21 +400,29 @@ class FinanceRepository @Inject constructor(firebase: FirebaseService) {
         return ref.id
     }
 
-    fun observeNotifications(): Flow<List<AppNotification>> = callbackFlow {
-        val listener = db.collection("notifications")
-            .addSnapshotListener { snapshot, error ->
-                if (error != null) {
-                    close(error)
-                    return@addSnapshotListener
+    private val notificationsSharedFlow: Flow<List<AppNotification>> by lazy {
+        callbackFlow {
+            val listener = db.collection("notifications")
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null) {
+                        close(error)
+                        return@addSnapshotListener
+                    }
+                    val notifications = snapshot?.documents
+                        ?.mapNotNull { it.toNotification() }
+                        ?.sortedByDescending { it.createdAt }
+                        ?: emptyList()
+                    trySend(notifications)
                 }
-                val notifications = snapshot?.documents
-                    ?.mapNotNull { it.toNotification() }
-                    ?.sortedByDescending { it.createdAt }
-                    ?: emptyList()
-                trySend(notifications)
-            }
-        awaitClose { listener.remove() }
+            awaitClose { listener.remove() }
+        }.shareIn(
+            scope = externalScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            replay = 1
+        )
     }
+
+    fun observeNotifications(): Flow<List<AppNotification>> = notificationsSharedFlow
 
     suspend fun getNotifications(): List<AppNotification> =
         db.collection("notifications").get().await().documents

@@ -35,6 +35,16 @@ class RotationSettingsRepository @Inject constructor(
         )
     }
 
+    fun getDashboardRangePreference(): String {
+        return prefs.getString(KEY_DASHBOARD_RANGE, "TODAY") ?: "TODAY"
+    }
+
+    fun saveDashboardRangePreference(range: String) {
+        prefs.edit {
+            putString(KEY_DASHBOARD_RANGE, range)
+        }
+    }
+
     fun saveSettings(settings: RotationSettings) {
         prefs.edit {
             putInt(KEY_ANALYSIS_WINDOW, settings.analysisWindowDays)
@@ -64,5 +74,6 @@ class RotationSettingsRepository @Inject constructor(
         private const val KEY_MEDIUM_DAILY_PROFIT = "rotation_medium_daily_profit"
         private const val KEY_LOW_STOCK = "stock_low_stock"
         private const val KEY_LOW_WEIGHT = "stock_low_weight"
+        private const val KEY_DASHBOARD_RANGE = "dashboard_range_preference"
     }
 }

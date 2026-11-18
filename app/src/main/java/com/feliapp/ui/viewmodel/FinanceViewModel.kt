@@ -59,7 +59,8 @@ class FinanceViewModel @Inject constructor(
         val isActionInProgress: Boolean = false,
         val error: String? = null,
         val message: String? = null,
-        val rotationSettings: RotationSettings = RotationSettings()
+        val rotationSettings: RotationSettings = RotationSettings(),
+        val initialDashboardRange: String = "TODAY"
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -67,6 +68,17 @@ class FinanceViewModel @Inject constructor(
 
     init {
         observeRotationSettings()
+        loadInitialDashboardRange()
+    }
+
+    private fun loadInitialDashboardRange() {
+        val range = rotationSettingsRepository.getDashboardRangePreference()
+        _state.update { it.copy(initialDashboardRange = range) }
+    }
+
+    fun saveDashboardRangePreference(range: String) {
+        rotationSettingsRepository.saveDashboardRangePreference(range)
+        _state.update { it.copy(initialDashboardRange = range) }
     }
 
     private fun observeRotationSettings() {

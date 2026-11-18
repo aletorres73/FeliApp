@@ -43,7 +43,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
 
-private enum class DashboardRange(val label: String) { TODAY("Hoy"), WEEK("Semana"), MONTH("Mes") }
+enum class DashboardRange(val label: String) { TODAY("Hoy"), WEEK("Semana"), MONTH("Mes") }
 
 private val financeZone = ZoneId.of("America/Argentina/Buenos_Aires")
 
@@ -56,7 +56,15 @@ fun FinanceDashboardScreen(
     onNavigateToLedger: () -> Unit = {}
 ) {
     val state by viewModel.state.collectAsState()
-    var range by remember { mutableStateOf(DashboardRange.TODAY) }
+
+    // Convertir el string guardado a enum
+    val savedRange = try {
+        DashboardRange.valueOf(state.initialDashboardRange)
+    } catch (e: Exception) {
+        DashboardRange.TODAY
+    }
+
+    var range by remember(state.initialDashboardRange) { mutableStateOf(savedRange) }
     var offset by remember { mutableIntStateOf(0) }
     val period = periodRange(range, offset)
 
@@ -98,7 +106,11 @@ fun FinanceDashboardScreen(
                     DashboardRange.entries.forEach { option ->
                         FilterChip(
                             selected = range == option,
-                            onClick = { range = option; offset = 0 },
+                            onClick = {
+                                range = option
+                                offset = 0
+                                viewModel.saveDashboardRangePreference(option.name)
+                            },
                             label = { Text(option.label) }
                         )
                     }
