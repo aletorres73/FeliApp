@@ -309,6 +309,7 @@ class ProductService @Inject constructor(firebaseService: FirebaseService) {
                     "conversionFactor" to product.conversionFactor,
                     "isCombo" to product.isCombo,
                     "comboComponents" to product.comboComponents,
+                    "volumePrices" to product.volumePrices,
                     "pricingReviewPending" to product.pricingReviewPending,
                     "imageUrl" to product.imageUrl
                 )

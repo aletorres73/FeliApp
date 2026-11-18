@@ -360,7 +360,8 @@ fun ProductFormState.reduce(event: ProductFormEvent): ProductFormState {
                     val newGains = event.value
                     val costValue = cost.toFloatSafe()
                     val gainsValue = newGains.toFloatSafe()
-                    val newSpecialPrice = if (costValue != null && gainsValue != null) {
+                    val newSpecialPrice =
+                        if (costValue != null && gainsValue != null && costValue > 0f) {
                         "%.2f".format(
                             Locale.US,
                             (costValue + (costValue * gainsValue / 100f)).roundMoney()
@@ -487,8 +488,14 @@ fun ProductFormState.toProductPartial(): Product {
         isParent = isParent,
         parentId = parentId.trim().takeIf { it.isNotEmpty() },
         stockLinked = stockLinked,
+        conversionFactor = conversionFactor.toDoubleSafe() ?: sourceProduct.conversionFactor,
         isCombo = isCombo,
         comboComponents = comboComponents,
+        unitsPerBulk = unitsPerBulk.toIntOrNull() ?: sourceProduct.unitsPerBulk,
+        bulkCost = bulkCost.toDoubleSafe()?.roundMoney() ?: sourceProduct.bulkCost,
+        lastSupplierId = lastSupplierId.trim().takeIf { it.isNotEmpty() }
+            ?: sourceProduct.lastSupplierId,
+        volumePrices = volumePrices,
         imageUrl = imageUrl
     )
 }
