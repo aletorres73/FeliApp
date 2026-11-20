@@ -40,43 +40,71 @@ import com.feliapp.ui.screens.finance.money
 @Composable
 fun UpdatePayedValueBottomSheet(
     order: OrderModel,
-    updateOrder: (Double, List<PaymentMethod>) -> Unit
+    updateOrder: (Double, List<PaymentMethod>, Double) -> Unit
 ) {
     val total = order.total
     val alreadyPayed = order.payed
     val balanceRemaining = (total - alreadyPayed).coerceAtLeast(0.0)
 
     var activeMode by remember { mutableStateOf("CASH") }
+    var discountMode by remember { mutableStateOf("AMOUNT") } // "AMOUNT" ($) | "PERCENT" (%)
+    var discountInput by remember { mutableStateOf("") }
 
-    var cashInput by remember { mutableStateOf(if (balanceRemaining > 0.0) balanceRemaining.toString() else "0") }
+    val parsedDiscount = discountInput.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+    val appliedDiscount = when (discountMode) {
+        "PERCENT" -> {
+            val pct = parsedDiscount.coerceIn(0.0, 100.0)
+            kotlin.math.round((balanceRemaining * pct / 100.0).coerceAtMost(balanceRemaining) * 100.0) / 100.0
+        }
+
+        else -> {
+            kotlin.math.round(parsedDiscount.coerceAtMost(balanceRemaining) * 100.0) / 100.0
+        }
+    }
+    val effectiveTotal =
+        kotlin.math.round((total - appliedDiscount).coerceAtLeast(alreadyPayed) * 100.0) / 100.0
+    val effectiveBalanceRemaining =
+        kotlin.math.round((balanceRemaining - appliedDiscount).coerceAtLeast(0.0) * 100.0) / 100.0
+
+    var cashInput by remember {
+        mutableStateOf(if (effectiveBalanceRemaining > 0.0) effectiveBalanceRemaining.toString() else "0")
+    }
     var transferInput by remember { mutableStateOf("0") }
 
-    LaunchedEffect(activeMode) {
+    LaunchedEffect(activeMode, effectiveBalanceRemaining) {
         when (activeMode) {
             "CASH" -> {
-                cashInput = balanceRemaining.toString(); transferInput = "0"
+                cashInput =
+                    if (effectiveBalanceRemaining > 0.0) effectiveBalanceRemaining.toString() else "0"
+                transferInput = "0"
             }
 
             "TRANSFER" -> {
-                cashInput = "0"; transferInput = balanceRemaining.toString()
+                cashInput = "0"
+                transferInput =
+                    if (effectiveBalanceRemaining > 0.0) effectiveBalanceRemaining.toString() else "0"
             }
 
             "MIXED" -> {
-                cashInput = (balanceRemaining / 2).toString()
-                transferInput = (balanceRemaining / 2).toString()
+                val half = kotlin.math.round((effectiveBalanceRemaining / 2.0) * 100.0) / 100.0
+                val rest = kotlin.math.round((effectiveBalanceRemaining - half) * 100.0) / 100.0
+                cashInput = half.toString()
+                transferInput = rest.toString()
             }
         }
     }
 
     val newCash = cashInput.toDoubleOrNull() ?: 0.0
     val newTransfer = transferInput.toDoubleOrNull() ?: 0.0
-    val transferToApply = newTransfer.coerceIn(0.0, balanceRemaining)
+    val transferToApply = newTransfer.coerceIn(0.0, effectiveBalanceRemaining)
     val cashToApply = newCash.coerceAtLeast(0.0)
-        .coerceAtMost((balanceRemaining - transferToApply).coerceAtLeast(0.0))
-    val amountToApply = cashToApply + transferToApply
-    val finalTotalPayed = alreadyPayed + amountToApply
-    val remanenteFinal = (total - finalTotalPayed).coerceAtLeast(0.0)
+        .coerceAtMost((effectiveBalanceRemaining - transferToApply).coerceAtLeast(0.0))
+    val amountToApply = kotlin.math.round((cashToApply + transferToApply) * 100.0) / 100.0
+    val totalDebtReduction = kotlin.math.round((amountToApply + appliedDiscount) * 100.0) / 100.0
+    val finalTotalPayed = kotlin.math.round((alreadyPayed + amountToApply) * 100.0) / 100.0
+    val remanenteFinal = (effectiveTotal - finalTotalPayed).coerceAtLeast(0.0)
     val vuelto = (newCash - cashToApply).coerceAtLeast(0.0)
+    val canSubmit = amountToApply > 0.0 || appliedDiscount > 0.0
 
     Column(
         modifier = Modifier
@@ -116,6 +144,73 @@ fun UpdatePayedValueBottomSheet(
                     "Saldo pendiente a cobrar:",
                     money(balanceRemaining),
                     valueColor = if (balanceRemaining > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+
+        Card(
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            ),
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Descuento adicional (opcional)",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        "AMOUNT" to "$ Pesos",
+                        "PERCENT" to "% Porcentaje"
+                    ).forEach { (mode, label) ->
+                        FilterChip(
+                            modifier = Modifier.weight(1f),
+                            selected = discountMode == mode,
+                            onClick = {
+                                discountMode = mode
+                                discountInput = ""
+                            },
+                            label = {
+                                Text(
+                                    label,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = discountInput,
+                    onValueChange = { value ->
+                        if (value.isEmpty() || value.count { c -> c == '.' } <= 1) {
+                            discountInput = value
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = {
+                        Text(
+                            if (discountMode == "PERCENT") "Porcentaje de descuento" else "Monto de descuento"
+                        )
+                    },
+                    prefix = if (discountMode == "AMOUNT") ({ Text("$") }) else null,
+                    suffix = if (discountMode == "PERCENT") ({ Text("%") }) else null,
+                    supportingText = if (appliedDiscount > 0.0) {
+                        { Text("Descuento aplicado: -${money(appliedDiscount)}") }
+                    } else null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    shape = RoundedCornerShape(12.dp),
+                    singleLine = true
                 )
             }
         }
@@ -189,6 +284,19 @@ fun UpdatePayedValueBottomSheet(
                 modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                if (appliedDiscount > 0.0) {
+                    ResumenRow(
+                        "Descuento aplicado:",
+                        "-${money(appliedDiscount)}",
+                        valueColor = MaterialTheme.colorScheme.primary
+                    )
+                    ResumenRow(
+                        "Nuevo total de la orden:",
+                        money(effectiveTotal),
+                        valueColor = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+
                 ResumenRow(
                     "Monto cobrado a esta orden:",
                     money(amountToApply),
@@ -217,10 +325,10 @@ fun UpdatePayedValueBottomSheet(
                     )
                 }
 
-                if (order.client != null && order.client != "0" && amountToApply > 0) {
+                if (order.client != null && order.client != "0" && totalDebtReduction > 0) {
                     ResumenRow(
                         "Reducción en cuenta de cliente:",
-                        "-${money(amountToApply)}",
+                        "-${money(totalDebtReduction)}",
                         valueColor = MaterialTheme.colorScheme.primary
                     )
                 }
@@ -262,9 +370,9 @@ fun UpdatePayedValueBottomSheet(
                     }
                 }
 
-                updateOrder(amountToApply, currentMethods)
+                updateOrder(amountToApply, currentMethods, appliedDiscount)
             },
-            enabled = amountToApply > 0.0,
+            enabled = canSubmit,
             shape = MaterialTheme.shapes.medium
         ) {
             Text(if (remanenteFinal > 0) "Registrar Pago Parcial" else "Saldar Orden")

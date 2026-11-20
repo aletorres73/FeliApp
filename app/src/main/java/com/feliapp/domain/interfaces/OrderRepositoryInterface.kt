@@ -19,7 +19,8 @@ interface OrderRepositoryInterface {
     suspend fun payOrderWithTransaction(
         updatedOrder: OrderModel,
         amountPaid: Double,
-        transaction: CustomerTransaction?
+        transaction: CustomerTransaction?,
+        discountAmount: Double = 0.0
     ): Boolean
 
     suspend fun getRecentSalesByProduct(daysHistory: Int = 90): Map<String, Float>

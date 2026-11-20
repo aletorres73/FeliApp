@@ -80,6 +80,7 @@ fun SupplierListScreen(
     var editingSupplier by remember { mutableStateOf<Supplier?>(null) }
 
     var showDeleteDraftDialog by remember { mutableStateOf<Purchase?>(null) }
+    var receiveDraftTarget by remember { mutableStateOf<Purchase?>(null) }
     val tabIndex = state.supplierTabIndex
 
     LaunchedEffect(Unit) { viewModel.loadPurchases() }
@@ -325,9 +326,13 @@ fun SupplierListScreen(
                             PendingPurchaseCard(
                                 purchase = draft,
                                 supplier = supplier,
+                                busy = state.isActionInProgress,
                                 onResume = {
                                     viewModel.loadPurchaseForEditing(draft)
                                     onNewPurchase()
+                                },
+                                onReceive = {
+                                    receiveDraftTarget = draft
                                 },
                                 onDelete = {
                                     showDeleteDraftDialog = draft
@@ -382,13 +387,48 @@ fun SupplierListScreen(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
         )
     }
+
+    receiveDraftTarget?.let { draft ->
+        val supplier = state.suppliers.find { it.id == draft.supplierId }
+        PurchaseReceptionBottomSheet(
+            purchase = draft,
+            supplier = supplier,
+            products = state.products,
+            busy = state.isActionInProgress,
+            onDismiss = { receiveDraftTarget = null },
+            onEditInScreen = {
+                receiveDraftTarget = null
+                viewModel.loadPurchaseForEditing(draft)
+                onNewPurchase()
+            },
+            onConfirmReceive = { amountPaid, methods, paymentDate ->
+                val safeDebt = kotlin.math.round((draft.total - amountPaid) * 100.0) / 100.0
+                val received = draft.copy(
+                    status = PurchaseStatus.RECEIVED,
+                    payed = amountPaid,
+                    debt = safeDebt,
+                    payStatus = if (safeDebt <= 0.0) {
+                        com.feliapp.domain.model.finance.PurchasePayStatus.PAID
+                    } else {
+                        com.feliapp.domain.model.finance.PurchasePayStatus.PENDING
+                    },
+                    paymentMethod = methods.ifEmpty { null },
+                    receivedAt = paymentDate
+                )
+                receiveDraftTarget = null
+                viewModel.confirmPurchase(received)
+            }
+        )
+    }
 }
 
 @Composable
 private fun PendingPurchaseCard(
     purchase: Purchase,
     supplier: Supplier?,
+    busy: Boolean,
     onResume: () -> Unit,
+    onReceive: () -> Unit,
     onDelete: () -> Unit
 ) {
     Card(
@@ -478,6 +518,7 @@ private fun PendingPurchaseCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TextButton(
+                    enabled = !busy,
                     onClick = onDelete,
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                 ) {
@@ -486,18 +527,24 @@ private fun PendingPurchaseCard(
                         contentDescription = "Eliminar",
                         modifier = Modifier.size(16.dp)
                     )
-                    Spacer(Modifier.width(4.dp))
-                    Text("Eliminar", style = MaterialTheme.typography.labelMedium)
                 }
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(4.dp))
+                TextButton(
+                    enabled = !busy,
+                    onClick = onResume
+                ) {
+                    Text("Editar", style = MaterialTheme.typography.labelMedium)
+                }
+                Spacer(Modifier.width(6.dp))
                 Button(
-                    onClick = onResume,
-                    shape = MaterialTheme.shapes.medium,
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary)
+                    enabled = !busy,
+                    onClick = onReceive,
+                    shape = MaterialTheme.shapes.medium
                 ) {
                     Text(
-                        "Continuar Edición / Ingresar",
-                        style = MaterialTheme.typography.labelMedium
+                        "Recepcionar",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
                     )
                 }
             }

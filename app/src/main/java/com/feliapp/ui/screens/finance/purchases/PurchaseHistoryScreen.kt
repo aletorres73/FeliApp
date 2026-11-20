@@ -1,4 +1,4 @@
-package com.feliapp.ui.screens.finance.purchases
+﻿package com.feliapp.ui.screens.finance.purchases
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
@@ -24,19 +23,15 @@ import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -48,15 +43,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.feliapp.domain.model.finance.Purchase
 import com.feliapp.domain.model.finance.PurchaseStatus
 import com.feliapp.domain.model.finance.Supplier
-import com.feliapp.domain.model.order.PaymentMethod
-import com.feliapp.domain.model.order.PaymentType
 import com.feliapp.ui.screens.finance.FinancePage
 import com.feliapp.ui.screens.finance.dateOnly
 import com.feliapp.ui.screens.finance.formatQuantity
@@ -75,8 +67,7 @@ fun PurchaseHistoryScreen(
     var showSupplierBottomSheet by remember { mutableStateOf(false) }
     var editingSupplier by remember { mutableStateOf<Supplier?>(null) }
 
-    var showDetailModalFor by remember { mutableStateOf<Purchase?>(null) }
-    var showPaymentFor by remember { mutableStateOf<Purchase?>(null) }
+    var activePurchaseSheetFor by remember { mutableStateOf<Purchase?>(null) }
 
     LaunchedEffect(Unit) {
         if (selectedSupplier != null) {
@@ -169,7 +160,7 @@ fun PurchaseHistoryScreen(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
-                                    "Todavía no hay compras registradas para este proveedor.",
+                                    "TodavÃ­a no hay compras registradas para este proveedor.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -193,13 +184,13 @@ fun PurchaseHistoryScreen(
                         isBeingEdited = state.editingPurchaseId == purchase.docId,
                         busy = state.isActionInProgress,
                         onViewDetail = {
-                            showDetailModalFor = purchase
+                            activePurchaseSheetFor = purchase
                         },
                         onResume = {
                             viewModel.loadPurchaseForEditing(purchase)
                             onNewPurchase()
                         },
-                        onPay = { showPaymentFor = purchase }
+                        onPayOrReceive = { activePurchaseSheetFor = purchase }
                     )
                 }
 
@@ -218,7 +209,7 @@ fun PurchaseHistoryScreen(
                                 shape = MaterialTheme.shapes.large,
                                 modifier = Modifier.fillMaxWidth(0.8f)
                             ) {
-                                Text("Cargar más pedidos")
+                                Text("Cargar mÃ¡s pedidos")
                             }
                         }
                     }
@@ -245,20 +236,43 @@ fun PurchaseHistoryScreen(
         )
     }
 
-    showDetailModalFor?.let { purchase ->
-        // Si el estado es DRAFT, delegamos la vista al flujo de NewPurchaseScreen para que vea la cotización allí,
-        // o abrimos un modal de solo lectura
-        if (purchase.status == PurchaseStatus.DRAFT) {
-            viewModel.loadPurchaseForEditing(purchase)
-            onNewPurchase()
-            showDetailModalFor = null
-        } else {
-            PurchaseDetailBottomSheet(
-                purchase = purchase,
-                supplierName = selectedSupplier.name,
-                busy = state.isActionInProgress,
-                onDismiss = { showDetailModalFor = null },
-                onRegisterPayment = { amount, methods, selectedDate ->
+    activePurchaseSheetFor?.let { purchase ->
+        val supplierForPurchase =
+            state.suppliers.find { it.id == purchase.supplierId } ?: selectedSupplier
+        PurchaseReceptionBottomSheet(
+            purchase = purchase,
+            supplier = supplierForPurchase,
+            products = state.products,
+            busy = state.isActionInProgress,
+            onDismiss = { activePurchaseSheetFor = null },
+            onEditInScreen = if (purchase.status == PurchaseStatus.DRAFT) {
+                {
+                    activePurchaseSheetFor = null
+                    viewModel.loadPurchaseForEditing(purchase)
+                    onNewPurchase()
+                }
+            } else null,
+            onConfirmReceive = if (purchase.status == PurchaseStatus.DRAFT) {
+                { amountPaid, methods, selectedDate ->
+                    val safeDebt = kotlin.math.round((purchase.total - amountPaid) * 100.0) / 100.0
+                    val received = purchase.copy(
+                        status = PurchaseStatus.RECEIVED,
+                        payed = amountPaid,
+                        debt = safeDebt,
+                        payStatus = if (safeDebt <= 0.0) {
+                            com.feliapp.domain.model.finance.PurchasePayStatus.PAID
+                        } else {
+                            com.feliapp.domain.model.finance.PurchasePayStatus.PENDING
+                        },
+                        paymentMethod = methods.ifEmpty { null },
+                        receivedAt = selectedDate
+                    )
+                    activePurchaseSheetFor = null
+                    viewModel.confirmPurchase(received)
+                }
+            } else null,
+            onRegisterPayment = if (purchase.status == PurchaseStatus.RECEIVED) {
+                { amount, methods, selectedDate ->
                     viewModel.registerPurchasePayment(
                         purchase.docId,
                         purchase.supplierId,
@@ -266,26 +280,9 @@ fun PurchaseHistoryScreen(
                         methods,
                         selectedDate
                     )
-                    showDetailModalFor = null
+                    activePurchaseSheetFor = null
                 }
-            )
-        }
-    }
-
-    showPaymentFor?.let { purchase ->
-        PurchasePaymentBottomSheet(
-            purchase = purchase,
-            busy = state.isActionInProgress,
-            onDismiss = { showPaymentFor = null },
-            onPay = { amount, methods ->
-                viewModel.registerPurchasePayment(
-                    purchase.docId,
-                    purchase.supplierId,
-                    amount,
-                    methods
-                )
-                showPaymentFor = null
-            }
+            } else null
         )
     }
 }
@@ -383,7 +380,7 @@ private fun SupplierSummaryCard(
                     val badgeText = when {
                         isDebtor -> "DEUDOR"
                         hasCredit -> "A FAVOR"
-                        else -> "AL DÍA"
+                        else -> "AL DÃA"
                     }
                     Surface(
                         shape = CircleShape,
@@ -445,7 +442,7 @@ private fun PurchaseHistoryCard(
     busy: Boolean,
     onViewDetail: () -> Unit,
     onResume: () -> Unit,
-    onPay: () -> Unit
+    onPayOrReceive: () -> Unit
 ) {
     OutlinedCard(
         colors = CardDefaults.outlinedCardColors(
@@ -518,7 +515,7 @@ private fun PurchaseHistoryCard(
                         color = MaterialTheme.colorScheme.tertiaryContainer
                     ) {
                         Text(
-                            "✏️ Editando",
+                            "âœï¸ Editando",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -532,7 +529,7 @@ private fun PurchaseHistoryCard(
                             color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f)
                         ) {
                             Text(
-                                "● Borrador",
+                                "â— Borrador",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.tertiary,
@@ -548,7 +545,7 @@ private fun PurchaseHistoryCard(
                                 color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f)
                             ) {
                                 Text(
-                                    "● Pendiente",
+                                    "â— Pendiente",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.error,
@@ -561,7 +558,7 @@ private fun PurchaseHistoryCard(
                                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
                             ) {
                                 Text(
-                                    "● Pagada",
+                                    "â— Pagada",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary,
@@ -594,19 +591,23 @@ private fun PurchaseHistoryCard(
                 if (purchase.status == PurchaseStatus.DRAFT) {
                     TextButton(
                         enabled = !busy,
-                        onClick = onViewDetail,
+                        onClick = onResume,
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                     ) {
-                        Text("👁️ Ver / Compartir", style = MaterialTheme.typography.labelSmall)
+                        Text("âœï¸ Editar", style = MaterialTheme.typography.labelSmall)
                     }
                     Spacer(Modifier.width(4.dp))
-                    OutlinedButton(
+                    Button(
                         enabled = !busy,
-                        onClick = onResume,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        onClick = onPayOrReceive,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                         shape = MaterialTheme.shapes.medium
                     ) {
-                        Text("✏️ Editar", style = MaterialTheme.typography.labelSmall)
+                        Text(
+                            "ðŸ“¥ Recepcionar",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 } else {
                     TextButton(
@@ -614,18 +615,18 @@ private fun PurchaseHistoryCard(
                         onClick = onViewDetail,
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                     ) {
-                        Text("👁️ Ver Detalle", style = MaterialTheme.typography.labelSmall)
+                        Text("ðŸ‘ï¸ Ver Detalle", style = MaterialTheme.typography.labelSmall)
                     }
                     if (purchase.debt > 0.0) {
                         Spacer(Modifier.width(4.dp))
                         OutlinedButton(
                             enabled = !busy,
-                            onClick = onPay,
+                            onClick = onPayOrReceive,
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                             shape = MaterialTheme.shapes.medium
                         ) {
                             Text(
-                                "💳 Abonar",
+                                "ðŸ’³ Abonar",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -638,439 +639,3 @@ private fun PurchaseHistoryCard(
 }
 
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun PurchaseDetailBottomSheet(
-    purchase: Purchase,
-    supplierName: String,
-    busy: Boolean,
-    onDismiss: () -> Unit,
-    onRegisterPayment: ((Double, List<PaymentMethod>, Long) -> Unit)?
-) {
-    val isDraft = purchase.status == PurchaseStatus.DRAFT
-    val hasPendingDebt = purchase.debt > 0.0
-
-    var cashAmountText by remember(purchase.docId) { mutableStateOf("") }
-    var transferAmountText by remember(purchase.docId) { mutableStateOf("") }
-    var cardAmountText by remember(purchase.docId) { mutableStateOf("") }
-    var qrAmountText by remember(purchase.docId) { mutableStateOf("") }
-    var paymentDate by remember(purchase.docId) { mutableStateOf(System.currentTimeMillis()) }
-
-    val cash = cashAmountText.toDoubleOrNull() ?: 0.0
-    val transfer = transferAmountText.toDoubleOrNull() ?: 0.0
-    val card = cardAmountText.toDoubleOrNull() ?: 0.0
-    val qr = qrAmountText.toDoubleOrNull() ?: 0.0
-
-    val totalPaymentCalculated = cash + transfer + card + qr
-    val targetTotal = if (isDraft) purchase.total else purchase.debt
-
-    val paymentMethods = remember(cash, transfer, card, qr) {
-        listOf(
-            PaymentMethod(PaymentType.CASH, cash),
-            PaymentMethod(PaymentType.TRANSFER, transfer),
-            PaymentMethod(PaymentType.CARD, card),
-            PaymentMethod(PaymentType.QR, qr)
-        ).filter { it.amount > 0.0 }
-    }
-
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    val modalTitle = when {
-        hasPendingDebt -> "Abonar Saldo de Compra"
-        else -> "Detalle de Compra"
-    }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                modalTitle,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                "${if (supplierName.isNotBlank()) "Proveedor: $supplierName · " else ""}ID: ${purchase.docId}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            HorizontalDivider()
-
-            Text(
-                "Artículos del pedido (${purchase.items.size}):",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold
-            )
-
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                items(purchase.items, key = { "detail-item-${it.productId}" }) { item ->
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                        ),
-                        shape = MaterialTheme.shapes.large,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(10.dp)) {
-                            val itemTitle =
-                                if (item.branch.isNotBlank()) "[${item.branch.uppercase()}] ${item.article}" else item.article
-                            Text(
-                                itemTitle,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                "Cantidad: ${formatQuantity(item.quantity)} ${if (item.saleWeight) "kg" else "uds"} · Costo unitario: ${
-                                    money(
-                                        item.unitCost
-                                    )
-                                }",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                "Subtotal: ${money(item.subtotal)}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                }
-            }
-
-            HorizontalDivider()
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    "Total Compra",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    money(purchase.total),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-
-            if (!isDraft) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Monto pagado", style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        money(purchase.payed),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Saldo pendiente", style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        money(purchase.debt),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = if (purchase.debt > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-
-            if (!isDraft && !hasPendingDebt) {
-                Row(
-                    horizontalArrangement = Arrangement.End,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp)
-                ) {
-                    Button(onClick = onDismiss, shape = MaterialTheme.shapes.large) {
-                        Text("Cerrar")
-                    }
-                }
-            } else if (!isDraft) {
-                Text(
-                    "Desglose de Pago (Efectivo / Transferencia / Tarjeta / QR):",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = cashAmountText,
-                        onValueChange = { cashAmountText = it },
-                        label = { Text("Efectivo") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.large
-                    )
-                    OutlinedTextField(
-                        value = transferAmountText,
-                        onValueChange = { transferAmountText = it },
-                        label = { Text("Transferencia") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.large
-                    )
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = cardAmountText,
-                        onValueChange = { cardAmountText = it },
-                        label = { Text("Tarjeta") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.large
-                    )
-                    OutlinedTextField(
-                        value = qrAmountText,
-                        onValueChange = { qrAmountText = it },
-                        label = { Text("QR") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.large
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "Total Abonado Ahora:",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        money(totalPaymentCalculated),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-
-                val remainingDebt = targetTotal - totalPaymentCalculated
-                Text(
-                    "Saldo: ${money(remainingDebt)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (remainingDebt > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                )
-
-                Row(
-                    horizontalArrangement = Arrangement.End,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    TextButton(onClick = onDismiss) { Text("Cancelar") }
-                    Spacer(Modifier.width(8.dp))
-                    Button(
-                        enabled = !busy && totalPaymentCalculated > 0.0,
-                        onClick = {
-                            onRegisterPayment?.invoke(
-                                totalPaymentCalculated,
-                                paymentMethods,
-                                paymentDate
-                            )
-                        },
-                        shape = MaterialTheme.shapes.large
-                    ) {
-                        Text("Registrar Pago")
-                    }
-                }
-            }
-        }
-    }
-}
-
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun PurchasePaymentBottomSheet(
-    purchase: Purchase,
-    busy: Boolean,
-    onDismiss: () -> Unit,
-    onPay: (Double, List<PaymentMethod>) -> Unit
-) {
-    var cashText by remember(purchase.docId) { mutableStateOf("") }
-    var transferText by remember(purchase.docId) { mutableStateOf("") }
-    var cardText by remember(purchase.docId) { mutableStateOf("") }
-    var qrText by remember(purchase.docId) { mutableStateOf("") }
-
-    val cash = cashText.toDoubleOrNull() ?: 0.0
-    val transfer = transferText.toDoubleOrNull() ?: 0.0
-    val card = cardText.toDoubleOrNull() ?: 0.0
-    val qr = qrText.toDoubleOrNull() ?: 0.0
-
-    val totalCalculated = cash + transfer + card + qr
-    val paymentMethods = remember(cash, transfer, card, qr) {
-        listOf(
-            PaymentMethod(PaymentType.CASH, cash),
-            PaymentMethod(PaymentType.TRANSFER, transfer),
-            PaymentMethod(PaymentType.CARD, card),
-            PaymentMethod(PaymentType.QR, qr)
-        ).filter { it.amount > 0.0 }
-    }
-
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                "Pagar Compra a Proveedor",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-
-            HorizontalDivider()
-
-            Text(
-                "Deuda pendiente: ${money(purchase.debt)}",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.error
-            )
-
-            if (purchase.debt <= 0) {
-                Text(
-                    "No hay saldo pendiente por abonar.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Row(
-                    horizontalArrangement = Arrangement.End,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp)
-                ) {
-                    Button(onClick = onDismiss, shape = MaterialTheme.shapes.large) {
-                        Text("Cerrar")
-                    }
-                }
-            } else {
-                Text(
-                    "Ingresa los importes por medio de pago:",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold
-                )
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = cashText,
-                        onValueChange = { cashText = it },
-                        label = { Text("Efectivo") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.large
-                    )
-                    OutlinedTextField(
-                        value = transferText,
-                        onValueChange = { transferText = it },
-                        label = { Text("Transferencia") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.large
-                    )
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = cardText,
-                        onValueChange = { cardText = it },
-                        label = { Text("Tarjeta") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.large
-                    )
-                    OutlinedTextField(
-                        value = qrText,
-                        onValueChange = { qrText = it },
-                        label = { Text("QR") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.large
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        "Total Abonado:",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        money(totalCalculated),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-
-                val remainingDebt = purchase.debt - totalCalculated
-                Text(
-                    "Saldo: ${money(remainingDebt)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (remainingDebt > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                )
-
-                Row(
-                    horizontalArrangement = Arrangement.End,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp)
-                ) {
-                    TextButton(onClick = onDismiss) { Text("Cancelar") }
-                    Spacer(Modifier.width(8.dp))
-                    Button(
-                        enabled = !busy && totalCalculated > 0.0,
-                        onClick = { onPay(totalCalculated, paymentMethods) },
-                        shape = MaterialTheme.shapes.large
-                    ) {
-                        Text("Registrar Pago")
-                    }
-                }
-            }
-        }
-    }
-}

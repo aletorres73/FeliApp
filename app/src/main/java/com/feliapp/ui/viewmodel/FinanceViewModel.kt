@@ -44,12 +44,7 @@ class FinanceViewModel @Inject constructor(
         val supplierPurchasesLimit: Int = 10,
         val hasMoreSupplierPurchases: Boolean = false,
         val draftItems: List<com.feliapp.domain.model.finance.PurchaseItem> = emptyList(),
-        val isDraftMode: Boolean = false,
         val editingPurchaseId: String? = null,
-        val draftCashPayment: String = "",
-        val draftTransferPayment: String = "",
-        val draftCardPayment: String = "",
-        val draftQrPayment: String = "",
         val draftTotalDiscountType: com.feliapp.domain.model.finance.DiscountType = com.feliapp.domain.model.finance.DiscountType.AMOUNT,
         val draftTotalDiscountValue: String = "0",
         val expenses: List<Expense> = emptyList(),
@@ -231,17 +226,23 @@ class FinanceViewModel @Inject constructor(
             val existingIndex = current.draftItems.indexOfFirst { it.productId == item.productId }
             val updatedItems = if (existingIndex >= 0) {
                 val existing = current.draftItems[existingIndex]
+                val multiplier = if (existing.saleWeight) 10.0 else 1.0
                 val newQty = existing.quantity + item.quantity
-                val rawSubtotal = newQty * existing.rawUnitCost
+                val rawSubtotal =
+                    kotlin.math.round(newQty * existing.rawUnitCost * multiplier * 100.0) / 100.0
                 val discountedSubtotal = applyDiscount(
                     rawSubtotal,
                     existing.discountType,
                     existing.discountValue
                 )
+                val nextUnitCost = if (newQty > 0.0) {
+                    kotlin.math.round((discountedSubtotal / (newQty * multiplier)) * 10000.0) / 10000.0
+                } else existing.rawUnitCost
                 val updated = existing.copy(
                     quantity = newQty,
                     rawSubtotal = rawSubtotal,
-                    subtotal = discountedSubtotal
+                    subtotal = discountedSubtotal,
+                    unitCost = nextUnitCost
                 )
                 listOf(updated) + current.draftItems.filterIndexed { index, _ -> index != existingIndex }
             } else {
@@ -269,28 +270,8 @@ class FinanceViewModel @Inject constructor(
         }
     }
 
-    fun setDraftMode(isDraft: Boolean) {
-        _state.update { it.copy(isDraftMode = isDraft) }
-    }
-
     fun setEditingPurchaseId(id: String?) {
         _state.update { it.copy(editingPurchaseId = id) }
-    }
-
-    fun setDraftCashPayment(value: String) {
-        _state.update { it.copy(draftCashPayment = value) }
-    }
-
-    fun setDraftTransferPayment(value: String) {
-        _state.update { it.copy(draftTransferPayment = value) }
-    }
-
-    fun setDraftCardPayment(value: String) {
-        _state.update { it.copy(draftCardPayment = value) }
-    }
-
-    fun setDraftQrPayment(value: String) {
-        _state.update { it.copy(draftQrPayment = value) }
     }
 
     fun setDraftTotalDiscountType(type: com.feliapp.domain.model.finance.DiscountType) {
@@ -305,12 +286,8 @@ class FinanceViewModel @Inject constructor(
         _state.update {
             it.copy(
                 draftItems = emptyList(),
-                isDraftMode = false,
                 editingPurchaseId = null,
-                draftCashPayment = "",
-                draftTransferPayment = "",
-                draftCardPayment = "",
-                draftQrPayment = "",
+                draftTotalDiscountType = com.feliapp.domain.model.finance.DiscountType.AMOUNT,
                 draftTotalDiscountValue = "0"
             )
         }
@@ -323,30 +300,13 @@ class FinanceViewModel @Inject constructor(
                 rawSubtotal = if (item.rawSubtotal > 0) item.rawSubtotal else item.subtotal
             )
         }
-        val cash =
-            purchase.paymentMethod?.find { it.type == com.feliapp.domain.model.order.PaymentType.CASH }?.amount?.takeIf { it > 0 }
-                ?.toString().orEmpty()
-        val transfer =
-            purchase.paymentMethod?.find { it.type == com.feliapp.domain.model.order.PaymentType.TRANSFER }?.amount?.takeIf { it > 0 }
-                ?.toString().orEmpty()
-        val card =
-            purchase.paymentMethod?.find { it.type == com.feliapp.domain.model.order.PaymentType.CARD }?.amount?.takeIf { it > 0 }
-                ?.toString().orEmpty()
-        val qr =
-            purchase.paymentMethod?.find { it.type == com.feliapp.domain.model.order.PaymentType.QR }?.amount?.takeIf { it > 0 }
-                ?.toString().orEmpty()
 
         _state.update {
             it.copy(
                 draftItems = mappedItems,
                 selectedSupplier = it.suppliers.find { s -> s.id == purchase.supplierId }
                     ?: it.selectedSupplier,
-                isDraftMode = true,
                 editingPurchaseId = purchase.docId,
-                draftCashPayment = cash,
-                draftTransferPayment = transfer,
-                draftCardPayment = card,
-                draftQrPayment = qr,
                 draftTotalDiscountType = purchase.totalDiscountType,
                 draftTotalDiscountValue = purchase.totalDiscountValue.toString()
             )
@@ -452,9 +412,10 @@ class FinanceViewModel @Inject constructor(
     fun registerOrderPayment(
         order: OrderModel,
         amountPaid: Double,
-        paymentMethod: List<PaymentMethod>
+        paymentMethod: List<PaymentMethod>,
+        discountAmount: Double = 0.0
     ) = action("Pago de orden registrado correctamente.", {
-        payOrderUseCase(order, amountPaid, paymentMethod)
+        payOrderUseCase(order, amountPaid, paymentMethod, discountAmount)
     }) {
         _state.value.selectedCustomer?.let { customer ->
             val updatedCustomers = repository.getCustomers()
@@ -538,7 +499,7 @@ class FinanceViewModel @Inject constructor(
     }
 
     private suspend fun refreshPurchases() {
-        val suppliers = repository.getSuppliers()
+        val suppliers = repository.getSuppliers(forceRefresh = true)
         val products = repository.getProducts()
         val purchases = repository.getPurchases()
         val currentSelected = _state.value.selectedSupplier

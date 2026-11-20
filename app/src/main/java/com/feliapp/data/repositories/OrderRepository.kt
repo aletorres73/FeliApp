@@ -46,12 +46,14 @@ class OrderRepository @Inject constructor(
     override suspend fun payOrderWithTransaction(
         updatedOrder: OrderModel,
         amountPaid: Double,
-        transaction: CustomerTransaction?
+        transaction: CustomerTransaction?,
+        discountAmount: Double
     ): Boolean {
         return orderService.payOrderWithTransaction(
             updatedOrder.toRemote(),
             amountPaid,
-            transaction
+            transaction,
+            discountAmount
         )
     }
 

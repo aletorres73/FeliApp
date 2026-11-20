@@ -528,11 +528,12 @@ fun CustomerLedgerScreen(
         ) {
             UpdatePayedValueBottomSheet(
                 order = selectedOrderForPayment!!,
-                updateOrder = { amountPaid, paymentMethod ->
+                updateOrder = { amountPaid, paymentMethod, discountAmount ->
                     viewModel.registerOrderPayment(
                         order = selectedOrderForPayment!!,
                         amountPaid = amountPaid,
-                        paymentMethod = paymentMethod
+                        paymentMethod = paymentMethod,
+                        discountAmount = discountAmount
                     )
                     selectedOrderForPayment = null
                 }

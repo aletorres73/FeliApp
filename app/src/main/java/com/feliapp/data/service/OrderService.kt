@@ -117,9 +117,10 @@ class OrderService @Inject constructor(
     suspend fun payOrderWithTransaction(
         order: RemoteOrder,
         amountPaid: Double,
-        transaction: CustomerTransaction?
+        transaction: CustomerTransaction?,
+        discountAmount: Double = 0.0
     ): Boolean {
-        if (order.docId.isBlank() || amountPaid <= 0.0) return false
+        if (order.docId.isBlank() || (amountPaid <= 0.0 && discountAmount <= 0.0)) return false
 
         return try {
             val orderRef = db.collection(COLLECTION_ORDERS).document(order.docId)
@@ -146,41 +147,81 @@ class OrderService @Inject constructor(
                 val currentPayed = (orderSnapshot.get("payed") as? Number)?.toDouble() ?: 0.0
                 val currentTotal =
                     (orderSnapshot.get("total") as? Number)?.toDouble() ?: order.total
-                val remaining = (currentTotal - currentPayed).coerceAtLeast(0.0)
-                if (amountPaid > remaining) {
+                val currentDiscount = (orderSnapshot.get("discount") as? Number)?.toDouble() ?: 0.0
+                val originalRemaining = (currentTotal - currentPayed).coerceAtLeast(0.0)
+                val appliedDiscount =
+                    kotlin.math.round(
+                        discountAmount.coerceIn(
+                            0.0,
+                            originalRemaining
+                        ) * 100.0
+                    ) / 100.0
+                val newTotal =
+                    kotlin.math.round((currentTotal - appliedDiscount).coerceAtLeast(currentPayed) * 100.0) / 100.0
+                val remainingAfterDiscount =
+                    kotlin.math.round((newTotal - currentPayed).coerceAtLeast(0.0) * 100.0) / 100.0
+                if (amountPaid > remainingAfterDiscount + 0.01) {
                     throw IllegalArgumentException("Payment exceeds the remaining order balance")
                 }
+                val appliedAmount =
+                    kotlin.math.round(
+                        amountPaid.coerceIn(
+                            0.0,
+                            remainingAfterDiscount
+                        ) * 100.0
+                    ) / 100.0
+                if (appliedAmount <= 0.0 && appliedDiscount <= 0.0) {
+                    throw IllegalArgumentException("No payment or discount to apply")
+                }
 
-                val newPayed = currentPayed + amountPaid
-                firestoreTransaction.update(
-                    orderRef,
-                    mapOf(
-                        "payed" to newPayed,
-                        "payStatus" to if (newPayed >= currentTotal) {
-                            OrderPayStatus.PAID.name
-                        } else {
-                            OrderPayStatus.PENDING.name
-                        },
-                        "paymentMethod" to order.paymentMethod
-                    )
+                val newPayed = kotlin.math.round((currentPayed + appliedAmount) * 100.0) / 100.0
+                val orderUpdates = mutableMapOf<String, Any?>(
+                    "payed" to newPayed,
+                    "payStatus" to if (newPayed >= newTotal - 0.001) {
+                        OrderPayStatus.PAID.name
+                    } else {
+                        OrderPayStatus.PENDING.name
+                    },
+                    "paymentMethod" to order.paymentMethod
                 )
 
+                if (appliedDiscount > 0.0) {
+                    orderUpdates["total"] = newTotal
+                    orderUpdates["discount"] =
+                        kotlin.math.round((currentDiscount + appliedDiscount) * 100.0) / 100.0
+                    val existingPricing = orderSnapshot.get("pricing") as? Map<*, *>
+                    if (existingPricing != null) {
+                        val prevManual =
+                            (existingPricing["manualDiscount"] as? Number)?.toDouble()
+                                ?: currentDiscount
+                        orderUpdates["pricing.manualDiscount"] =
+                            kotlin.math.round((prevManual + appliedDiscount) * 100.0) / 100.0
+                        orderUpdates["pricing.total"] = newTotal
+                    }
+                }
+
+                firestoreTransaction.update(orderRef, orderUpdates)
+
                 if (transaction != null && transactionRef != null) {
+                    val totalReduction =
+                        kotlin.math.round((appliedAmount + appliedDiscount) * 100.0) / 100.0
                     val balanceAfter = customerSnapshot?.let {
-                        ((it.get("currentBalance") as? Number)?.toDouble() ?: 0.0) - amountPaid
+                        val prev = (it.get("currentBalance") as? Number)?.toDouble() ?: 0.0
+                        kotlin.math.round((prev - totalReduction) * 100.0) / 100.0
                     }
                     if (customerRef != null) {
                         firestoreTransaction.update(
                             customerRef,
                             "currentBalance",
-                            FieldValue.increment(-amountPaid)
+                            FieldValue.increment(-totalReduction)
                         )
                     }
                     firestoreTransaction.set(
                         transactionRef,
                         transaction.copy(
-                            amount = amountPaid,
-                            balanceAfter = balanceAfter
+                            amount = appliedAmount,
+                            balanceAfter = balanceAfter,
+                            discount = appliedDiscount.takeIf { it > 0.0 }
                         ).toFirestoreData(orderId = order.docId)
                     )
                 }
@@ -564,7 +605,10 @@ private fun CustomerTransaction.toFirestoreData(orderId: String): Map<String, An
     paymentMethod?.let { data["paymentMethod"] = it }
     when (type) {
         TransactionType.SALE -> debt?.let { data["debt"] = it }
-        TransactionType.PAY -> balanceAfter?.let { data["balanceAfter"] = it }
+        TransactionType.PAY -> {
+            balanceAfter?.let { data["balanceAfter"] = it }
+            discount?.takeIf { it > 0.0 }?.let { data["discount"] = it }
+        }
         TransactionType.EXIT -> Unit
     }
     return data

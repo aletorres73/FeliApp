@@ -273,7 +273,7 @@ class FinanceRepository @Inject constructor(
             receivedAt = paymentDate
         )
 
-        return db.runTransaction { transaction ->
+        val resultId = db.runTransaction { transaction ->
             val existing = transaction.get(purchaseRef)
             val supplierSnapshot = transaction.get(supplierRef)
             val products = productRefs.mapValues { (_, ref) -> transaction.get(ref) }
@@ -339,6 +339,8 @@ class FinanceRepository @Inject constructor(
             }
             purchaseRef.id
         }.await()
+        cachedSuppliers = null
+        return resultId
     }
 
     suspend fun registerPurchasePayment(
@@ -386,6 +388,7 @@ class FinanceRepository @Inject constructor(
                 )
             )
         }.await()
+        cachedSuppliers = null
     }
 
     suspend fun getExpenses(): List<Expense> = db.collection("expenses").get().await().documents
@@ -498,16 +501,24 @@ class FinanceRepository @Inject constructor(
 
     private fun validatePurchase(purchase: Purchase, allowPayment: Boolean) {
         require(purchase.supplierId.isNotBlank()) { "Selecciona un proveedor." }
-        require(purchase.items.isNotEmpty()) { "La compra no tiene art?culos." }
+        require(purchase.items.isNotEmpty()) { "La compra no tiene artículos." }
         val itemTotal = money(purchase.items.sumOf(PurchaseItem::subtotal))
+        val discountVal = purchase.totalDiscountValue.coerceAtLeast(0.0)
+        val discountAmount =
+            if (purchase.totalDiscountType == com.feliapp.domain.model.finance.DiscountType.PERCENT) {
+                money(itemTotal * (discountVal.coerceAtMost(100.0) / 100.0))
+            } else {
+                money(discountVal.coerceAtMost(itemTotal))
+            }
+        val expectedTotal = money((itemTotal - discountAmount).coerceAtLeast(0.0))
         require(
-            purchase.total > 0.0 && abs(itemTotal - money(purchase.total)) < 0.011 &&
+            purchase.total >= 0.0 && abs(expectedTotal - money(purchase.total)) < 0.011 &&
                     purchase.items.all {
                         it.quantity > 0.0 && it.unitCost >= 0.0 &&
                                 (it.saleWeight || it.quantity == it.quantity.toLong().toDouble())
                     }
         ) {
-            "La compra debe incluir cantidades, costos y total v?lidos."
+            "La compra debe incluir cantidades, costos y total válidos."
         }
         if (!allowPayment) return
         require(purchase.payed >= 0.0) { "El pago debe ser mayor o igual a cero." }

@@ -11,7 +11,8 @@ data class CustomerTransaction(
     val note: String = "",
     val paymentMethod: List<PaymentMethod>? = null,
     val debt: Double? = null,
-    val balanceAfter: Double? = null
+    val balanceAfter: Double? = null,
+    val discount: Double? = null
 )
 
 enum class TransactionType {
