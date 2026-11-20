@@ -383,14 +383,29 @@ private fun PromotionCard(
                     modifier = Modifier.weight(1f, fill = false)
                 )
                 Spacer(Modifier.width(8.dp))
+                val isExpired = promotion.isExpired()
                 AssistChip(
                     onClick = onViewDetail,
-                    label = { Text(if (promotion.active) "Activa" else "Inactiva") },
+                    label = {
+                        Text(
+                            when {
+                                isExpired -> "Vencida"
+                                promotion.active -> "Activa"
+                                else -> "Inactiva"
+                            }
+                        )
+                    },
                     colors = AssistChipDefaults.assistChipColors(
-                        containerColor = if (promotion.active) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.surfaceContainerHighest,
-                        labelColor = if (promotion.active) MaterialTheme.colorScheme.onPrimaryContainer
-                        else MaterialTheme.colorScheme.outline
+                        containerColor = when {
+                            isExpired -> MaterialTheme.colorScheme.errorContainer
+                            promotion.active -> MaterialTheme.colorScheme.primaryContainer
+                            else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                        },
+                        labelColor = when {
+                            isExpired -> MaterialTheme.colorScheme.onErrorContainer
+                            promotion.active -> MaterialTheme.colorScheme.onPrimaryContainer
+                            else -> MaterialTheme.colorScheme.outline
+                        }
                     )
                 )
             }
@@ -528,11 +543,26 @@ private fun PromotionCard(
                             tint = MaterialTheme.colorScheme.tertiary
                         )
                     }
-                    IconButton(onClick = onToggle) {
+                    val isExpired = promotion.isExpired()
+                    IconButton(
+                        onClick = onToggle,
+                        enabled = !(isExpired && !promotion.active)
+                    ) {
                         Icon(
                             imageVector = if (promotion.active) Icons.Default.PauseCircle else Icons.Default.CheckCircle,
-                            contentDescription = if (promotion.active) "Pausar" else "Activar",
-                            tint = if (promotion.active) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary
+                            contentDescription = when {
+                                isExpired && !promotion.active -> "Promoción vencida"
+                                promotion.active -> "Pausar"
+                                else -> "Activar"
+                            },
+                            tint = when {
+                                isExpired && !promotion.active -> MaterialTheme.colorScheme.outline.copy(
+                                    alpha = 0.4f
+                                )
+
+                                promotion.active -> MaterialTheme.colorScheme.outline
+                                else -> MaterialTheme.colorScheme.primary
+                            }
                         )
                     }
                     IconButton(onClick = onEdit) {
@@ -619,15 +649,30 @@ private fun PromotionDetailBottomSheet(
                 }
             }
 
+            val isExpired = promotion.isExpired()
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AssistChip(
                     onClick = {},
-                    label = { Text(if (promotion.active) "Activa" else "Inactiva") },
+                    label = {
+                        Text(
+                            when {
+                                isExpired -> "Vencida"
+                                promotion.active -> "Activa"
+                                else -> "Inactiva"
+                            }
+                        )
+                    },
                     colors = AssistChipDefaults.assistChipColors(
-                        containerColor = if (promotion.active) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.surfaceContainerHighest,
-                        labelColor = if (promotion.active) MaterialTheme.colorScheme.onPrimaryContainer
-                        else MaterialTheme.colorScheme.outline
+                        containerColor = when {
+                            isExpired -> MaterialTheme.colorScheme.errorContainer
+                            promotion.active -> MaterialTheme.colorScheme.primaryContainer
+                            else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                        },
+                        labelColor = when {
+                            isExpired -> MaterialTheme.colorScheme.onErrorContainer
+                            promotion.active -> MaterialTheme.colorScheme.onPrimaryContainer
+                            else -> MaterialTheme.colorScheme.outline
+                        }
                     )
                 )
                 AssistChip(
@@ -828,9 +873,16 @@ private fun PromotionDetailBottomSheet(
             ) {
                 OutlinedButton(
                     onClick = onToggle,
+                    enabled = !(isExpired && !promotion.active),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text(if (promotion.active) "Pausar Promoción" else "Activar Promoción")
+                    Text(
+                        when {
+                            isExpired && !promotion.active -> "Promoción vencida"
+                            promotion.active -> "Pausar Promoción"
+                            else -> "Activar Promoción"
+                        }
+                    )
                 }
                 OutlinedButton(
                     onClick = onDelete,

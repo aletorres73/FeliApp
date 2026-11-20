@@ -34,4 +34,7 @@ data class Promotion(
     val minMarginPercent: Double = 10.0,
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L
-)
+) {
+    fun isExpired(now: Long = System.currentTimeMillis()): Boolean =
+        endAt > 0L && now > endAt
+}

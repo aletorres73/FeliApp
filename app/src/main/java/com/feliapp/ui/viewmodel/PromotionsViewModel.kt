@@ -11,6 +11,7 @@ import com.feliapp.domain.usescases.product.ObserveProductsUseCase
 import com.feliapp.domain.usescases.promotion.ObservePromotionsUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -74,6 +75,23 @@ class PromotionsViewModel @Inject constructor(
                     }
                 }
                 .collect { products -> _state.update { it.copy(products = products.filter(Product::active)) } }
+        }
+        viewModelScope.launch {
+            while (true) {
+                delay(60_000L)
+                val now = System.currentTimeMillis()
+                val expiredActive =
+                    _state.value.promotions.filter { it.active && it.isExpired(now) }
+                expiredActive.forEach { promotion ->
+                    try {
+                        repository.update(promotion.copy(active = false, updatedAt = now))
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        // Se reintentará en el próximo ciclo o al recargar el snapshot.
+                    }
+                }
+            }
         }
     }
 
@@ -203,6 +221,13 @@ class PromotionsViewModel @Inject constructor(
     }
 
     fun toggleActive(promotion: Promotion) {
+        if (!promotion.active && promotion.isExpired()) {
+            _state.update {
+                it.copy(error = "No se puede activar una promoción vencida. Editá la fecha de vigencia primero.")
+            }
+            return
+        }
+
         viewModelScope.launch {
             try {
                 repository.update(
@@ -263,18 +288,31 @@ class PromotionsViewModel @Inject constructor(
         viewModelScope.launch {
             _state.update { it.copy(saving = true, error = null) }
             try {
+                val now = System.currentTimeMillis()
+                val isExpired = draft.isExpired(now)
+                val resolvedActive = if (isExpired) false else draft.active
                 if (current.editing) {
-                    repository.update(draft.copy(updatedAt = System.currentTimeMillis()))
+                    repository.update(draft.copy(active = resolvedActive, updatedAt = now))
                 } else {
-                    val now = System.currentTimeMillis()
-                    repository.save(draft.copy(id = "", createdAt = now, updatedAt = now))
+                    repository.save(
+                        draft.copy(
+                            id = "",
+                            active = resolvedActive,
+                            createdAt = now,
+                            updatedAt = now
+                        )
+                    )
                 }
                 _state.update {
                     it.copy(
                         saving = false,
                         formVisible = false,
                         editing = false,
-                        message = "Promocion guardada.",
+                        message = if (isExpired) {
+                            "Promoción guardada como inactiva porque la fecha de vigencia ya venció."
+                        } else {
+                            "Promocion guardada."
+                        },
                         error = null
                     )
                 }

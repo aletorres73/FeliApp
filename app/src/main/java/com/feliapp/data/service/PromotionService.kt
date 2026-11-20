@@ -29,10 +29,35 @@ class PromotionService @Inject constructor(firebaseService: FirebaseService) {
                     return@addSnapshotListener
                 }
 
+                val now = System.currentTimeMillis()
                 val promotions = snapshot?.documents?.mapNotNull { document ->
                     document.toObject(RemotePromotion::class.java)?.toDomain(document.id)
                 }.orEmpty()
-                trySend(promotions)
+                val expiredActive = promotions.filter { it.active && it.isExpired(now) }
+                if (expiredActive.isNotEmpty()) {
+                    expiredActive.forEach { promotion ->
+                        db.collection(COLLECTION_PROMOTIONS)
+                            .document(promotion.id)
+                            .update(
+                                mapOf(
+                                    "active" to false,
+                                    "updatedAt" to now
+                                )
+                            )
+                    }
+                    val expiredIds = expiredActive.mapTo(mutableSetOf()) { it.id }
+                    trySend(
+                        promotions.map { promotion ->
+                            if (promotion.id in expiredIds) {
+                                promotion.copy(active = false, updatedAt = now)
+                            } else {
+                                promotion
+                            }
+                        }
+                    )
+                } else {
+                    trySend(promotions)
+                }
             }
 
         awaitClose { listener.remove() }
