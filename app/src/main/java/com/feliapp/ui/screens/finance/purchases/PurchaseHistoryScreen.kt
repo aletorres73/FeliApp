@@ -1,4 +1,4 @@
-﻿package com.feliapp.ui.screens.finance.purchases
+package com.feliapp.ui.screens.finance.purchases
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -160,7 +160,7 @@ fun PurchaseHistoryScreen(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
-                                    "TodavÃ­a no hay compras registradas para este proveedor.",
+                                    "Todavía no hay compras registradas para este proveedor.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -209,7 +209,7 @@ fun PurchaseHistoryScreen(
                                 shape = MaterialTheme.shapes.large,
                                 modifier = Modifier.fillMaxWidth(0.8f)
                             ) {
-                                Text("Cargar mÃ¡s pedidos")
+                                Text("Cargar más pedidos")
                             }
                         }
                     }
@@ -380,7 +380,7 @@ private fun SupplierSummaryCard(
                     val badgeText = when {
                         isDebtor -> "DEUDOR"
                         hasCredit -> "A FAVOR"
-                        else -> "AL DÃA"
+                        else -> "AL DÍA"
                     }
                     Surface(
                         shape = CircleShape,
@@ -515,7 +515,7 @@ private fun PurchaseHistoryCard(
                         color = MaterialTheme.colorScheme.tertiaryContainer
                     ) {
                         Text(
-                            "âœï¸ Editando",
+                            "✏️ Editando",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -529,7 +529,7 @@ private fun PurchaseHistoryCard(
                             color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f)
                         ) {
                             Text(
-                                "â— Borrador",
+                                "● Borrador",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.tertiary,
@@ -545,7 +545,7 @@ private fun PurchaseHistoryCard(
                                 color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f)
                             ) {
                                 Text(
-                                    "â— Pendiente",
+                                    "● Pendiente",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.error,
@@ -558,7 +558,7 @@ private fun PurchaseHistoryCard(
                                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
                             ) {
                                 Text(
-                                    "â— Pagada",
+                                    "● Pagada",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary,
@@ -594,7 +594,7 @@ private fun PurchaseHistoryCard(
                         onClick = onResume,
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                     ) {
-                        Text("âœï¸ Editar", style = MaterialTheme.typography.labelSmall)
+                        Text("✏️ Editar", style = MaterialTheme.typography.labelSmall)
                     }
                     Spacer(Modifier.width(4.dp))
                     Button(
@@ -604,7 +604,7 @@ private fun PurchaseHistoryCard(
                         shape = MaterialTheme.shapes.medium
                     ) {
                         Text(
-                            "ðŸ“¥ Recepcionar",
+                            "📥 Recepcionar",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold
                         )
@@ -615,7 +615,7 @@ private fun PurchaseHistoryCard(
                         onClick = onViewDetail,
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                     ) {
-                        Text("ðŸ‘ï¸ Ver Detalle", style = MaterialTheme.typography.labelSmall)
+                        Text("👁️ Ver Detalle", style = MaterialTheme.typography.labelSmall)
                     }
                     if (purchase.debt > 0.0) {
                         Spacer(Modifier.width(4.dp))
@@ -626,7 +626,7 @@ private fun PurchaseHistoryCard(
                             shape = MaterialTheme.shapes.medium
                         ) {
                             Text(
-                                "ðŸ’³ Abonar",
+                                "💳 Abonar",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold
                             )

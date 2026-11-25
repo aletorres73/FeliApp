@@ -1,4 +1,4 @@
-﻿package com.feliapp.ui.screens.finance.purchases
+package com.feliapp.ui.screens.finance.purchases
 
 import android.content.Context
 import android.content.Intent
@@ -202,7 +202,7 @@ fun NewPurchaseScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        "âœï¸ Editando Pedido: ${state.editingPurchaseId}",
+                                        "✏️ Editando Pedido: ${state.editingPurchaseId}",
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.tertiary
@@ -220,7 +220,7 @@ fun NewPurchaseScreen(
                                     }
                                 ) {
                                     Text(
-                                        "âœ• Cancelar",
+                                        "✕ Cancelar",
                                         style = MaterialTheme.typography.labelSmall
                                     )
                                 }
@@ -255,7 +255,7 @@ fun NewPurchaseScreen(
                         onValueChange = { productSearchQuery = it },
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("Buscar o escanear producto...") },
-                        placeholder = { Text("CÃ³digo, marca o artÃ­culo...") },
+                        placeholder = { Text("Código, marca o artículo...") },
                         leadingIcon = {
                             Icon(
                                 Icons.Default.Search,
@@ -301,7 +301,7 @@ fun NewPurchaseScreen(
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = if (product.branch.isNotBlank()) "${product.article} Â· ${product.branch}" else product.article,
+                                                text = if (product.branch.isNotBlank()) "${product.article} · ${product.branch}" else product.article,
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 fontWeight = FontWeight.SemiBold
                                             )
@@ -313,7 +313,7 @@ fun NewPurchaseScreen(
                                                     formatQuantity(product.weight.toDouble())
                                                 } kg" else "${product.stock} uds"
                                                 Text(
-                                                    text = "Stock: $currentStockText Â· Costo base: ${
+                                                    text = "Stock: $currentStockText · Costo base: ${
                                                         money(
                                                             product.cost.toDouble()
                                                         )
@@ -327,7 +327,7 @@ fun NewPurchaseScreen(
                                                         color = MaterialTheme.colorScheme.primaryContainer
                                                     ) {
                                                         Text(
-                                                            "â­ Habitual",
+                                                            "⭐ Habitual",
                                                             style = MaterialTheme.typography.labelSmall,
                                                             fontWeight = FontWeight.Bold,
                                                             color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -341,7 +341,7 @@ fun NewPurchaseScreen(
                                             }
                                         }
                                         Text(
-                                            "+ AÃ±adir",
+                                            "+ Añadir",
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.primary
@@ -579,7 +579,7 @@ fun NewPurchaseScreen(
                                     )
                                     Spacer(Modifier.width(8.dp))
                                     Text(
-                                        "Compartir Pedido / CotizaciÃ³n",
+                                        "Compartir Pedido / Cotización",
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -610,7 +610,7 @@ fun NewPurchaseScreen(
                                         modifier = Modifier.weight(1.3f),
                                         shape = MaterialTheme.shapes.large
                                     ) {
-                                        Text("Ingresar y Pagar â†’", fontWeight = FontWeight.Bold)
+                                        Text("Ingresar y Pagar →", fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
@@ -655,7 +655,7 @@ fun NewPurchaseScreen(
                             onClick = { showReceiveFor = buildCurrentDraftPurchase() },
                             shape = MaterialTheme.shapes.large
                         ) {
-                            Text("Ingresar y Pagar â†’", fontWeight = FontWeight.Bold)
+                            Text("Ingresar y Pagar →", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -892,7 +892,7 @@ private fun InteractiveCartItemCard(
                         }
                         if (displayPreviousCost != null && displayPreviousCost > 0.0) {
                             Text(
-                                "Â· Costo ant. u.: ${money(displayPreviousCost)}",
+                                "· Costo ant. u.: ${money(displayPreviousCost)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1229,7 +1229,7 @@ private fun InteractiveCartItemCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            "Subtotal Ã­tem",
+                            "Subtotal ítem",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1243,7 +1243,7 @@ private fun InteractiveCartItemCard(
                         )
                     }
                     Text(
-                        "Cantidad total: ${formatQuantity(item.quantity)} ${if (item.saleWeight) "kg" else "uds"} Â· Costo u. efec: ${
+                        "Cantidad total: ${formatQuantity(item.quantity)} ${if (item.saleWeight) "kg" else "uds"} · Costo u. efec: ${
                             money(
                                 item.unitCost
                             )
@@ -1298,7 +1298,7 @@ private fun PurchaseQuoteBottomSheet(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            if (isDraft) "Pedido / CotizaciÃ³n" else "Detalle de Compra",
+                            if (isDraft) "Pedido / Cotización" else "Detalle de Compra",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -1316,7 +1316,7 @@ private fun PurchaseQuoteBottomSheet(
                         }
                     }
                     Text(
-                        "${if (supplierName.isNotBlank()) "Proveedor: $supplierName Â· " else ""}Fecha: ${
+                        "${if (supplierName.isNotBlank()) "Proveedor: $supplierName · " else ""}Fecha: ${
                             dateOnly(
                                 purchase.createdAt
                             )
@@ -1366,7 +1366,7 @@ private fun PurchaseQuoteBottomSheet(
                                 )
                             } else {
                                 Text(
-                                    "Cantidad: ${formatQuantity(item.quantity)} ${if (item.saleWeight) "kg" else "uds"} Â· Costo unitario: ${
+                                    "Cantidad: ${formatQuantity(item.quantity)} ${if (item.saleWeight) "kg" else "uds"} · Costo unitario: ${
                                         money(
                                             item.unitCost
                                         )
@@ -1417,7 +1417,7 @@ private fun PurchaseQuoteBottomSheet(
                     modifier = Modifier.fillMaxWidth(),
                     shape = MaterialTheme.shapes.large
                 ) {
-                    Text("ðŸ’¬ Compartir por WhatsApp Directo", fontWeight = FontWeight.Bold)
+                    Text("💬 Compartir por WhatsApp Directo", fontWeight = FontWeight.Bold)
                 }
 
                 Row(
@@ -1435,7 +1435,7 @@ private fun PurchaseQuoteBottomSheet(
                         modifier = Modifier.weight(1f),
                         shape = MaterialTheme.shapes.large
                     ) {
-                        Text("ðŸ“¤ Otras Apps")
+                        Text("📤 Otras Apps")
                     }
 
                     OutlinedButton(
@@ -1443,14 +1443,14 @@ private fun PurchaseQuoteBottomSheet(
                             clipboardManager.setText(AnnotatedString(textToShare))
                             Toast.makeText(
                                 context,
-                                "Â¡Texto copiado al portapapeles!",
+                                "¡Texto copiado al portapapeles!",
                                 Toast.LENGTH_SHORT
                             ).show()
                         },
                         modifier = Modifier.weight(1f),
                         shape = MaterialTheme.shapes.large
                     ) {
-                        Text("ðŸ“‹ Copiar Texto")
+                        Text("📋 Copiar Texto")
                     }
                 }
 
@@ -1464,14 +1464,14 @@ private fun PurchaseQuoteBottomSheet(
                                 onClick = it,
                                 modifier = Modifier.weight(1f),
                                 shape = MaterialTheme.shapes.large
-                            ) { Text("âœï¸ Editar") }
+                            ) { Text("✏️ Editar") }
                         }
                         onOpenReceive?.let {
                             Button(
                                 onClick = it,
                                 modifier = Modifier.weight(1f),
                                 shape = MaterialTheme.shapes.large
-                            ) { Text("ðŸ“¥ Recepcionar") }
+                            ) { Text("📥 Recepcionar") }
                         }
                     }
                     onDeleteDraft?.let {
@@ -1480,7 +1480,7 @@ private fun PurchaseQuoteBottomSheet(
                             modifier = Modifier.align(Alignment.CenterHorizontally)
                         ) {
                             Text(
-                                "ðŸ—‘ï¸ Eliminar Borrador",
+                                "🗑️ Eliminar Borrador",
                                 color = MaterialTheme.colorScheme.error
                             )
                         }
@@ -1520,7 +1520,7 @@ private fun DeleteDraftConfirmBottomSheet(
             HorizontalDivider()
 
             Text(
-                "Â¿EstÃ¡s seguro de eliminar el pedido borrador ${purchase.docId}? Esta acciÃ³n no se puede deshacer.",
+                "¿Estás seguro de eliminar el pedido borrador ${purchase.docId}? Esta acción no se puede deshacer.",
                 style = MaterialTheme.typography.bodyMedium
             )
 
@@ -1621,14 +1621,14 @@ private fun shareViaWhatsApp(context: Context, phone: String, text: String) {
     if (phone.isBlank()) {
         Toast.makeText(
             context,
-            "El proveedor no tiene telÃ©fono de contacto registrado.",
+            "El proveedor no tiene teléfono de contacto registrado.",
             Toast.LENGTH_SHORT
         ).show()
         return
     }
     val cleanPhone = phone.replace(Regex("[^0-9]"), "")
     if (cleanPhone.isBlank()) {
-        Toast.makeText(context, "El telÃ©fono del proveedor no es vÃ¡lido.", Toast.LENGTH_SHORT)
+        Toast.makeText(context, "El teléfono del proveedor no es válido.", Toast.LENGTH_SHORT)
             .show()
         return
     }
@@ -1667,7 +1667,7 @@ private fun generateWhatsAppText(
 ): String {
     val dateStr = dateOnly(purchase.createdAt)
     val sb = StringBuilder()
-    sb.append("ðŸ“¦ *PEDIDO DE MERCADERÃA*\n")
+    sb.append("📦 *PEDIDO DE MERCADERÍA*\n")
     if (purchase.docId.isNotBlank()) sb.append("ID: ${purchase.docId}\n")
     sb.append("Fecha: $dateStr\n")
     if (supplierName.isNotBlank()) sb.append("Proveedor: $supplierName\n")
@@ -1681,29 +1681,29 @@ private fun generateWhatsAppText(
             val totalQtyStr = formatQuantity(item.quantity)
             val unitLabel = if (item.saleWeight) "kg" else "uds"
             val unitsPerBulk = item.unitsPerBulk ?: 1
-            sb.append("   â€¢ Cantidad: $bulksStr bulto(s) ($unitsPerBulk u/bulto = $totalQtyStr $unitLabel)\n")
+            sb.append("   • Cantidad: $bulksStr bulto(s) ($unitsPerBulk u/bulto = $totalQtyStr $unitLabel)\n")
             val bulkCost = item.bulkCost ?: (item.unitCost * unitsPerBulk)
-            sb.append("   â€¢ Precio x bulto: ${money(bulkCost)} (Unit: ${money(item.unitCost)})\n")
+            sb.append("   • Precio x bulto: ${money(bulkCost)} (Unit: ${money(item.unitCost)})\n")
         } else {
             val qtyStr = formatQuantity(item.quantity)
             val unitLabel = if (item.saleWeight) "kg" else "unidades"
-            sb.append("   â€¢ Cantidad: $qtyStr $unitLabel\n")
-            sb.append("   â€¢ Precio unitario: ${money(item.unitCost)}\n")
+            sb.append("   • Cantidad: $qtyStr $unitLabel\n")
+            sb.append("   • Precio unitario: ${money(item.unitCost)}\n")
         }
         if (item.discountValue > 0) {
             val discLabel =
                 if (item.discountType == DiscountType.PERCENT) "${item.discountValue}%" else "$${item.discountValue}"
-            sb.append("   â€¢ Descuento: $discLabel\n")
+            sb.append("   • Descuento: $discLabel\n")
         }
-        sb.append("   â€¢ Subtotal: ${money(item.subtotal)}\n\n")
+        sb.append("   • Subtotal: ${money(item.subtotal)}\n\n")
     }
 
     sb.append("----------------------------------------\n")
     if (purchase.totalDiscountValue > 0) {
         val totalDiscLabel =
             if (purchase.totalDiscountType == DiscountType.PERCENT) "${purchase.totalDiscountValue}%" else "$${purchase.totalDiscountValue}"
-        sb.append("ðŸ·ï¸ Descuento general: $totalDiscLabel\n")
+        sb.append("🏷️ Descuento general: $totalDiscLabel\n")
     }
-    sb.append("ðŸ’° *TOTAL ESTIMADO: ${money(purchase.total)}*")
+    sb.append("💰 *TOTAL ESTIMADO: ${money(purchase.total)}*")
     return sb.toString()
 }
