@@ -12,12 +12,14 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.abs
 
 @Singleton
 class ProductService @Inject constructor(firebaseService: FirebaseService) {
     companion object {
         const val COLLECTION_PRODUCTS = "products"
-
+        private const val MONEY_CHANGE_TOLERANCE_FLOAT = 0.009f
+        private const val MONEY_CHANGE_TOLERANCE_DOUBLE = 0.009
     }
 
     private val db = firebaseService.getFirebaseService()
@@ -288,31 +290,7 @@ class ProductService @Inject constructor(firebaseService: FirebaseService) {
 
                 val currentProduct = currentSnapshot.toRemoteProduct().toDomain()
                 val now = System.currentTimeMillis()
-                val productUpdates = mutableMapOf<String, Any?>(
-                    "articulo" to product.article,
-                    "marca" to product.branch,
-                    "precio" to product.price,
-                    "costo" to product.cost,
-                    "ganancia" to product.gains,
-                    "stock" to product.stock,
-                    "peso" to product.weight,
-                    "ventaPorPeso" to product.saleWeight,
-                    "activo" to product.active,
-                    "updatedAt" to now,
-                    "vencimiento" to product.expirationDate,
-                    "unitsPerBulk" to product.unitsPerBulk,
-                    "bulkCost" to product.bulkCost,
-                    "lastSupplierId" to product.lastSupplierId,
-                    "isParent" to product.isParent,
-                    "parentId" to product.parentId,
-                    "stockLinked" to product.stockLinked,
-                    "conversionFactor" to product.conversionFactor,
-                    "isCombo" to product.isCombo,
-                    "comboComponents" to product.comboComponents,
-                    "volumePrices" to product.volumePrices,
-                    "pricingReviewPending" to product.pricingReviewPending,
-                    "imageUrl" to product.imageUrl
-                )
+                val productUpdates = buildProductUpdates(currentProduct, product)
 
                 if (product.parentId != currentProduct.parentId && parentProduct != null) {
                     productUpdates["isParent"] = false
@@ -322,7 +300,10 @@ class ProductService @Inject constructor(firebaseService: FirebaseService) {
                     transaction.update(parentRef, mapOf("isParent" to true, "updatedAt" to now))
                 }
 
-                transaction.update(productRef, productUpdates)
+                if (productUpdates.isNotEmpty()) {
+                    productUpdates["updatedAt"] = now
+                    transaction.update(productRef, productUpdates)
+                }
 
                 if (currentProduct.isParent && !product.isParent) {
                     childrenSnapshots
@@ -356,20 +337,77 @@ class ProductService @Inject constructor(firebaseService: FirebaseService) {
         }
     }
 
+    private fun buildProductUpdates(
+        current: Product,
+        updated: Product
+    ): MutableMap<String, Any?> = buildMap {
+        if (current.article != updated.article) put("articulo", updated.article)
+        if (current.branch != updated.branch) put("marca", updated.branch)
+        if (hasFloatMoneyDelta(current.price, updated.price)) put("precio", updated.price)
+        if (hasFloatMoneyDelta(current.cost, updated.cost)) put("costo", updated.cost)
+        if (hasFloatMoneyDelta(current.gains, updated.gains)) put("ganancia", updated.gains)
+        if (current.stock != updated.stock) put("stock", updated.stock)
+        if (current.weight != updated.weight) put("peso", updated.weight)
+        if (current.saleWeight != updated.saleWeight) put("ventaPorPeso", updated.saleWeight)
+        if (current.active != updated.active) put("activo", updated.active)
+        if (current.expirationDate != updated.expirationDate) put(
+            "vencimiento",
+            updated.expirationDate
+        )
+        if (current.unitsPerBulk != updated.unitsPerBulk) put("unitsPerBulk", updated.unitsPerBulk)
+        if (hasDoubleMoneyDelta(current.bulkCost, updated.bulkCost)) put(
+            "bulkCost",
+            updated.bulkCost
+        )
+        if (current.lastSupplierId != updated.lastSupplierId) put(
+            "lastSupplierId",
+            updated.lastSupplierId
+        )
+        if (current.isParent != updated.isParent) put("isParent", updated.isParent)
+        if (current.parentId != updated.parentId) put("parentId", updated.parentId)
+        if (current.stockLinked != updated.stockLinked) put("stockLinked", updated.stockLinked)
+        if (current.conversionFactor != updated.conversionFactor) put(
+            "conversionFactor",
+            updated.conversionFactor
+        )
+        if (current.isCombo != updated.isCombo) put("isCombo", updated.isCombo)
+        if (current.comboComponents != updated.comboComponents) put(
+            "comboComponents",
+            updated.comboComponents
+        )
+        if (current.volumePrices != updated.volumePrices) put("volumePrices", updated.volumePrices)
+        if (current.pricingReviewPending != updated.pricingReviewPending) {
+            put("pricingReviewPending", updated.pricingReviewPending)
+        }
+        if (current.imageUrl != updated.imageUrl) put("imageUrl", updated.imageUrl)
+    }.toMutableMap()
+
     private fun parentSynchronizationUpdates(
         current: Product,
         updated: Product
     ): Map<String, Any?> = buildMap {
-        if (current.price != updated.price) put("precio", updated.price)
-        if (current.cost != updated.cost) put("costo", updated.cost)
+        if (hasFloatMoneyDelta(current.price, updated.price)) put("precio", updated.price)
+        if (hasFloatMoneyDelta(current.cost, updated.cost)) put("costo", updated.cost)
         if (current.active != updated.active) put("activo", updated.active)
-        if (current.gains != updated.gains) put("ganancia", updated.gains)
+        if (hasFloatMoneyDelta(current.gains, updated.gains)) put("ganancia", updated.gains)
         if (current.pricingReviewPending != updated.pricingReviewPending) {
             put("pricingReviewPending", updated.pricingReviewPending)
         }
         if (current.unitsPerBulk != updated.unitsPerBulk) put("unitsPerBulk", updated.unitsPerBulk)
-        if (current.bulkCost != updated.bulkCost) put("bulkCost", updated.bulkCost)
+        if (hasDoubleMoneyDelta(current.bulkCost, updated.bulkCost)) put(
+            "bulkCost",
+            updated.bulkCost
+        )
         if (current.volumePrices != updated.volumePrices) put("volumePrices", updated.volumePrices)
+    }
+
+    private fun hasFloatMoneyDelta(before: Float, after: Float): Boolean =
+        abs(after - before) > MONEY_CHANGE_TOLERANCE_FLOAT
+
+    private fun hasDoubleMoneyDelta(before: Double?, after: Double?): Boolean {
+        if (before == null && after == null) return false
+        if (before == null || after == null) return true
+        return abs(after - before) > MONEY_CHANGE_TOLERANCE_DOUBLE
     }
 
     fun observeProducts(): Flow<List<RemoteProduct>> = callbackFlow {
