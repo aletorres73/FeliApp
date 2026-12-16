@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.feliapp.domain.model.customers.isAnonymous
 import com.feliapp.domain.model.order.OrderPayStatus
 import com.feliapp.domain.model.order.PaymentMethod
 import com.feliapp.domain.model.order.PaymentType
@@ -55,9 +56,11 @@ fun AddPayedBottomSheet(
 
     // 1. Estados de Interfaz (Basados en el CheckoutModal de React)
     val total = overlay.draft.total
+    val safeTotal = total.coerceAtLeast(0.0)
+    val isAnonymous = overlay.draft.customer.isAnonymous()
     var activeMode by remember { mutableStateOf("CASH") } // "CASH", "TRANSFER", "MIXED"
 
-    var cashInput by remember { mutableStateOf(total.toString()) }
+    var cashInput by remember { mutableStateOf(safeTotal.toString()) }
     var transferInput by remember { mutableStateOf("0") }
 
     // 2. Lógica de Reseteo (Equivalente al useEffect de React)
@@ -65,16 +68,18 @@ fun AddPayedBottomSheet(
     LaunchedEffect(activeMode) {
         when (activeMode) {
             "CASH" -> {
-                cashInput = total.toString(); transferInput = "0"
+                cashInput = safeTotal.toString(); transferInput = "0"
             }
 
             "TRANSFER" -> {
-                cashInput = "0"; transferInput = total.toString()
+                cashInput = "0"; transferInput = safeTotal.toString()
             }
 
             "MIXED" -> {
-                cashInput = (total / 2).toString()
-                transferInput = (total / 2).toString()
+                val half = kotlin.math.round((safeTotal / 2.0) * 100.0) / 100.0
+                val rest = kotlin.math.round((safeTotal - half) * 100.0) / 100.0
+                cashInput = half.toString()
+                transferInput = rest.toString()
             }
         }
     }
@@ -82,16 +87,18 @@ fun AddPayedBottomSheet(
     // 3. Cálculos Dinámicos
     val numCash = cashInput.toDoubleOrNull() ?: 0.0
     val numTransfer = transferInput.toDoubleOrNull() ?: 0.0
-    val appliedTransfer = numTransfer.coerceIn(0.0, total.coerceAtLeast(0.0))
+    val appliedTransfer = numTransfer.coerceIn(0.0, safeTotal)
     val appliedCash = numCash.coerceAtLeast(0.0)
-        .coerceAtMost((total - appliedTransfer).coerceAtLeast(0.0))
+        .coerceAtMost((safeTotal - appliedTransfer).coerceAtLeast(0.0))
     val totalPayed = appliedCash + appliedTransfer
-    val remanente = total - totalPayed
+    val rawRemanente = (safeTotal - totalPayed).coerceAtLeast(0.0)
+    val remanente = if (rawRemanente > 0.005) rawRemanente else 0.0
 
     // Vuelto: Solo sobre el excedente de efectivo tras cubrir lo que no pagó la transferencia
     val vuelto = (numCash - appliedCash).coerceAtLeast(0.0)
 
-    val finalStatus = if (totalPayed >= total) OrderPayStatus.PAID else OrderPayStatus.PENDING
+    val finalStatus = if (remanente == 0.0) OrderPayStatus.PAID else OrderPayStatus.PENDING
+    val isBlockedPartialForAnonymous = isAnonymous && remanente > 0.0
 
     ModalBottomSheet(
         modifier = Modifier.imeNestedScroll(),
@@ -180,9 +187,9 @@ fun AddPayedBottomSheet(
                     color = Color(0xFF54C4F0)
                 )
 
-                if (remanente > 0) {
+                if (remanente > 0.0) {
                     ResumeRow(
-                        "Deuda Restante:",
+                        if (isAnonymous) "Falta abonar:" else "Deuda Restante:",
                         "$${"%.2f".format(remanente)}",
                         color = Color(0xFFFF5252)
                     )
@@ -195,9 +202,20 @@ fun AddPayedBottomSheet(
                 }
             }
 
+            if (isBlockedPartialForAnonymous) {
+                Text(
+                    text = "Consumidor Final no admite pagos parciales ni deuda. Seleccioná un cliente o aboná el total.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
             FilledTonalButton(
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {
+                    if (isBlockedPartialForAnonymous) return@FilledTonalButton
                     val methods = mutableListOf<PaymentMethod>()
                     if (numCash > 0) {
                         // El monto en el método de pago no debe incluir el vuelto físico
@@ -218,17 +236,20 @@ fun AddPayedBottomSheet(
                         )
                     }
 
-                    commitOrder(finalStatus, totalPayed, methods)
+                    val amountToCommit = if (remanente == 0.0) safeTotal else totalPayed
+                    commitOrder(finalStatus, amountToCommit, methods)
                 },
-                enabled = totalPayed > 0.0 || finalStatus == OrderPayStatus.PENDING,
+                enabled = !isBlockedPartialForAnonymous &&
+                    (totalPayed > 0.0 || finalStatus == OrderPayStatus.PENDING),
                 colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = if (remanente > 0) Color(0xFFFFAB40) else MaterialTheme.colorScheme.primaryContainer
+                    containerColor = if (remanente > 0.0 && !isAnonymous) Color(0xFFFFAB40) else MaterialTheme.colorScheme.primaryContainer
                 )
             ) {
                 Text(
                     when {
-                        remanente == total -> "Pendiente"
-                        remanente > 0 -> "Pago Parcial"
+                        isAnonymous -> "Finalizar Venta"
+                        remanente == safeTotal && safeTotal > 0.0 -> "Pendiente"
+                        remanente > 0.0 -> "Pago Parcial"
                         else -> "Finalizar Venta"
                     }
                 )

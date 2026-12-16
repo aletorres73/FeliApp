@@ -12,3 +12,5 @@ data class Customer(
 
 // Constante para ventas rápidas
 val AnonymousCustomer = Customer(id = null, name = "Consumidor Final", lastname = "")
+
+fun Customer.isAnonymous(): Boolean = id.isNullOrBlank() || id.trim() == "0"

@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.feliapp.domain.model.customers.Customer
+import com.feliapp.domain.model.customers.isAnonymous
 
 
 @Composable
@@ -46,10 +47,10 @@ fun CustomerSelector(
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = if (selectedCustomer.id == null) "Consumidor final" else customerName,
+                    text = if (selectedCustomer.isAnonymous()) "Consumidor final" else customerName,
                     style = MaterialTheme.typography.titleMedium
                 )
-                if (selectedCustomer.id != "0") {
+                if (!selectedCustomer.isAnonymous()) {
                     Text(
                         text = "Saldo: $${selectedCustomer.currentBalance}",
                         style = MaterialTheme.typography.bodySmall,

@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.feliapp.domain.model.customers.AnonymousCustomer
 import com.feliapp.domain.model.customers.Customer
+import com.feliapp.domain.model.customers.isAnonymous
 import com.feliapp.domain.model.order.OrderDraft
 import com.feliapp.domain.model.order.OrderPayStatus
 import com.feliapp.domain.model.order.PaymentMethod
@@ -214,6 +215,15 @@ class OrderViewModel @Inject constructor(
     }
 
     fun onConfirmOrder(payStatus: OrderPayStatus) {
+        if (payStatus == OrderPayStatus.PENDING && _state.value.onCustomerSelected.isAnonymous()) {
+            _state.update {
+                it.copy(
+                    message = "Consumidor Final no admite deuda ni pagos parciales. Seleccioná un cliente.",
+                    overlay = OrderOverlay.Error
+                )
+            }
+            return
+        }
         _state.update {
             it.copy(overlay = OrderOverlay.ConfirmOrder(payStatus, _state.value.draft))
         }
@@ -228,6 +238,17 @@ class OrderViewModel @Inject constructor(
             _state.update {
                 it.copy(
                     message = it.pricingError ?: "Espera a que carguen las promociones y productos."
+                )
+            }
+            return
+        }
+        val current = _state.value
+        val remaining = (current.draft.total.coerceAtLeast(0.0) - payed.coerceAtLeast(0.0)).coerceAtLeast(0.0)
+        if (current.onCustomerSelected.isAnonymous() && (payStatus != OrderPayStatus.PAID || remaining > 0.005)) {
+            _state.update {
+                it.copy(
+                    message = "Consumidor Final no admite deuda ni pagos parciales. Seleccioná un cliente o aboná el total.",
+                    overlay = OrderOverlay.Error
                 )
             }
             return
@@ -310,7 +331,7 @@ class OrderViewModel @Inject constructor(
                 _state.update {
                     it.copy(message = "Cliente creado correctamente: id $result")
                 }
-                onCustomerSelected(customer)
+                onCustomerSelected(customer.copy(id = result))
             }
         }
     }

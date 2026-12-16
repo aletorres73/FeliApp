@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.feliapp.domain.model.customers.isAnonymous
 import com.feliapp.domain.model.order.OrderDraft
 import com.feliapp.domain.model.order.OrderPayStatus
 
@@ -27,6 +28,7 @@ fun CurrentOrderBottomBar(
     modifier: Modifier = Modifier,
     onStockScreen: Boolean = true,
     orderDraft: OrderDraft,
+    allowPending: Boolean = !orderDraft.customer.isAnonymous(),
     navigateToOrderScreen: () -> Unit = {},
     onConfirm: (OrderPayStatus) -> Unit = {}
 ) {
@@ -98,7 +100,7 @@ fun CurrentOrderBottomBar(
             ) {
                 if (!onStockScreen) {
                     OutlinedButton(
-                        enabled = enable,
+                        enabled = enable && allowPending,
                         onClick = { onConfirm(OrderPayStatus.PENDING) },
                         modifier = Modifier.weight(1f)
                     ) {

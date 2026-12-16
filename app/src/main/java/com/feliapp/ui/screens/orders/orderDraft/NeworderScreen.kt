@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.feliapp.domain.model.customers.isAnonymous
 import com.feliapp.domain.model.order.OrderPayStatus
 import com.feliapp.ui.screens.common.CurrentOrderBottomBar
 import com.feliapp.ui.screens.common.CustomerListBottomSheet
@@ -118,6 +119,7 @@ fun NewOrderScreen(
                     confirmTextButton = "Cobrar",
                     onStockScreen = false,
                     orderDraft = state.draft,
+                    allowPending = !state.onCustomerSelected.isAnonymous(),
                     onConfirm = { orderStatus -> vm.onConfirmOrder(orderStatus) }
                 )
             }
