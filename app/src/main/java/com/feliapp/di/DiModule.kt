@@ -1,9 +1,11 @@
 package com.feliapp.di
 
+import com.feliapp.data.repositories.CustomerRepository
 import com.feliapp.data.repositories.InMemoryOrderDraftRepository
 import com.feliapp.data.repositories.OrderRepository
 import com.feliapp.data.repositories.ProductsRepository
 import com.feliapp.data.repositories.PromotionsRepository
+import com.feliapp.domain.interfaces.CustomerRepositoryInterface
 import com.feliapp.domain.interfaces.OrderDraftRepository
 import com.feliapp.domain.interfaces.OrderRepositoryInterface
 import com.feliapp.domain.interfaces.ProductRepositoryInterface
@@ -16,6 +18,11 @@ import dagger.hilt.components.SingletonComponent
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class AppModule {
+
+    @Binds
+    abstract fun bindCustomerRepository(
+        impl: CustomerRepository
+    ): CustomerRepositoryInterface
 
     @Binds
     abstract fun bindProductRepository(

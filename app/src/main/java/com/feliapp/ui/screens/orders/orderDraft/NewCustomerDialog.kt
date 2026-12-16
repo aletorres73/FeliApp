@@ -27,12 +27,14 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun NewCustomerDialog(
     onDismiss: () -> Unit,
-    onConfirm: (name: String, lastname: String, phone: String) -> Unit
+    onConfirm: (name: String, lastname: String, phone: String, address: String) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
     var lastname by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
-    val isReady = name.isNotBlank() && lastname.isNotBlank()
+    var address by remember { mutableStateOf("") }
+    var attemptedSubmit by remember { mutableStateOf(false) }
+    val isReady = name.isNotBlank()
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -43,7 +45,7 @@ fun NewCustomerDialog(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(Icons.Outlined.GroupAdd, contentDescription = null)
-                Text("Nuevo Cliente ")
+                Text("Nuevo Cliente")
             }
         },
         text = {
@@ -54,13 +56,17 @@ fun NewCustomerDialog(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text("Nombre *") },
+                    isError = attemptedSubmit && name.isBlank(),
+                    supportingText = if (attemptedSubmit && name.isBlank()) {
+                        { Text("El nombre es obligatorio.") }
+                    } else null,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = lastname,
                     onValueChange = { lastname = it },
-                    label = { Text("Apellido *") },
+                    label = { Text("Apellido (opcional)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -72,11 +78,28 @@ fun NewCustomerDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                OutlinedTextField(
+                    value = address,
+                    onValueChange = { address = it },
+                    label = { Text("Dirección (opcional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         },
         confirmButton = {
             Button(
-                onClick = { onConfirm(name, lastname, phone) },
+                onClick = {
+                    attemptedSubmit = true
+                    if (isReady) {
+                        onConfirm(
+                            name.trim(),
+                            lastname.trim(),
+                            phone.trim(),
+                            address.trim()
+                        )
+                    }
+                },
                 enabled = isReady
             ) { Text("Guardar") }
         },

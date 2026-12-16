@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -16,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -32,46 +34,45 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.feliapp.domain.model.customers.isAnonymousCustomerId
+import com.feliapp.domain.model.finance.PaymentDiscountType
+import com.feliapp.domain.model.finance.calculateOrderPaymentAllocation
+import com.feliapp.domain.model.finance.calculatePaymentDiscountAmount
+import com.feliapp.domain.model.finance.parseDecimalInput
+import com.feliapp.domain.model.finance.sanitizeDecimalInput
 import com.feliapp.domain.model.order.OrderModel
 import com.feliapp.domain.model.order.PaymentMethod
-import com.feliapp.domain.model.order.PaymentType
 import com.feliapp.ui.screens.finance.money
 
 @Composable
 fun UpdatePayedValueBottomSheet(
     order: OrderModel,
+    isSubmitting: Boolean = false,
     updateOrder: (Double, List<PaymentMethod>, Double) -> Unit
 ) {
     val total = order.total
     val alreadyPayed = order.payed
     val balanceRemaining = (total - alreadyPayed).coerceAtLeast(0.0)
 
-    var activeMode by remember { mutableStateOf("CASH") }
-    var discountMode by remember { mutableStateOf("AMOUNT") } // "AMOUNT" ($) | "PERCENT" (%)
-    var discountInput by remember { mutableStateOf("") }
+    var activeMode by remember(order.docId) { mutableStateOf("CASH") }
+    var discountMode by remember(order.docId) { mutableStateOf(PaymentDiscountType.AMOUNT) }
+    var discountInput by remember(order.docId) { mutableStateOf("") }
 
-    val parsedDiscount = discountInput.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
-    val appliedDiscount = when (discountMode) {
-        "PERCENT" -> {
-            val pct = parsedDiscount.coerceIn(0.0, 100.0)
-            kotlin.math.round((balanceRemaining * pct / 100.0).coerceAtMost(balanceRemaining) * 100.0) / 100.0
-        }
-
-        else -> {
-            kotlin.math.round(parsedDiscount.coerceAtMost(balanceRemaining) * 100.0) / 100.0
-        }
-    }
-    val effectiveTotal =
-        kotlin.math.round((total - appliedDiscount).coerceAtLeast(alreadyPayed) * 100.0) / 100.0
+    val parsedDiscount = parseDecimalInput(discountInput) ?: 0.0
+    val appliedDiscount = calculatePaymentDiscountAmount(
+        balanceRemaining = balanceRemaining,
+        discountType = discountMode,
+        rawValue = parsedDiscount
+    )
     val effectiveBalanceRemaining =
         kotlin.math.round((balanceRemaining - appliedDiscount).coerceAtLeast(0.0) * 100.0) / 100.0
 
-    var cashInput by remember {
+    var cashInput by remember(order.docId) {
         mutableStateOf(if (effectiveBalanceRemaining > 0.0) effectiveBalanceRemaining.toString() else "0")
     }
-    var transferInput by remember { mutableStateOf("0") }
+    var transferInput by remember(order.docId) { mutableStateOf("0") }
 
-    LaunchedEffect(activeMode, effectiveBalanceRemaining) {
+    LaunchedEffect(order.docId, activeMode, effectiveBalanceRemaining) {
         when (activeMode) {
             "CASH" -> {
                 cashInput =
@@ -94,17 +95,18 @@ fun UpdatePayedValueBottomSheet(
         }
     }
 
-    val newCash = cashInput.toDoubleOrNull() ?: 0.0
-    val newTransfer = transferInput.toDoubleOrNull() ?: 0.0
-    val transferToApply = newTransfer.coerceIn(0.0, effectiveBalanceRemaining)
-    val cashToApply = newCash.coerceAtLeast(0.0)
-        .coerceAtMost((effectiveBalanceRemaining - transferToApply).coerceAtLeast(0.0))
-    val amountToApply = kotlin.math.round((cashToApply + transferToApply) * 100.0) / 100.0
-    val totalDebtReduction = kotlin.math.round((amountToApply + appliedDiscount) * 100.0) / 100.0
-    val finalTotalPayed = kotlin.math.round((alreadyPayed + amountToApply) * 100.0) / 100.0
-    val remanenteFinal = (effectiveTotal - finalTotalPayed).coerceAtLeast(0.0)
-    val vuelto = (newCash - cashToApply).coerceAtLeast(0.0)
-    val canSubmit = amountToApply > 0.0 || appliedDiscount > 0.0
+    val newCash = parseDecimalInput(cashInput) ?: 0.0
+    val newTransfer = parseDecimalInput(transferInput) ?: 0.0
+    val allocation = calculateOrderPaymentAllocation(
+        orderTotal = total,
+        alreadyPayed = alreadyPayed,
+        existingMethods = order.paymentMethod,
+        newCashInput = newCash,
+        newTransferInput = newTransfer,
+        discountAmount = appliedDiscount
+    )
+    val canSubmit =
+        !isSubmitting && (allocation.amountToApply > 0.0 || allocation.appliedDiscount > 0.0)
 
     Column(
         modifier = Modifier
@@ -170,11 +172,12 @@ fun UpdatePayedValueBottomSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     listOf(
-                        "AMOUNT" to "$ Pesos",
-                        "PERCENT" to "% Porcentaje"
+                        PaymentDiscountType.AMOUNT to "$ Pesos",
+                        PaymentDiscountType.PERCENT to "% Porcentaje"
                     ).forEach { (mode, label) ->
                         FilterChip(
                             modifier = Modifier.weight(1f),
+                            enabled = !isSubmitting,
                             selected = discountMode == mode,
                             onClick = {
                                 discountMode = mode
@@ -193,20 +196,19 @@ fun UpdatePayedValueBottomSheet(
                 OutlinedTextField(
                     value = discountInput,
                     onValueChange = { value ->
-                        if (value.isEmpty() || value.count { c -> c == '.' } <= 1) {
-                            discountInput = value
-                        }
+                        sanitizeDecimalInput(value)?.let { discountInput = it }
                     },
+                    enabled = !isSubmitting,
                     modifier = Modifier.fillMaxWidth(),
                     label = {
                         Text(
-                            if (discountMode == "PERCENT") "Porcentaje de descuento" else "Monto de descuento"
+                            if (discountMode == PaymentDiscountType.PERCENT) "Porcentaje de descuento" else "Monto de descuento"
                         )
                     },
-                    prefix = if (discountMode == "AMOUNT") ({ Text("$") }) else null,
-                    suffix = if (discountMode == "PERCENT") ({ Text("%") }) else null,
-                    supportingText = if (appliedDiscount > 0.0) {
-                        { Text("Descuento aplicado: -${money(appliedDiscount)}") }
+                    prefix = if (discountMode == PaymentDiscountType.AMOUNT) ({ Text("$") }) else null,
+                    suffix = if (discountMode == PaymentDiscountType.PERCENT) ({ Text("%") }) else null,
+                    supportingText = if (allocation.appliedDiscount > 0.0) {
+                        { Text("Descuento aplicado: -${money(allocation.appliedDiscount)}") }
                     } else null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     shape = RoundedCornerShape(12.dp),
@@ -226,6 +228,7 @@ fun UpdatePayedValueBottomSheet(
             ).forEach { (mode, label) ->
                 FilterChip(
                     modifier = Modifier.weight(1f),
+                    enabled = !isSubmitting,
                     selected = activeMode == mode,
                     onClick = { activeMode = mode },
                     label = {
@@ -246,9 +249,10 @@ fun UpdatePayedValueBottomSheet(
             if (activeMode == "CASH" || activeMode == "MIXED") {
                 OutlinedTextField(
                     value = cashInput,
-                    onValueChange = {
-                        if (it.isEmpty() || it.count { c -> c == '.' } <= 1) cashInput = it
+                    onValueChange = { value ->
+                        sanitizeDecimalInput(value)?.let { cashInput = it }
                     },
+                    enabled = !isSubmitting,
                     modifier = Modifier.weight(1f),
                     label = { Text("Efectivo abonado") },
                     prefix = { Text("$") },
@@ -260,12 +264,21 @@ fun UpdatePayedValueBottomSheet(
             if (activeMode == "TRANSFER" || activeMode == "MIXED") {
                 OutlinedTextField(
                     value = transferInput,
-                    onValueChange = {
-                        if (it.isEmpty() || it.count { c -> c == '.' } <= 1) transferInput = it
+                    onValueChange = { value ->
+                        sanitizeDecimalInput(value)?.let { transferInput = it }
                     },
+                    enabled = !isSubmitting,
                     modifier = Modifier.weight(1f),
                     label = { Text("Transferencia") },
                     prefix = { Text("$") },
+                    isError = allocation.transferExceedsRemaining,
+                    supportingText = if (allocation.transferExceedsRemaining) {
+                        {
+                            Text(
+                                "Se imputará hasta ${money(allocation.transferToApply)} (saldo pendiente)."
+                            )
+                        }
+                    } else null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     shape = RoundedCornerShape(12.dp),
                     singleLine = true
@@ -284,51 +297,51 @@ fun UpdatePayedValueBottomSheet(
                 modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                if (appliedDiscount > 0.0) {
+                if (allocation.appliedDiscount > 0.0) {
                     ResumenRow(
                         "Descuento aplicado:",
-                        "-${money(appliedDiscount)}",
+                        "-${money(allocation.appliedDiscount)}",
                         valueColor = MaterialTheme.colorScheme.primary
                     )
                     ResumenRow(
                         "Nuevo total de la orden:",
-                        money(effectiveTotal),
+                        money(allocation.effectiveTotal),
                         valueColor = MaterialTheme.colorScheme.onSurface
                     )
                 }
 
                 ResumenRow(
                     "Monto cobrado a esta orden:",
-                    money(amountToApply),
+                    money(allocation.amountToApply),
                     valueColor = MaterialTheme.colorScheme.primary
                 )
 
                 ResumenRow(
                     "Total acumulado pagado:",
-                    money(finalTotalPayed),
+                    money(allocation.finalTotalPayed),
                     valueColor = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                if (remanenteFinal > 0) {
+                if (allocation.remanenteFinal > 0.0) {
                     ResumenRow(
                         "Deuda pendiente restante:",
-                        money(remanenteFinal),
+                        money(allocation.remanenteFinal),
                         valueColor = MaterialTheme.colorScheme.error
                     )
                 }
 
-                if (vuelto > 0) {
+                if (allocation.vuelto > 0.0) {
                     ResumenRow(
                         "Vuelto en efectivo a entregar:",
-                        money(vuelto),
+                        money(allocation.vuelto),
                         valueColor = MaterialTheme.colorScheme.primary
                     )
                 }
 
-                if (order.client != null && order.client != "0" && totalDebtReduction > 0) {
+                if (!isAnonymousCustomerId(order.client) && allocation.totalDebtReduction > 0.0) {
                     ResumenRow(
                         "Reducción en cuenta de cliente:",
-                        "-${money(totalDebtReduction)}",
+                        "-${money(allocation.totalDebtReduction)}",
                         valueColor = MaterialTheme.colorScheme.primary
                     )
                 }
@@ -338,44 +351,23 @@ fun UpdatePayedValueBottomSheet(
         Button(
             modifier = Modifier.fillMaxWidth(),
             onClick = {
-                val currentMethods = order.paymentMethod?.toMutableList() ?: mutableListOf()
-
-                if (cashToApply > 0.0) {
-                    val existingCash = currentMethods.find { it.type == PaymentType.CASH }
-                    if (existingCash != null) {
-                        currentMethods[currentMethods.indexOf(existingCash)] =
-                            existingCash.copy(amount = existingCash.amount + cashToApply)
-                    } else {
-                        currentMethods.add(
-                            PaymentMethod(
-                                type = PaymentType.CASH,
-                                amount = cashToApply
-                            )
-                        )
-                    }
-                }
-
-                if (transferToApply > 0.0) {
-                    val existingTrans = currentMethods.find { it.type == PaymentType.TRANSFER }
-                    if (existingTrans != null) {
-                        currentMethods[currentMethods.indexOf(existingTrans)] =
-                            existingTrans.copy(amount = existingTrans.amount + transferToApply)
-                    } else {
-                        currentMethods.add(
-                            PaymentMethod(
-                                type = PaymentType.TRANSFER,
-                                amount = transferToApply
-                            )
-                        )
-                    }
-                }
-
-                updateOrder(amountToApply, currentMethods, appliedDiscount)
+                updateOrder(
+                    allocation.amountToApply,
+                    allocation.newPaymentMethods,
+                    allocation.appliedDiscount
+                )
             },
             enabled = canSubmit,
             shape = MaterialTheme.shapes.medium
         ) {
-            Text(if (remanenteFinal > 0) "Registrar Pago Parcial" else "Saldar Orden")
+            if (isSubmitting) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp
+                )
+            } else {
+                Text(if (allocation.remanenteFinal > 0.0) "Registrar Pago Parcial" else "Saldar Orden")
+            }
         }
 
         Spacer(Modifier.height(20.dp))

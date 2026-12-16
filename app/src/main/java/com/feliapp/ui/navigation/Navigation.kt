@@ -89,7 +89,7 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
         currentRouteName?.contains("NavPromotions") == true -> NavPromotions
         currentRouteName?.contains("NavDashboard") == true -> NavDashboard
         currentRouteName?.contains("NavOrder") == true -> NavOrder
-        currentRouteName?.contains("NavLedger") == true -> NavLedger
+        currentRouteName?.contains("NavLedger") == true -> NavLedger()
         currentRouteName?.contains("NavSuppliers") == true -> NavSuppliers
         currentRouteName?.contains("NavSupplierHistory") == true -> NavSupplierHistory
         currentRouteName?.contains("NavNewPurchase") == true -> NavNewPurchase
@@ -103,7 +103,7 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
     }
 
     val isTopLevelScreen = currentRouteObject in listOf(
-        NavStock, NavPending, NavLedger, NavDashboard
+        NavStock, NavPending, NavLedger(), NavDashboard
     )
 
     var isBottomBarVisible by remember { mutableStateOf(true) }
@@ -233,12 +233,12 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
                 OrderPendingScreen(
                     onBackPressed = { navController.popBackStack() },
                     onNavigateToLedger = {
-                        navController.navigate(NavLedger) {
+                        navController.navigate(NavLedger()) {
                             popUpTo(navController.graph.findStartDestination().id) {
                                 saveState = true
                             }
                             launchSingleTop = true
-                            restoreState = true
+                            restoreState = false
                         }
                     },
                     onBottomBarVisibilityChange = { isBottomBarVisible = it }
@@ -249,9 +249,11 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
                     navController.popBackStack()
                 })
             }
-            composable<NavLedger> {
+            composable<NavLedger> { backStackEntry ->
+                val args = backStackEntry.toRoute<NavLedger>()
                 CustomerLedgerScreen(
-                    viewModel = financeVm,
+                    initialFilterParam = args.initialFilter,
+                    navigationEntryId = backStackEntry.id,
                     onBack = null
                 )
             }
@@ -299,12 +301,12 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
                     onBack = null,
                     onNavigateToExpenses = { navController.navigate(NavExpenses) },
                     onNavigateToLedger = {
-                        navController.navigate(NavLedger) {
+                        navController.navigate(NavLedger(initialFilter = "DEBTORS")) {
                             popUpTo(navController.graph.findStartDestination().id) {
                                 saveState = true
                             }
                             launchSingleTop = true
-                            restoreState = true
+                            restoreState = false
                         }
                     }
                 )
@@ -330,12 +332,13 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
                 AppBottomNavigationBar(
                     currentRoute = currentRouteObject,
                     onNavigate = { route ->
+                        val isLedgerRoute = route is NavLedger
                         navController.navigate(route) {
                             popUpTo(navController.graph.findStartDestination().id) {
-                                saveState = true
+                                saveState = !isLedgerRoute
                             }
                             launchSingleTop = true
-                            restoreState = true
+                            restoreState = !isLedgerRoute
                         }
                     }
                 )

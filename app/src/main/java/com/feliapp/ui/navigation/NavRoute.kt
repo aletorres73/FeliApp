@@ -15,7 +15,7 @@ object NavPending
 object NavPromotions
 
 @Serializable
-object NavLedger
+data class NavLedger(val initialFilter: String? = null)
 
 @Serializable
 object NavSuppliers

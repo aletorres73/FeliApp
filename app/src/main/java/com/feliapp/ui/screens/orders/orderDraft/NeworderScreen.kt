@@ -249,8 +249,8 @@ fun NewOrderScreen(
         is OrderViewModel.OrderOverlay.CreateCustomer -> {
             NewCustomerDialog(
                 onDismiss = { vm.clearOverlay() },
-                onConfirm = { name, lastname, phone ->
-                    vm.saveCustomer(name, lastname, phone)
+                onConfirm = { name, lastname, phone, address ->
+                    vm.saveCustomer(name, lastname, phone, address)
                     vm.clearOverlay()
                 }
             )

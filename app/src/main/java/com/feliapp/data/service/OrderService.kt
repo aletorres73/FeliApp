@@ -6,6 +6,9 @@ import com.feliapp.data.remote.toDomain
 import com.feliapp.domain.entities.Page
 import com.feliapp.domain.model.customers.CustomerTransaction
 import com.feliapp.domain.model.customers.TransactionType
+import com.feliapp.domain.model.customers.isAnonymousCustomerId
+import com.feliapp.domain.model.finance.BALANCE_EPSILON
+import com.feliapp.domain.model.finance.mergePaymentMethods
 import com.feliapp.domain.model.order.AppliedPromotion
 import com.feliapp.domain.model.order.OrderItem
 import com.feliapp.domain.model.order.OrderItemPricing
@@ -64,8 +67,20 @@ class OrderService @Inject constructor(
         }
     }
 
+    private fun assertValidAnonymousPayment(order: RemoteOrder) {
+        if (
+            isAnonymousCustomerId(order.client) &&
+            (order.payStatus != OrderPayStatus.PAID || (order.total - order.payed) > BALANCE_EPSILON)
+        ) {
+            throw IllegalArgumentException(
+                "No se aceptan pagos parciales ni deuda a Consumidor Final."
+            )
+        }
+    }
+
     suspend fun commitOrder(order: RemoteOrder): Boolean {
         return try {
+            assertValidAnonymousPayment(order)
             db.collection(COLLECTION_ORDERS)
                 .document()
                 .set(order)
@@ -74,7 +89,7 @@ class OrderService @Inject constructor(
             true
 
         } catch (e: Exception) {
-            Log.e("FeliAppOnly", "Order Service ---  commit order: $e")
+            Log.e("FeliAppOnly", "Order Service ---  commit order", e)
             false
         }
     }
@@ -84,6 +99,7 @@ class OrderService @Inject constructor(
         transaction: CustomerTransaction?
     ): Boolean {
         return try {
+            assertValidAnonymousPayment(order)
             val batch = db.batch()
 
             // Referencia para la nueva orden (generamos ID automático)
@@ -136,6 +152,10 @@ class OrderService @Inject constructor(
                 if (!orderSnapshot.exists()) {
                     throw IllegalStateException("Order ${order.docId} does not exist")
                 }
+                val currentStatus = orderSnapshot.getString("status")?.uppercase()
+                if (currentStatus == OrderStatus.CANCELLED.name) {
+                    throw IllegalStateException("Cannot pay a cancelled order (${order.docId})")
+                }
 
                 val customerSnapshot = customerRef?.let { ref ->
                     firestoreTransaction.get(ref).also {
@@ -175,6 +195,12 @@ class OrderService @Inject constructor(
                 }
 
                 val newPayed = kotlin.math.round((currentPayed + appliedAmount) * 100.0) / 100.0
+                val existingMethods = parsePaymentMethods(
+                    orderSnapshot.get("paymentMethod"),
+                    currentPayed
+                )
+                val incomingMethods = transaction?.paymentMethod ?: order.paymentMethod
+                val mergedMethods = mergePaymentMethods(existingMethods, incomingMethods)
                 val orderUpdates = mutableMapOf<String, Any?>(
                     "payed" to newPayed,
                     "payStatus" to if (newPayed >= newTotal - 0.001) {
@@ -182,7 +208,7 @@ class OrderService @Inject constructor(
                     } else {
                         OrderPayStatus.PENDING.name
                     },
-                    "paymentMethod" to order.paymentMethod
+                    "paymentMethod" to mergedMethods
                 )
 
                 if (appliedDiscount > 0.0) {
@@ -394,26 +420,10 @@ fun DocumentSnapshot.toDomain(): OrderModel {
     }
 
     // Normalización resiliente de paymentMethod
-    val normalizedPayments: List<PaymentMethod>? = try {
-        when (val rawPayment = dataMap["paymentMethod"]) {
-            is String -> listOf(
-                PaymentMethod(
-                    type = stringToPaymentType(rawPayment),
-                    amount = payedAmount
-                )
-            )
-            is List<*> -> rawPayment.mapNotNull { item ->
-                val map = item as? Map<*, *> ?: return@mapNotNull null
-                PaymentMethod(
-                    type = stringToPaymentType(map["type"] as? String),
-                    amount = map["amount"].asDouble() ?: 0.0
-                )
-            }
-            else -> null
-        }
-    } catch (e: Exception) {
-        null
-    }
+    val normalizedPayments: List<PaymentMethod>? = parsePaymentMethods(
+        dataMap["paymentMethod"],
+        payedAmount
+    ).takeIf { it.isNotEmpty() }
 
     // Mapeo resiliente de Items
     val itemsList: List<OrderItem> = try {
@@ -593,6 +603,30 @@ private fun mapToOrderPricingSummary(data: Map<*, *>?): OrderPricingSummary? = d
     )
 }
 
+private fun parsePaymentMethods(rawPayment: Any?, fallbackPayed: Double): List<PaymentMethod> =
+    try {
+        when (rawPayment) {
+            is String -> listOf(
+                PaymentMethod(
+                    type = stringToPaymentType(rawPayment),
+                    amount = fallbackPayed
+                )
+            )
+
+            is List<*> -> rawPayment.mapNotNull { item ->
+                val map = item as? Map<*, *> ?: return@mapNotNull null
+                PaymentMethod(
+                    type = stringToPaymentType(map["type"] as? String),
+                    amount = map["amount"].asDouble() ?: 0.0
+                )
+            }
+
+            else -> emptyList()
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
+
 private fun CustomerTransaction.toFirestoreData(orderId: String): Map<String, Any> {
     val data = mutableMapOf<String, Any>(
         "orderId" to orderId,
@@ -604,8 +638,12 @@ private fun CustomerTransaction.toFirestoreData(orderId: String): Map<String, An
     clientId?.let { data["clientId"] = it }
     paymentMethod?.let { data["paymentMethod"] = it }
     when (type) {
-        TransactionType.SALE -> debt?.let { data["debt"] = it }
-        TransactionType.PAY -> {
+        TransactionType.SALE, TransactionType.PAYMENT_REOPEN -> {
+            debt?.let { data["debt"] = it }
+            balanceAfter?.let { data["balanceAfter"] = it }
+        }
+
+        TransactionType.PAY, TransactionType.CANCEL, TransactionType.CREDIT_NOTE -> {
             balanceAfter?.let { data["balanceAfter"] = it }
             discount?.takeIf { it > 0.0 }?.let { data["discount"] = it }
         }

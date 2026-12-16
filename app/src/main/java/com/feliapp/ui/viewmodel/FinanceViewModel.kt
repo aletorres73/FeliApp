@@ -415,17 +415,20 @@ class FinanceViewModel @Inject constructor(
         paymentMethod: List<PaymentMethod>,
         discountAmount: Double = 0.0
     ) = action("Pago de orden registrado correctamente.", {
-        payOrderUseCase(order, amountPaid, paymentMethod, discountAmount)
+        val ok = payOrderUseCase(order, amountPaid, paymentMethod, discountAmount)
+        if (!ok) {
+            throw IllegalStateException("No se pudo registrar el pago. Verificá los montos o la conexión.")
+        }
     }) {
         _state.value.selectedCustomer?.let { customer ->
-            val updatedCustomers = repository.getCustomers()
+            val updatedCustomers = repository.getCustomers(forceRefresh = true)
+            val updatedSelected = updatedCustomers.find { it.id == customer.id } ?: customer
             val updatedLedger = repository.getCustomerLedger(
-                customer,
+                updatedSelected,
                 _state.value.ordersLimit,
                 _state.value.transactionsLimit,
                 _state.value.onlyPendingOrders
             )
-            val updatedSelected = updatedCustomers.find { it.id == customer.id } ?: customer
             _state.update {
                 it.copy(
                     customers = updatedCustomers,
@@ -442,13 +445,13 @@ class FinanceViewModel @Inject constructor(
         _state.update { it.copy(expenses = repository.getExpenses()) }
     }
 
-    fun markNotificationRead(id: String) = action("Notificaci?n marcada como le?da.", {
+    fun markNotificationRead(id: String) = action("Notificación marcada como leída.", {
         repository.markNotificationRead(id)
     }) {
         _state.update { it.copy(notifications = repository.getNotifications()) }
     }
 
-    fun deleteNotification(id: String) = action("Notificaci?n eliminada.", {
+    fun deleteNotification(id: String) = action("Notificación eliminada.", {
         repository.deleteNotification(id)
     }) {
         _state.update { it.copy(notifications = repository.getNotifications()) }
@@ -491,7 +494,7 @@ class FinanceViewModel @Inject constructor(
                 _state.update {
                     it.copy(
                         isActionInProgress = false,
-                        error = error.message ?: "No se pudo completar la operaci?n."
+                        error = error.message ?: "No se pudo completar la operación."
                     )
                 }
             }

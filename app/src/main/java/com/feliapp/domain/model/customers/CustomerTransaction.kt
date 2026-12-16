@@ -18,5 +18,8 @@ data class CustomerTransaction(
 enum class TransactionType {
     SALE,
     PAY,
+    CANCEL,
+    CREDIT_NOTE,
+    PAYMENT_REOPEN,
     EXIT
 }

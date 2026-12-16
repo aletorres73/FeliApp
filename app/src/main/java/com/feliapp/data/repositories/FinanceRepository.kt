@@ -3,11 +3,12 @@ package com.feliapp.data.repositories
 import com.feliapp.data.remote.toRemoteProduct
 import com.feliapp.data.service.FirebaseService
 import com.feliapp.di.ApplicationScope
+import com.feliapp.domain.interfaces.CustomerRepositoryInterface
 import com.feliapp.domain.model.customers.Customer
+import com.feliapp.domain.model.customers.CustomerProfileUpdate
 import com.feliapp.domain.model.finance.AppNotification
 import com.feliapp.domain.model.finance.AppNotificationType
 import com.feliapp.domain.model.finance.CustomerLedger
-import com.feliapp.domain.model.finance.CustomerLedgerTransaction
 import com.feliapp.domain.model.finance.Expense
 import com.feliapp.domain.model.finance.ExpenseCategory
 import com.feliapp.domain.model.finance.FinanceDashboard
@@ -46,120 +47,44 @@ import com.feliapp.data.service.toDomain as orderToDomain
 @Singleton
 class FinanceRepository @Inject constructor(
     firebase: FirebaseService,
+    private val customerRepository: CustomerRepositoryInterface,
     @ApplicationScope private val externalScope: CoroutineScope
 ) {
     private val db: FirebaseFirestore = firebase.getFirebaseService()
 
-    private var cachedCustomers: List<Customer>? = null
     private var cachedSuppliers: List<Supplier>? = null
 
-    suspend fun getCustomers(forceRefresh: Boolean = false): List<Customer> {
-        if (!forceRefresh && cachedCustomers != null) {
-            return cachedCustomers!!
-        }
-        val result = db.collection("customers").get().await().documents
-            .map { document ->
-                val data = document.data.orEmpty()
-                Customer(
-                    id = data["id"] as? String ?: document.id,
-                    name = data["name"] as? String ?: "",
-                    lastname = data["lastname"] as? String ?: "",
-                    phone = data["phone"] as? String ?: "",
-                    address = data["address"] as? String ?: "",
-                    currentBalance = data["currentBalance"].asDouble() ?: 0.0,
-                    lastPurchaseDate = data["lastPurchaseDate"].asLong()
-                )
-            }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { "${it.name} ${it.lastname}" })
-        cachedCustomers = result
-        return result
-    }
+    suspend fun getCustomers(forceRefresh: Boolean = false): List<Customer> =
+        customerRepository.getCustomers(forceRefresh = forceRefresh)
 
     suspend fun getCustomerLedger(
         customer: Customer,
         ordersLimit: Int = 20,
         transactionsLimit: Int = 20,
         onlyPending: Boolean = false
-    ): CustomerLedger {
-        val customerId = customer.id?.takeIf(String::isNotBlank)
-            ?: throw IllegalArgumentException("El cliente seleccionado no tiene un identificador.")
-
-        var ordersQuery = db.collection("orders")
-            .whereEqualTo("client", customerId)
-            .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
-
-        if (onlyPending) {
-            ordersQuery = ordersQuery.whereEqualTo("payStatus", "PENDING")
-        }
-
-        val ordersSnapshot = ordersQuery.limit(ordersLimit.toLong() + 1).get().await().documents
-        val hasMoreOrders = ordersSnapshot.size > ordersLimit
-        val ordersToMap = ordersSnapshot.take(ordersLimit)
-        val orders = ordersToMap.map { it.orderToDomain() }
-        val ordersById = orders.associateBy(OrderModel::docId).toMutableMap()
-
-        val transactionsSnapshot = db.collection("customers_transactions")
-            .whereEqualTo("clientId", customerId)
-            .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
-            .limit(transactionsLimit.toLong() + 1)
-            .get().await().documents
-
-        val hasMoreTransactions = transactionsSnapshot.size > transactionsLimit
-        val transactionsToMap = transactionsSnapshot.take(transactionsLimit)
-
-        val missingOrderIds = transactionsToMap.mapNotNull { doc ->
-            val type = (doc.getString("type"))?.uppercase() ?: "EXIT"
-            val orderId = doc.getString("orderId")
-            val storedDebt = doc.get("debt")?.asDouble()
-            if (type == "SALE" && storedDebt == null && orderId != null && !ordersById.containsKey(
-                    orderId
-                )
-            ) {
-                orderId
-            } else null
-        }.distinct()
-
-        if (missingOrderIds.isNotEmpty()) {
-            missingOrderIds.chunked(10).forEach { chunk ->
-                val missingOrders = db.collection("orders")
-                    .whereIn(com.google.firebase.firestore.FieldPath.documentId(), chunk)
-                    .get().await().documents
-                    .map { it.orderToDomain() }
-                missingOrders.forEach { ordersById[it.docId] = it }
-            }
-        }
-
-        val transactions =
-            transactionsToMap.mapNotNull { document -> document.toLedgerTransaction(ordersById) }
-        return CustomerLedger(customer, orders, transactions, hasMoreOrders, hasMoreTransactions)
-    }
+    ): CustomerLedger = customerRepository.getCustomerLedger(
+        customer = customer,
+        ordersLimit = ordersLimit,
+        transactionsLimit = transactionsLimit,
+        onlyPending = onlyPending
+    )
 
     suspend fun saveCustomer(customer: Customer): String {
-        require(customer.name.isNotBlank()) { "El nombre del cliente es obligatorio." }
-        val id = customer.id.orEmpty()
-        val ref = if (id.isBlank()) db.collection("customers").document()
-        else db.collection("customers").document(id)
-        val values = mapOf(
-            "name" to customer.name.trim(),
-            "lastname" to customer.lastname.trim(),
-            "phone" to customer.phone.trim(),
-            "address" to customer.address.trim()
-        )
-        val snapshot = ref.get().await()
-        if (snapshot.exists()) {
-            ref.update(values).await()
+        val cleanId = customer.id?.trim().orEmpty()
+        return if (cleanId.isEmpty()) {
+            customerRepository.saveClient(customer)
         } else {
-            val query = db.collection("customers").whereEqualTo("id", id).get().await()
-            if (!query.isEmpty) {
-                query.documents.first().reference.update(values).await()
-            } else {
-                ref.set(
-                    values + ("currentBalance" to customer.currentBalance),
-                    com.google.firebase.firestore.SetOptions.merge()
-                ).await()
-            }
+            customerRepository.updateCustomerProfile(
+                id = cleanId,
+                profile = CustomerProfileUpdate(
+                    name = customer.name,
+                    lastname = customer.lastname,
+                    phone = customer.phone,
+                    address = customer.address
+                )
+            )
+            cleanId
         }
-        cachedCustomers = null // Invalida el cache
-        return ref.id
     }
 
     suspend fun getSuppliers(forceRefresh: Boolean = false): List<Supplier> {
@@ -661,35 +586,6 @@ class FinanceRepository @Inject constructor(
             createdAt = data["createdAt"].asLong() ?: 0L,
             read = data["read"] as? Boolean ?: false,
             actionRoute = data["actionRoute"] as? String
-        )
-    }
-
-    private fun DocumentSnapshot.toLedgerTransaction(orders: Map<String, OrderModel>): CustomerLedgerTransaction? {
-        val data = data ?: return null
-        val type = (data["type"] as? String)?.uppercase() ?: "EXIT"
-        val orderId = data["orderId"] as? String ?: ""
-        val rawAmount = data["amount"].asDouble() ?: 0.0
-        val storedDebt = data["debt"].asDouble()
-        val order = orders[orderId]
-        val debt = if (type == "SALE") storedDebt ?: abs(rawAmount) else storedDebt
-        val amount = when {
-            type == "PAY" -> abs(rawAmount)
-            type == "SALE" && storedDebt == null && order != null -> (order.total - abs(rawAmount)).coerceAtLeast(
-                0.0
-            )
-
-            type == "SALE" && storedDebt == null -> 0.0
-            else -> rawAmount
-        }
-        return CustomerLedgerTransaction(
-            id = id,
-            orderId = orderId,
-            type = type,
-            amount = amount,
-            debt = debt,
-            balanceAfter = data["balanceAfter"].asDouble(),
-            createdAt = data["createdAt"].asLong() ?: 0L,
-            note = data["note"] as? String ?: ""
         )
     }
 

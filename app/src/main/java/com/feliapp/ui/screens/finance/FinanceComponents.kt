@@ -29,6 +29,7 @@ internal fun FinancePage(
     title: String,
     onBack: (() -> Unit)? = null,
     floatingActionButton: @Composable () -> Unit = {},
+    snackbarHost: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable (Modifier) -> Unit
 ) {
@@ -47,6 +48,7 @@ internal fun FinancePage(
                 actions = actions
             )
         },
+        snackbarHost = snackbarHost,
         floatingActionButton = floatingActionButton
     ) { padding ->
         content(Modifier

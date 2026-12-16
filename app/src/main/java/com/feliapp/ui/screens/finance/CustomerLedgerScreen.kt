@@ -1,5 +1,6 @@
 package com.feliapp.ui.screens.finance
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -20,7 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -33,26 +34,32 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PersonSearch
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -69,62 +76,88 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.feliapp.domain.model.customers.Customer
+import com.feliapp.domain.model.customers.CustomerProfileUpdate
+import com.feliapp.domain.model.finance.CustomerBalanceStatus
+import com.feliapp.domain.model.finance.CustomerLedgerFilter
 import com.feliapp.domain.model.finance.CustomerLedgerTransaction
+import com.feliapp.domain.model.finance.LedgerTransactionDirection
+import com.feliapp.domain.model.finance.customerFullName
+import com.feliapp.domain.model.finance.customerInitials
+import com.feliapp.domain.model.finance.formatPartialCount
+import com.feliapp.domain.model.finance.getCustomerBalanceStatus
+import com.feliapp.domain.model.finance.getLedgerTransactionPresentation
 import com.feliapp.domain.model.order.OrderModel
+import com.feliapp.domain.model.order.OrderStatus
 import com.feliapp.ui.screens.orders.ordersPendings.UpdatePayedValueBottomSheet
-import com.feliapp.ui.viewmodel.FinanceViewModel
-
-enum class CustomerLedgerViewMode {
-    CUSTOMER_LIST,
-    CUSTOMER_DETAIL
-}
-
-enum class CustomerDetailTab {
-    ORDERS,
-    MOVEMENTS
-}
+import com.feliapp.ui.viewmodel.CustomerDetailTab
+import com.feliapp.ui.viewmodel.CustomerLedgerEvent
+import com.feliapp.ui.viewmodel.CustomerLedgerViewModel
+import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CustomerLedgerScreen(
-    viewModel: FinanceViewModel = hiltViewModel(),
+    initialFilterParam: String? = null,
+    navigationEntryId: String = "",
+    viewModel: CustomerLedgerViewModel = hiltViewModel(),
     onBack: (() -> Unit)? = null
 ) {
     val state by viewModel.state.collectAsState()
-    var viewMode by remember { mutableStateOf(CustomerLedgerViewMode.CUSTOMER_LIST) }
-    var detailTab by remember { mutableStateOf(CustomerDetailTab.ORDERS) }
-    var searchQuery by remember { mutableStateOf("") }
+    val snackbarHostState = remember { SnackbarHostState() }
+
     var selectedOrderForPayment by remember { mutableStateOf<OrderModel?>(null) }
     var showCustomerBottomSheet by remember { mutableStateOf(false) }
     var editingCustomer by remember { mutableStateOf<Customer?>(null) }
 
-    LaunchedEffect(Unit) { viewModel.loadCustomers() }
-
-    val debtorsList = remember(state.customers) {
-        state.customers.filter { it.currentBalance > 0 }
-    }
-    val totalPendingToCollect = remember(debtorsList) {
-        debtorsList.sumOf { it.currentBalance }
+    LaunchedEffect(navigationEntryId, initialFilterParam) {
+        selectedOrderForPayment = null
+        showCustomerBottomSheet = false
+        editingCustomer = null
+        viewModel.onEnterScreen(CustomerLedgerFilter.fromParam(initialFilterParam))
     }
 
-    val onlyDebtors = state.onlyDebtorsFilter
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is CustomerLedgerEvent.ShowMessage -> snackbarHostState.showSnackbar(event.message)
+                is CustomerLedgerEvent.ShowError -> snackbarHostState.showSnackbar(event.message)
+                CustomerLedgerEvent.CloseCustomerForm -> {
+                    showCustomerBottomSheet = false
+                    editingCustomer = null
+                }
 
-    val displayedCustomers = remember(state.customers, searchQuery, onlyDebtors) {
-        val base = if (onlyDebtors) {
-            state.customers.filter { it.currentBalance > 0 }
-                .sortedByDescending { it.currentBalance }
-        } else {
-            state.customers
-        }
-        if (searchQuery.isBlank()) base
-        else base.filter { customer ->
-            val fullName = customerName(customer)
-            fullName.contains(searchQuery, ignoreCase = true) ||
-                    customer.phone.contains(searchQuery, ignoreCase = true)
+                CustomerLedgerEvent.ClosePaymentSheet -> {
+                    selectedOrderForPayment = null
+                }
+            }
         }
     }
 
-    FinancePage("Cuenta Corriente", onBack) { modifier ->
+    BackHandler(enabled = state.isDetailView) {
+        selectedOrderForPayment = null
+        viewModel.backToCustomerList()
+    }
+
+    FinancePage(
+        title = "Cuenta Corriente",
+        onBack = onBack,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        actions = {
+            if (!state.isDetailView) {
+                IconButton(
+                    onClick = {
+                        editingCustomer = null
+                        showCustomerBottomSheet = true
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PersonAdd,
+                        contentDescription = "Nuevo cliente"
+                    )
+                }
+            }
+        }
+    ) { modifier ->
         LazyColumn(
             modifier = modifier,
             contentPadding = PaddingValues(
@@ -135,23 +168,36 @@ fun CustomerLedgerScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            if (state.error != null || state.message != null || state.isLoading) {
-                item {
-                    FinanceFeedback(state)
+            val isLoading =
+                if (state.isDetailView) state.isLoadingLedger else state.isLoadingCustomers
+            if (isLoading || state.isActionInProgress) {
+                item(key = "loading-bar") {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
             }
 
             // =========================================================================
-            // VISTA 1: LISTA DE CLIENTES (CUSTOMER_LIST)
+            // VISTA 1: LISTA DE CLIENTES
             // =========================================================================
-            if (viewMode == CustomerLedgerViewMode.CUSTOMER_LIST) {
-                item {
+            if (!state.isDetailView) {
+                state.customersError?.let { errorMsg ->
+                    item(key = "customers-error") {
+                        ErrorRetryBanner(
+                            message = errorMsg,
+                            onRetry = { viewModel.loadCustomers(forceRefresh = true) }
+                        )
+                    }
+                }
+
+                item(key = "summary-kpi") {
+                    val summary = state.summary
                     Card(
                         colors = CardDefaults.cardColors(
-                            containerColor = if (totalPendingToCollect > 0) MaterialTheme.colorScheme.errorContainer.copy(
-                                alpha = 0.35f
-                            )
-                            else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                            containerColor = if (summary.totalPendingToCollect > 0.0) {
+                                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)
+                            } else {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                            }
                         ),
                         shape = MaterialTheme.shapes.large,
                         modifier = Modifier.fillMaxWidth()
@@ -173,13 +219,21 @@ fun CustomerLedgerScreen(
                                 )
                                 Surface(
                                     shape = CircleShape,
-                                    color = if (debtorsList.isNotEmpty()) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer
+                                    color = if (summary.debtorsCount > 0) {
+                                        MaterialTheme.colorScheme.errorContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    }
                                 ) {
                                     Text(
-                                        text = "${debtorsList.size} pendientes de cobro",
+                                        text = "${summary.debtorsCount} con deuda",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (debtorsList.isNotEmpty()) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer,
+                                        color = if (summary.debtorsCount > 0) {
+                                            MaterialTheme.colorScheme.onErrorContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        },
                                         modifier = Modifier.padding(
                                             horizontal = 10.dp,
                                             vertical = 4.dp
@@ -188,27 +242,54 @@ fun CustomerLedgerScreen(
                                 }
                             }
                             Text(
-                                text = money(totalPendingToCollect),
+                                text = money(summary.totalPendingToCollect),
                                 style = MaterialTheme.typography.headlineMedium,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = if (totalPendingToCollect > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                                color = if (summary.totalPendingToCollect > 0.0) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                }
                             )
                             Text(
                                 text = "Monto acumulado de ventas a crédito en cuenta corriente.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+
+                            if (summary.creditCustomersCount > 0) {
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Saldos a favor (${summary.creditCustomersCount})",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = money(summary.totalCreditBalance),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.secondary
+                                    )
+                                }
+                            }
                         }
                     }
                 }
 
-                item {
+                item(key = "search-bar") {
                     OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
+                        value = state.searchQuery,
+                        onValueChange = viewModel::setSearchQuery,
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("Buscar cliente") },
-                        placeholder = { Text("Escribe nombre, apellido o teléfono...") },
+                        placeholder = { Text("Nombre, apellido, teléfono o ID...") },
                         leadingIcon = {
                             Icon(
                                 Icons.Default.Search,
@@ -217,8 +298,8 @@ fun CustomerLedgerScreen(
                             )
                         },
                         trailingIcon = {
-                            if (searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { searchQuery = "" }) {
+                            if (state.searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { viewModel.setSearchQuery("") }) {
                                     Icon(Icons.Default.Clear, contentDescription = "Limpiar")
                                 }
                             }
@@ -232,35 +313,54 @@ fun CustomerLedgerScreen(
                     )
                 }
 
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = if (onlyDebtors) "+Saldo (${displayedCustomers.size})" else "Clientes (${displayedCustomers.size})",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                item(key = "filter-row") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val titleText = when (state.filter) {
+                                CustomerLedgerFilter.ALL -> "Clientes (${state.displayedCustomers.size})"
+                                CustomerLedgerFilter.DEBTORS -> "Deudores (${state.displayedCustomers.size})"
+                                CustomerLedgerFilter.CREDIT -> "A favor (${state.displayedCustomers.size})"
+                            }
+                            Text(
+                                text = titleText,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            TextButton(
+                                onClick = {
+                                    editingCustomer = null
+                                    showCustomerBottomSheet = true
+                                }
+                            ) {
+                                Icon(
+                                    Icons.Default.PersonAdd,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text("Nuevo cliente")
+                            }
+                        }
+
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(
-                                selected = !onlyDebtors,
-                                onClick = { viewModel.setOnlyDebtorsFilter(false) },
+                                selected = state.filter == CustomerLedgerFilter.ALL,
+                                onClick = { viewModel.setFilter(CustomerLedgerFilter.ALL) },
                                 label = {
-                                    Text(
-                                        "Todos",
-                                        style = MaterialTheme.typography.labelMedium
-                                    )
+                                    Text("Todos", style = MaterialTheme.typography.labelMedium)
                                 }
                             )
                             FilterChip(
-                                selected = onlyDebtors,
-                                onClick = { viewModel.setOnlyDebtorsFilter(true) },
+                                selected = state.filter == CustomerLedgerFilter.DEBTORS,
+                                onClick = { viewModel.setFilter(CustomerLedgerFilter.DEBTORS) },
                                 label = {
                                     Text(
-                                        "+Saldo (${debtorsList.size})",
+                                        "Deudores (${state.summary.debtorsCount})",
                                         style = MaterialTheme.typography.labelMedium
                                     )
                                 },
@@ -269,12 +369,26 @@ fun CustomerLedgerScreen(
                                     selectedLabelColor = MaterialTheme.colorScheme.onErrorContainer
                                 )
                             )
+                            FilterChip(
+                                selected = state.filter == CustomerLedgerFilter.CREDIT,
+                                onClick = { viewModel.setFilter(CustomerLedgerFilter.CREDIT) },
+                                label = {
+                                    Text(
+                                        "A favor (${state.summary.creditCustomersCount})",
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                            )
                         }
                     }
                 }
 
-                if (displayedCustomers.isEmpty()) {
-                    item {
+                if (!state.isLoadingCustomers && state.customersError == null && state.displayedCustomers.isEmpty()) {
+                    item(key = "empty-customers") {
                         Card(
                             colors = CardDefaults.cardColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -293,9 +407,18 @@ fun CustomerLedgerScreen(
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
-                                    if (onlyDebtors) "No hay clientes con saldo pendiente de cobro."
-                                    else if (searchQuery.isBlank()) "No hay clientes registrados en el sistema."
-                                    else "No coinciden clientes con \"$searchQuery\".",
+                                    when {
+                                        state.searchQuery.isNotBlank() ->
+                                            "No coinciden clientes con \"${state.searchQuery}\"."
+
+                                        state.filter == CustomerLedgerFilter.DEBTORS ->
+                                            "No hay clientes con saldo pendiente de cobro."
+
+                                        state.filter == CustomerLedgerFilter.CREDIT ->
+                                            "No hay clientes con saldo a favor."
+
+                                        else -> "No hay clientes registrados en el sistema."
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -304,13 +427,16 @@ fun CustomerLedgerScreen(
                     }
                 }
 
-                items(displayedCustomers, key = { "customer-${it.id}" }) { customer ->
+                itemsIndexed(
+                    items = state.displayedCustomers,
+                    key = { index, customer ->
+                        val idPart = customer.id?.takeIf(String::isNotBlank) ?: "idx-$index"
+                        "customer-$idPart-$index"
+                    }
+                ) { _, customer ->
                     CustomerListItemCard(
                         customer = customer,
-                        onClick = {
-                            viewModel.selectCustomer(customer)
-                            viewMode = CustomerLedgerViewMode.CUSTOMER_DETAIL
-                        },
+                        onClick = { viewModel.selectCustomer(customer) },
                         onEdit = {
                             editingCustomer = customer
                             showCustomerBottomSheet = true
@@ -320,12 +446,12 @@ fun CustomerLedgerScreen(
             }
 
             // =========================================================================
-            // VISTA 2: DETALLE DE CUENTA CORRIENTE (CUSTOMER_DETAIL)
+            // VISTA 2: DETALLE DE CUENTA CORRIENTE
             // =========================================================================
-            if (viewMode == CustomerLedgerViewMode.CUSTOMER_DETAIL) {
-                item {
+            if (state.isDetailView) {
+                item(key = "back-to-list") {
                     OutlinedButton(
-                        onClick = { viewMode = CustomerLedgerViewMode.CUSTOMER_LIST },
+                        onClick = { viewModel.backToCustomerList() },
                         shape = MaterialTheme.shapes.large,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -339,158 +465,195 @@ fun CustomerLedgerScreen(
                     }
                 }
 
-                state.ledger?.let { ledger ->
-                    val balance = ledger.customer.currentBalance
-                    val isDebtor = balance > 0
+                state.ledgerError?.let { errorMsg ->
+                    item(key = "ledger-error") {
+                        ErrorRetryBanner(
+                            message = errorMsg,
+                            onRetry = { viewModel.retryLedger() }
+                        )
+                    }
+                }
 
-                    // Card de Resumen del Cliente con Pestañas
-                    item {
+                val activeCustomer = state.ledger?.customer ?: state.selectedCustomer
+                activeCustomer?.let { customer ->
+                    val ledger = state.ledger
+                    val ordersCountLabel = ledger?.let {
+                        formatPartialCount(it.orders.size, it.hasMoreOrders)
+                    } ?: "0"
+                    val txCountLabel = ledger?.let {
+                        formatPartialCount(it.transactions.size, it.hasMoreTransactions)
+                    } ?: "0"
+
+                    item(key = "customer-balance-card") {
                         CustomerBalanceCard(
-                            customer = ledger.customer,
-                            balance = balance,
-                            isDebtor = isDebtor,
-                            ordersCount = ledger.orders.size,
-                            transactionsCount = ledger.transactions.size,
-                            selectedTab = detailTab,
-                            onSelectTab = { detailTab = it },
+                            customer = customer,
+                            ordersCountLabel = ordersCountLabel,
+                            transactionsCountLabel = txCountLabel,
+                            selectedTab = state.detailTab,
+                            onSelectTab = viewModel::selectDetailTab,
                             onEdit = {
-                                editingCustomer = ledger.customer
+                                editingCustomer = customer
                                 showCustomerBottomSheet = true
                             }
                         )
                     }
 
-                    // Pestaña 1: Órdenes a Crédito
-                    if (detailTab == CustomerDetailTab.ORDERS) {
-                        item {
-                            Spacer(Modifier.height(4.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    "Órdenes a Crédito",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                FilterChip(
-                                    selected = state.onlyPendingOrders,
-                                    onClick = { viewModel.togglePendingOrders() },
-                                    label = { Text("Sólo pendientes") },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
-                                )
-                            }
-                        }
-
-                        if (ledger.orders.isEmpty()) {
-                            item {
-                                OutlinedCard(
+                    if (ledger != null) {
+                        if (state.detailTab == CustomerDetailTab.ORDERS) {
+                            item(key = "orders-header") {
+                                Spacer(Modifier.height(4.dp))
+                                Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    colors = CardDefaults.outlinedCardColors(
-                                        containerColor = MaterialTheme.colorScheme.surface
-                                    )
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        "No hay órdenes registradas para este cliente.",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(16.dp)
+                                        "Órdenes a Crédito ($ordersCountLabel)",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    FilterChip(
+                                        selected = state.onlyPendingOrders,
+                                        onClick = { viewModel.togglePendingOrders() },
+                                        label = { Text("Sólo pendientes") },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
                                     )
                                 }
                             }
-                        }
 
-                        items(
-                            ledger.orders,
-                            key = { "order-${it.docId}" }
-                        ) { order ->
-                            ExpandableOrderLedgerCard(
-                                order = order,
-                                allTransactions = ledger.transactions,
-                                onManagePayment = { selectedOrderForPayment = it }
-                            )
-                        }
+                            if (ledger.orders.isEmpty()) {
+                                item(key = "empty-orders") {
+                                    OutlinedCard(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        colors = CardDefaults.outlinedCardColors(
+                                            containerColor = MaterialTheme.colorScheme.surface
+                                        )
+                                    ) {
+                                        Text(
+                                            if (state.onlyPendingOrders) {
+                                                "No hay órdenes pendientes de cobro para este cliente."
+                                            } else {
+                                                "No hay órdenes registradas para este cliente."
+                                            },
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(16.dp)
+                                        )
+                                    }
+                                }
+                            }
 
-                        if (ledger.hasMoreOrders) {
-                            item {
-                                androidx.compose.material3.TextButton(
-                                    onClick = { viewModel.loadMoreOrders() },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text("Cargar más órdenes")
+                            itemsIndexed(
+                                items = ledger.orders,
+                                key = { index, order ->
+                                    val idPart = order.docId.ifBlank { "id-${order.id}-$index" }
+                                    "order-$idPart-$index"
+                                }
+                            ) { _, order ->
+                                val orderTransactions =
+                                    remember(order.docId, order.id, state.transactionsByOrderKey) {
+                                        buildList {
+                                            if (order.docId.isNotBlank()) {
+                                                addAll(state.transactionsByOrderKey[order.docId].orEmpty())
+                                            }
+                                            if (order.id > 0) {
+                                                val byNumeric =
+                                                    state.transactionsByOrderKey[order.id.toString()].orEmpty()
+                                                byNumeric.forEach { tx ->
+                                                    if (none { it.id == tx.id }) add(tx)
+                                                }
+                                            }
+                                        }
+                                    }
+                                ExpandableOrderLedgerCard(
+                                    order = order,
+                                    orderTransactions = orderTransactions,
+                                    onManagePayment = { selectedOrderForPayment = it }
+                                )
+                            }
+
+                            if (ledger.hasMoreOrders) {
+                                item(key = "load-more-orders") {
+                                    TextButton(
+                                        onClick = { viewModel.loadMoreOrders() },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text("Cargar más órdenes")
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    // Pestaña 2: Historial de Pagos y Movimientos
-                    if (detailTab == CustomerDetailTab.MOVEMENTS) {
-                        item {
-                            Spacer(Modifier.height(4.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    "Historial de Pagos y Movimientos",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    "${ledger.transactions.size} movimiento(s)",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        if (ledger.transactions.isEmpty()) {
-                            item {
-                                OutlinedCard(
+                        if (state.detailTab == CustomerDetailTab.MOVEMENTS) {
+                            item(key = "movements-header") {
+                                Spacer(Modifier.height(4.dp))
+                                Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    colors = CardDefaults.outlinedCardColors(
-                                        containerColor = MaterialTheme.colorScheme.surface
-                                    )
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        "No hay transacciones ni pagos registrados.",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(16.dp)
+                                        "Historial de Pagos y Movimientos",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        "$txCountLabel movimiento(s)",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
-                        }
 
-                        items(
-                            ledger.transactions,
-                            key = { "transaction-${it.id}" }
-                        ) { transaction ->
-                            CleanTransactionLedgerCard(transaction)
-                        }
+                            if (ledger.transactions.isEmpty()) {
+                                item(key = "empty-transactions") {
+                                    OutlinedCard(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        colors = CardDefaults.outlinedCardColors(
+                                            containerColor = MaterialTheme.colorScheme.surface
+                                        )
+                                    ) {
+                                        Text(
+                                            "No hay transacciones ni pagos registrados.",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(16.dp)
+                                        )
+                                    }
+                                }
+                            }
 
-                        if (ledger.hasMoreTransactions) {
-                            item {
-                                androidx.compose.material3.TextButton(
-                                    onClick = { viewModel.loadMoreTransactions() },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text("Cargar más movimientos")
+                            itemsIndexed(
+                                items = ledger.transactions,
+                                key = { index, tx ->
+                                    val idPart = tx.id.ifBlank { "idx-$index" }
+                                    "transaction-$idPart-$index"
+                                }
+                            ) { _, transaction ->
+                                CleanTransactionLedgerCard(transaction)
+                            }
+
+                            if (ledger.hasMoreTransactions) {
+                                item(key = "load-more-transactions") {
+                                    TextButton(
+                                        onClick = { viewModel.loadMoreTransactions() },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text("Cargar más movimientos")
+                                    }
                                 }
                             }
                         }
                     }
                 }
 
-                if (!state.isLoading && state.selectedCustomer == null) {
-                    item {
+                if (!state.isLoadingLedger && state.selectedCustomer == null) {
+                    item(key = "empty-selection") {
                         EmptyCustomerSelectionState()
                     }
                 }
@@ -498,46 +661,90 @@ fun CustomerLedgerScreen(
         }
     }
 
-    // Bottom Sheet para editar cliente
     if (showCustomerBottomSheet) {
         CustomerBottomSheet(
             customer = editingCustomer,
-            onDismiss = { showCustomerBottomSheet = false },
+            isSubmitting = state.isActionInProgress,
+            onDismiss = {
+                if (!state.isActionInProgress) {
+                    showCustomerBottomSheet = false
+                    editingCustomer = null
+                }
+            },
             onSave = { name, lastname, phone, address ->
-                val current = editingCustomer
-                viewModel.saveCustomer(
-                    Customer(
-                        id = current?.id,
-                        name = name,
-                        lastname = lastname,
-                        phone = phone,
-                        address = address,
-                        currentBalance = current?.currentBalance ?: 0.0,
-                        lastPurchaseDate = current?.lastPurchaseDate
-                    )
+                val profile = CustomerProfileUpdate(
+                    name = name,
+                    lastname = lastname,
+                    phone = phone,
+                    address = address
                 )
-                showCustomerBottomSheet = false
+                val targetId = editingCustomer?.id?.trim()
+                if (targetId.isNullOrEmpty()) {
+                    viewModel.createCustomer(profile)
+                } else {
+                    viewModel.updateCustomerProfile(targetId, profile)
+                }
             }
         )
     }
 
-    // Modal Bottom Sheet para gestionar pagos
     if (selectedOrderForPayment != null) {
         ModalBottomSheet(
-            onDismissRequest = { selectedOrderForPayment = null }
+            onDismissRequest = {
+                if (!state.isActionInProgress) {
+                    selectedOrderForPayment = null
+                }
+            }
         ) {
             UpdatePayedValueBottomSheet(
                 order = selectedOrderForPayment!!,
-                updateOrder = { amountPaid, paymentMethod, discountAmount ->
+                isSubmitting = state.isActionInProgress,
+                updateOrder = { amountPaid, paymentMethods, discountAmount ->
                     viewModel.registerOrderPayment(
                         order = selectedOrderForPayment!!,
                         amountPaid = amountPaid,
-                        paymentMethod = paymentMethod,
+                        paymentMethods = paymentMethods,
                         discountAmount = discountAmount
                     )
-                    selectedOrderForPayment = null
                 }
             )
+        }
+    }
+}
+
+@Composable
+private fun ErrorRetryBanner(
+    message: String,
+    onRetry: () -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer
+        ),
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(Modifier.width(8.dp))
+            TextButton(onClick = onRetry) {
+                Text(
+                    text = "Reintentar",
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onErrorContainer
+                )
+            }
         }
     }
 }
@@ -548,7 +755,38 @@ private fun CustomerListItemCard(
     onClick: () -> Unit,
     onEdit: () -> Unit
 ) {
-    val isDebtor = customer.currentBalance > 0
+    val status = getCustomerBalanceStatus(customer.currentBalance)
+    val badgeContainer = when (status) {
+        CustomerBalanceStatus.DEBTOR -> MaterialTheme.colorScheme.errorContainer
+        CustomerBalanceStatus.CREDIT -> MaterialTheme.colorScheme.secondaryContainer
+        CustomerBalanceStatus.SETTLED -> MaterialTheme.colorScheme.primaryContainer
+    }
+    val badgeContent = when (status) {
+        CustomerBalanceStatus.DEBTOR -> MaterialTheme.colorScheme.onErrorContainer
+        CustomerBalanceStatus.CREDIT -> MaterialTheme.colorScheme.onSecondaryContainer
+        CustomerBalanceStatus.SETTLED -> MaterialTheme.colorScheme.onPrimaryContainer
+    }
+    val amountColor = when (status) {
+        CustomerBalanceStatus.DEBTOR -> MaterialTheme.colorScheme.error
+        CustomerBalanceStatus.CREDIT -> MaterialTheme.colorScheme.secondary
+        CustomerBalanceStatus.SETTLED -> MaterialTheme.colorScheme.primary
+    }
+    val balanceLabel = when (status) {
+        CustomerBalanceStatus.DEBTOR -> "Saldo Pendiente"
+        CustomerBalanceStatus.CREDIT -> "Saldo a Favor"
+        CustomerBalanceStatus.SETTLED -> "Saldo"
+    }
+    val statusText = when (status) {
+        CustomerBalanceStatus.DEBTOR -> "PENDIENTE"
+        CustomerBalanceStatus.CREDIT -> "A FAVOR"
+        CustomerBalanceStatus.SETTLED -> "AL DÍA"
+    }
+    val displayAmount = when (status) {
+        CustomerBalanceStatus.CREDIT -> money(abs(customer.currentBalance))
+        CustomerBalanceStatus.SETTLED -> money(0.0)
+        CustomerBalanceStatus.DEBTOR -> money(customer.currentBalance)
+    }
+
     Card(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -574,25 +812,20 @@ private fun CustomerListItemCard(
                     Box(
                         modifier = Modifier
                             .size(40.dp)
-                            .background(
-                                color = if (isDebtor) MaterialTheme.colorScheme.errorContainer
-                                else MaterialTheme.colorScheme.primaryContainer,
-                                shape = CircleShape
-                            ),
+                            .background(color = badgeContainer, shape = CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = getInitials(customer),
+                            text = customerInitials(customer),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = if (isDebtor) MaterialTheme.colorScheme.onErrorContainer
-                            else MaterialTheme.colorScheme.onPrimaryContainer
+                            color = badgeContent
                         )
                     }
                     Spacer(Modifier.width(10.dp))
                     Column {
                         Text(
-                            text = customerName(customer),
+                            text = customerFullName(customer),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -618,7 +851,7 @@ private fun CustomerListItemCard(
                 IconButton(onClick = onEdit) {
                     Icon(
                         Icons.Default.Edit,
-                        contentDescription = "Editar",
+                        contentDescription = "Editar ${customerFullName(customer)}",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -633,27 +866,24 @@ private fun CustomerListItemCard(
             ) {
                 Column {
                     Text(
-                        text = if (isDebtor) "Saldo Pendiente" else "Saldo",
+                        text = balanceLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = money(customer.currentBalance),
+                        text = displayAmount,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.ExtraBold,
-                        color = if (isDebtor) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                        color = amountColor
                     )
                 }
 
-                Surface(
-                    shape = CircleShape,
-                    color = if (isDebtor) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer
-                ) {
+                Surface(shape = CircleShape, color = badgeContainer) {
                     Text(
-                        text = if (isDebtor) "PENDIENTE" else "AL DÍA",
+                        text = statusText,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = if (isDebtor) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer,
+                        color = badgeContent,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
@@ -665,19 +895,51 @@ private fun CustomerListItemCard(
 @Composable
 private fun CustomerBalanceCard(
     customer: Customer,
-    balance: Double,
-    isDebtor: Boolean,
-    ordersCount: Int,
-    transactionsCount: Int,
+    ordersCountLabel: String,
+    transactionsCountLabel: String,
     selectedTab: CustomerDetailTab,
     onSelectTab: (CustomerDetailTab) -> Unit,
     onEdit: () -> Unit
 ) {
+    val status = getCustomerBalanceStatus(customer.currentBalance)
+    val containerColor = when (status) {
+        CustomerBalanceStatus.DEBTOR -> MaterialTheme.colorScheme.errorContainer
+        CustomerBalanceStatus.CREDIT -> MaterialTheme.colorScheme.secondaryContainer
+        CustomerBalanceStatus.SETTLED -> MaterialTheme.colorScheme.primaryContainer
+    }
+    val onContainerColor = when (status) {
+        CustomerBalanceStatus.DEBTOR -> MaterialTheme.colorScheme.onErrorContainer
+        CustomerBalanceStatus.CREDIT -> MaterialTheme.colorScheme.onSecondaryContainer
+        CustomerBalanceStatus.SETTLED -> MaterialTheme.colorScheme.onPrimaryContainer
+    }
+    val accentColor = when (status) {
+        CustomerBalanceStatus.DEBTOR -> MaterialTheme.colorScheme.error
+        CustomerBalanceStatus.CREDIT -> MaterialTheme.colorScheme.secondary
+        CustomerBalanceStatus.SETTLED -> MaterialTheme.colorScheme.primary
+    }
+    val onAccentColor = when (status) {
+        CustomerBalanceStatus.DEBTOR -> MaterialTheme.colorScheme.onError
+        CustomerBalanceStatus.CREDIT -> MaterialTheme.colorScheme.onSecondary
+        CustomerBalanceStatus.SETTLED -> MaterialTheme.colorScheme.onPrimary
+    }
+    val statusText = when (status) {
+        CustomerBalanceStatus.DEBTOR -> "PENDIENTE"
+        CustomerBalanceStatus.CREDIT -> "A FAVOR"
+        CustomerBalanceStatus.SETTLED -> "AL DÍA"
+    }
+    val balanceLabel = when (status) {
+        CustomerBalanceStatus.DEBTOR -> "Saldo a cobrar"
+        CustomerBalanceStatus.CREDIT -> "Saldo a favor del cliente"
+        CustomerBalanceStatus.SETTLED -> "Saldo actual"
+    }
+    val displayAmount = when (status) {
+        CustomerBalanceStatus.CREDIT -> money(abs(customer.currentBalance))
+        CustomerBalanceStatus.SETTLED -> money(0.0)
+        CustomerBalanceStatus.DEBTOR -> money(customer.currentBalance)
+    }
+
     Card(
-        colors = CardDefaults.cardColors(
-            containerColor = if (isDebtor) MaterialTheme.colorScheme.errorContainer
-            else MaterialTheme.colorScheme.primaryContainer
-        ),
+        colors = CardDefaults.cardColors(containerColor = containerColor),
         shape = MaterialTheme.shapes.large,
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -697,29 +959,23 @@ private fun CustomerBalanceCard(
                     Box(
                         modifier = Modifier
                             .size(48.dp)
-                            .background(
-                                color = if (isDebtor) MaterialTheme.colorScheme.error
-                                else MaterialTheme.colorScheme.primary,
-                                shape = CircleShape
-                            ),
+                            .background(color = accentColor, shape = CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = getInitials(customer),
+                            text = customerInitials(customer),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
-                            color = if (isDebtor) MaterialTheme.colorScheme.onError
-                            else MaterialTheme.colorScheme.onPrimary
+                            color = onAccentColor
                         )
                     }
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = customerName(customer),
+                            text = customerFullName(customer),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = if (isDebtor) MaterialTheme.colorScheme.onErrorContainer
-                            else MaterialTheme.colorScheme.onPrimaryContainer
+                            color = onContainerColor
                         )
                         if (customer.phone.isNotBlank()) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -727,78 +983,67 @@ private fun CustomerBalanceCard(
                                     Icons.Default.Phone,
                                     contentDescription = null,
                                     modifier = Modifier.size(14.dp),
-                                    tint = if (isDebtor) MaterialTheme.colorScheme.onErrorContainer.copy(
-                                        alpha = 0.7f
-                                    )
-                                    else MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
+                                    tint = onContainerColor.copy(alpha = 0.7f)
                                 )
                                 Spacer(Modifier.width(4.dp))
                                 Text(
                                     text = customer.phone,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = if (isDebtor) MaterialTheme.colorScheme.onErrorContainer.copy(
-                                        alpha = 0.8f
-                                    )
-                                    else MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                    color = onContainerColor.copy(alpha = 0.8f)
                                 )
                             }
+                        }
+                        if (customer.address.isNotBlank()) {
+                            Text(
+                                text = customer.address,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = onContainerColor.copy(alpha = 0.8f)
+                            )
                         }
                     }
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(
-                        shape = CircleShape,
-                        color = if (isDebtor) MaterialTheme.colorScheme.error
-                        else MaterialTheme.colorScheme.primary
-                    ) {
+                    Surface(shape = CircleShape, color = accentColor) {
                         Text(
-                            text = if (isDebtor) "PENDIENTE" else "AL DÍA",
+                            text = statusText,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = if (isDebtor) MaterialTheme.colorScheme.onError
-                            else MaterialTheme.colorScheme.onPrimary,
+                            color = onAccentColor,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
                     }
                     IconButton(onClick = onEdit) {
                         Icon(
                             Icons.Default.Edit,
-                            contentDescription = "Editar",
-                            tint = if (isDebtor) MaterialTheme.colorScheme.onErrorContainer
-                            else MaterialTheme.colorScheme.onPrimaryContainer
+                            contentDescription = "Editar ${customerFullName(customer)}",
+                            tint = onContainerColor
                         )
                     }
                 }
             }
 
-            HorizontalDivider(
-                color = if (isDebtor) MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.2f)
-                else MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.2f)
-            )
+            HorizontalDivider(color = onContainerColor.copy(alpha = 0.2f))
 
             Column {
                 Text(
-                    text = if (isDebtor) "Saldo a cobrar" else "Saldo actual",
+                    text = balanceLabel,
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (isDebtor) MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f)
-                    else MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                    color = onContainerColor.copy(alpha = 0.8f)
                 )
                 Text(
-                    text = money(balance),
+                    text = displayAmount,
                     style = MaterialTheme.typography.headlineLarge,
                     fontWeight = FontWeight.ExtraBold,
-                    color = if (isDebtor) MaterialTheme.colorScheme.error
-                    else MaterialTheme.colorScheme.primary
+                    color = accentColor
                 )
             }
 
-            // Pestañas de selección
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
                     selected = selectedTab == CustomerDetailTab.ORDERS,
                     onClick = { onSelectTab(CustomerDetailTab.ORDERS) },
-                    label = { Text("Órdenes: $ordersCount", fontWeight = FontWeight.Bold) },
+                    label = { Text("Órdenes: $ordersCountLabel", fontWeight = FontWeight.Bold) },
                     leadingIcon = {
                         Icon(
                             Icons.AutoMirrored.Filled.ReceiptLong,
@@ -816,7 +1061,7 @@ private fun CustomerBalanceCard(
                     onClick = { onSelectTab(CustomerDetailTab.MOVEMENTS) },
                     label = {
                         Text(
-                            "Movimientos: $transactionsCount",
+                            "Movimientos: $transactionsCountLabel",
                             fontWeight = FontWeight.Bold
                         )
                     },
@@ -840,13 +1085,13 @@ private fun CustomerBalanceCard(
 @Composable
 private fun ExpandableOrderLedgerCard(
     order: OrderModel,
-    allTransactions: List<CustomerLedgerTransaction>,
+    orderTransactions: List<CustomerLedgerTransaction>,
     onManagePayment: (OrderModel) -> Unit
 ) {
-    val pending = (order.total - order.payed).coerceAtLeast(0.0)
-    var isExpanded by remember { mutableStateOf(false) }
+    val isCancelled = order.status == OrderStatus.CANCELLED
+    val pending = if (isCancelled) 0.0 else (order.total - order.payed).coerceAtLeast(0.0)
+    var isExpanded by remember(order.docId) { mutableStateOf(false) }
 
-    // Descuentos aplicados
     val manualDiscount =
         order.discount.takeIf { it > 0 } ?: order.pricing?.manualDiscount?.takeIf { it > 0 } ?: 0.0
     val promoDiscount = (order.promotionDiscount ?: 0.0).takeIf { it > 0 }
@@ -854,13 +1099,6 @@ private fun ExpandableOrderLedgerCard(
     val volumeDiscount = (order.pricing?.volumeDiscount ?: 0.0).takeIf { it > 0 } ?: 0.0
     val totalDiscount = manualDiscount + promoDiscount + volumeDiscount
     val grossSubtotal = order.pricing?.grossSubtotal ?: (order.total + totalDiscount)
-
-    // Filtrar transacciones/pagos asociados a esta orden
-    val orderTransactions = remember(order, allTransactions) {
-        allTransactions.filter {
-            it.orderId == order.docId || (order.id > 0 && it.orderId == order.id.toString())
-        }
-    }
 
     Card(
         colors = CardDefaults.cardColors(
@@ -875,7 +1113,6 @@ private fun ExpandableOrderLedgerCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Encabezado: Número de Orden, Fecha, Tag de Estado y Chevron
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -903,6 +1140,7 @@ private fun ExpandableOrderLedgerCard(
                     Surface(
                         shape = CircleShape,
                         color = when {
+                            isCancelled -> MaterialTheme.colorScheme.surfaceVariant
                             pending <= 0.0 -> MaterialTheme.colorScheme.primaryContainer
                             order.payed > 0.0 -> MaterialTheme.colorScheme.tertiaryContainer
                             else -> MaterialTheme.colorScheme.errorContainer
@@ -910,6 +1148,7 @@ private fun ExpandableOrderLedgerCard(
                     ) {
                         Text(
                             text = when {
+                                isCancelled -> "ANULADA"
                                 pending <= 0.0 -> "PAGADO"
                                 order.payed > 0.0 -> "PARCIAL"
                                 else -> "PENDIENTE"
@@ -917,6 +1156,7 @@ private fun ExpandableOrderLedgerCard(
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = when {
+                                isCancelled -> MaterialTheme.colorScheme.onSurfaceVariant
                                 pending <= 0.0 -> MaterialTheme.colorScheme.onPrimaryContainer
                                 order.payed > 0.0 -> MaterialTheme.colorScheme.onTertiaryContainer
                                 else -> MaterialTheme.colorScheme.onErrorContainer
@@ -937,7 +1177,6 @@ private fun ExpandableOrderLedgerCard(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
             )
 
-            // Desglose Financiero Estructurado en Columnas
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -986,7 +1225,6 @@ private fun ExpandableOrderLedgerCard(
                 }
             }
 
-            // Mapeo de Descuentos si aplican
             if (totalDiscount > 0) {
                 Row(
                     modifier = Modifier
@@ -1011,8 +1249,7 @@ private fun ExpandableOrderLedgerCard(
                 }
             }
 
-            // Botón para Gestionar Pago
-            if (pending > 0) {
+            if (!isCancelled && pending > 0.0) {
                 Button(
                     onClick = { onManagePayment(order) },
                     modifier = Modifier.fillMaxWidth(),
@@ -1031,18 +1268,13 @@ private fun ExpandableOrderLedgerCard(
                 }
             }
 
-            // Sección Desplegable con Productos Y Pagos Registrados (animación coordinada sin animateContentSize duplicado)
             AnimatedVisibility(
                 visible = isExpanded,
                 enter = expandVertically(animationSpec = tween(300)) + fadeIn(
-                    animationSpec = tween(
-                        300
-                    )
+                    animationSpec = tween(300)
                 ),
                 exit = shrinkVertically(animationSpec = tween(300)) + fadeOut(
-                    animationSpec = tween(
-                        300
-                    )
+                    animationSpec = tween(300)
                 )
             ) {
                 Surface(
@@ -1056,7 +1288,6 @@ private fun ExpandableOrderLedgerCard(
                         modifier = Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        // 1. Detalle de Productos
                         Text(
                             text = "Productos (${order.items.size}):",
                             style = MaterialTheme.typography.labelMedium,
@@ -1101,7 +1332,6 @@ private fun ExpandableOrderLedgerCard(
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
                         )
 
-                        // 2. Historial de Pagos / Transacciones de esta orden
                         Text(
                             text = "Pagos y Movimientos de esta Orden (${orderTransactions.size}):",
                             style = MaterialTheme.typography.labelMedium,
@@ -1117,7 +1347,9 @@ private fun ExpandableOrderLedgerCard(
                             )
                         } else {
                             orderTransactions.forEach { tx ->
-                                val txLabel = if (tx.type == "PAY") "Pago" else "Movimiento"
+                                val presentation = getLedgerTransactionPresentation(tx)
+                                val isCredit =
+                                    presentation.direction == LedgerTransactionDirection.CREDIT
                                 val cleanNote = tx.note.replace("#", "")
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -1126,7 +1358,7 @@ private fun ExpandableOrderLedgerCard(
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "$txLabel - ${dateTime(tx.createdAt)}",
+                                            text = "${presentation.label} - ${dateTime(tx.createdAt)}",
                                             style = MaterialTheme.typography.bodySmall,
                                             fontWeight = FontWeight.SemiBold
                                         )
@@ -1139,10 +1371,10 @@ private fun ExpandableOrderLedgerCard(
                                         }
                                     }
                                     Text(
-                                        text = money(tx.amount),
+                                        text = money(presentation.primaryAmount),
                                         style = MaterialTheme.typography.bodySmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (tx.type == "PAY") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                        color = if (isCredit) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                     )
                                 }
                             }
@@ -1168,12 +1400,8 @@ private fun ExpandableOrderLedgerCard(
 
 @Composable
 private fun CleanTransactionLedgerCard(transaction: CustomerLedgerTransaction) {
-    val isPay = transaction.type == "PAY"
-    val label = when (transaction.type) {
-        "SALE" -> "Venta a Crédito"
-        "PAY" -> "Pago Recibido"
-        else -> "Movimiento"
-    }
+    val presentation = getLedgerTransactionPresentation(transaction)
+    val isCredit = presentation.direction == LedgerTransactionDirection.CREDIT
     val cleanNote = transaction.note.replace("#", "")
 
     Card(
@@ -1194,32 +1422,33 @@ private fun CleanTransactionLedgerCard(transaction: CustomerLedgerTransaction) {
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Box(
                         modifier = Modifier
                             .size(28.dp)
                             .background(
-                                if (isPay) MaterialTheme.colorScheme.primaryContainer
+                                if (isCredit) MaterialTheme.colorScheme.primaryContainer
                                 else MaterialTheme.colorScheme.errorContainer,
                                 CircleShape
                             ),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = if (isPay) Icons.Default.ArrowDownward else Icons.Default.ArrowUpward,
+                            imageVector = if (isCredit) Icons.Default.ArrowDownward else Icons.Default.ArrowUpward,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
-                            tint = if (isPay) MaterialTheme.colorScheme.onPrimaryContainer
+                            tint = if (isCredit) MaterialTheme.colorScheme.onPrimaryContainer
                             else MaterialTheme.colorScheme.onErrorContainer
                         )
                     }
 
                     Text(
-                        text = label,
+                        text = presentation.label,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (isPay) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                        color = if (isCredit) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                     )
                 }
 
@@ -1241,15 +1470,15 @@ private fun CleanTransactionLedgerCard(transaction: CustomerLedgerTransaction) {
             ) {
                 Column {
                     Text(
-                        text = if (isPay) "Monto abonado" else "Monto venta",
+                        text = presentation.primaryLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = money(transaction.amount),
+                        text = money(presentation.primaryAmount),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = if (isPay) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                        color = if (isCredit) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                     )
                 }
 
@@ -1270,9 +1499,9 @@ private fun CleanTransactionLedgerCard(transaction: CustomerLedgerTransaction) {
                 }
             }
 
-            if (transaction.type == "SALE" && transaction.debt != null) {
+            if (presentation.debtLabel != null && presentation.debtAmount != null) {
                 Text(
-                    text = "Deuda registrada: ${money(transaction.debt)}",
+                    text = "${presentation.debtLabel}: ${money(presentation.debtAmount)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1329,13 +1558,14 @@ private fun EmptyCustomerSelectionState() {
 @Composable
 private fun CustomerBottomSheet(
     customer: Customer?,
+    isSubmitting: Boolean,
     onDismiss: () -> Unit,
     onSave: (String, String, String, String) -> Unit
 ) {
-    var name by remember(customer) { mutableStateOf(customer?.name.orEmpty()) }
-    var lastname by remember(customer) { mutableStateOf(customer?.lastname.orEmpty()) }
-    var phone by remember(customer) { mutableStateOf(customer?.phone.orEmpty()) }
-    var address by remember(customer) { mutableStateOf(customer?.address.orEmpty()) }
+    var name by remember(customer?.id) { mutableStateOf(customer?.name.orEmpty()) }
+    var lastname by remember(customer?.id) { mutableStateOf(customer?.lastname.orEmpty()) }
+    var phone by remember(customer?.id) { mutableStateOf(customer?.phone.orEmpty()) }
+    var address by remember(customer?.id) { mutableStateOf(customer?.address.orEmpty()) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
@@ -1359,7 +1589,8 @@ private fun CustomerBottomSheet(
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text("Nombre") },
+                enabled = !isSubmitting,
+                label = { Text("Nombre *") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.large
@@ -1367,6 +1598,7 @@ private fun CustomerBottomSheet(
             OutlinedTextField(
                 value = lastname,
                 onValueChange = { lastname = it },
+                enabled = !isSubmitting,
                 label = { Text("Apellido") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -1375,6 +1607,7 @@ private fun CustomerBottomSheet(
             OutlinedTextField(
                 value = phone,
                 onValueChange = { phone = it },
+                enabled = !isSubmitting,
                 label = { Text("Teléfono") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -1383,7 +1616,8 @@ private fun CustomerBottomSheet(
             OutlinedTextField(
                 value = address,
                 onValueChange = { address = it },
-                label = { Text("Dirección") },
+                enabled = !isSubmitting,
+                label = { Text("Dirección (opcional)") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.large
@@ -1395,10 +1629,10 @@ private fun CustomerBottomSheet(
                     .fillMaxWidth()
                     .padding(top = 8.dp)
             ) {
-                androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancelar") }
+                TextButton(enabled = !isSubmitting, onClick = onDismiss) { Text("Cancelar") }
                 Spacer(Modifier.width(8.dp))
                 Button(
-                    enabled = name.isNotBlank(),
+                    enabled = !isSubmitting && name.isNotBlank(),
                     onClick = {
                         onSave(
                             name.trim(),
@@ -1409,19 +1643,16 @@ private fun CustomerBottomSheet(
                     },
                     shape = MaterialTheme.shapes.large
                 ) {
-                    Text("Guardar")
+                    if (isSubmitting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Text("Guardar")
+                    }
                 }
             }
         }
     }
-}
-
-private fun customerName(customer: Customer): String =
-    listOf(customer.name, customer.lastname).filter(String::isNotBlank).joinToString(" ")
-        .ifBlank { "Cliente ${customer.id.orEmpty()}" }
-
-private fun getInitials(customer: Customer): String {
-    val first = customer.name.take(1).uppercase()
-    val last = customer.lastname.take(1).uppercase()
-    return (first + last).ifBlank { "C" }
 }

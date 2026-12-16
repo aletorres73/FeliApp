@@ -305,11 +305,18 @@ class OrderViewModel @Inject constructor(
 
     fun openCustomerBottomSheet() {
         viewModelScope.launch {
-            _state.update {
-                it.copy(
-                    overlay = OrderOverlay.SelectCustomer,
-                    customersList = getAllCustomers()
-                )
+            try {
+                val customers = getAllCustomers()
+                _state.update {
+                    it.copy(
+                        overlay = OrderOverlay.SelectCustomer,
+                        customersList = customers
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(message = e.message ?: "No se pudieron cargar los clientes.")
+                }
             }
         }
     }
@@ -322,16 +329,30 @@ class OrderViewModel @Inject constructor(
         }
     }
 
-    fun saveCustomer(name: String, lastname: String, phone: String) {
+    fun saveCustomer(name: String, lastname: String, phone: String, address: String = "") {
         viewModelScope.launch {
-            val customer = Customer(name = name, lastname = lastname, phone = phone)
-
-            val result = saveCustomerUseCase(customer)
-            if (result != "0") {
-                _state.update {
-                    it.copy(message = "Cliente creado correctamente: id $result")
+            try {
+                val customer = Customer(
+                    name = name.trim(),
+                    lastname = lastname.trim(),
+                    phone = phone.trim(),
+                    address = address.trim()
+                )
+                val result = saveCustomerUseCase(customer)
+                if (result.isNotBlank() && result != "0") {
+                    _state.update {
+                        it.copy(message = "Cliente creado correctamente: id $result")
+                    }
+                    onCustomerSelected(customer.copy(id = result))
+                } else {
+                    _state.update {
+                        it.copy(message = "No se pudo guardar el cliente.")
+                    }
                 }
-                onCustomerSelected(customer.copy(id = result))
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(message = e.message ?: "No se pudo guardar el cliente.")
+                }
             }
         }
     }
