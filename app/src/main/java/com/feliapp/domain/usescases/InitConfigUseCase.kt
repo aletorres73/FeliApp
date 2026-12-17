@@ -11,6 +11,7 @@ import com.feliapp.data.service.InitService
 import com.feliapp.domain.entities.UpdateState
 import com.google.firebase.Firebase
 import com.google.firebase.crashlytics.crashlytics
+import java.util.Locale
 import java.util.UUID
 import javax.inject.Inject
 
@@ -76,6 +77,12 @@ class InitConfigUseCase @Inject constructor(private val initService: InitService
             return false
         }
 
+        val expectedSha256 = config.sha256.trim().lowercase(Locale.US)
+        if (!SHA256_HEX_REGEX.matches(expectedSha256)) {
+            reportInvalidApkConfig("APK update rejected: release SHA-256 is missing or invalid")
+            return false
+        }
+
         val fileName = "feliapp_update_${UUID.randomUUID()}.apk"
         return try {
             val request = DownloadManager.Request(apkUri).apply {
@@ -93,7 +100,11 @@ class InitConfigUseCase @Inject constructor(private val initService: InitService
             }
 
             val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-            manager.enqueue(request)
+            val downloadId = manager.enqueue(request)
+            context.getSharedPreferences(APK_UPDATE_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putString(downloadId.toString(), expectedSha256)
+                .apply()
             true
         } catch (e: Exception) {
             Log.e(TAG, "Error enqueuing APK download", e)
@@ -109,5 +120,7 @@ class InitConfigUseCase @Inject constructor(private val initService: InitService
 
     private companion object {
         const val TAG = "FeliAppUpdater"
+        const val APK_UPDATE_PREFS = "feliapp_apk_updates"
+        val SHA256_HEX_REGEX = Regex("^[0-9a-f]{64}$")
     }
 }

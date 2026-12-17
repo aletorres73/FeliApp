@@ -94,7 +94,8 @@ enum class ProductFilter {
     EXPIRING_SOON,
     ROTATION,
     PRICE_REVIEW,
-    LOW_STOCK
+    LOW_STOCK,
+    ESSENTIAL
 }
 
 enum class RotationSubFilter {
@@ -143,6 +144,7 @@ private fun Product.matchesStockFilter(
         StockAlertSubFilter.CRITICAL -> stockLevel(settings = settings) == StockLevel.CRITICAL
         StockAlertSubFilter.LOW -> stockLevel(settings = settings) == StockLevel.LOW
     }
+    ProductFilter.ESSENTIAL -> isEssential
 }
 
 private fun Product.matchesStockSearch(query: String): Boolean =
@@ -466,6 +468,7 @@ fun HomeScreen(
                                         ProductFilter.ROTATION -> "Rotación"
                                         ProductFilter.PRICE_REVIEW -> "Revisar precio"
                                         ProductFilter.LOW_STOCK -> "Alertas de stock"
+                                        ProductFilter.ESSENTIAL -> "Indispensables"
                                     }
                                 )
                             }

@@ -1,9 +1,12 @@
 package com.feliapp.data.repositories
 
 import com.feliapp.data.service.OrderService
+import com.feliapp.data.service.TreasuryAccountResolver
 import com.feliapp.domain.entities.Page
 import com.feliapp.domain.interfaces.OrderRepositoryInterface
 import com.feliapp.domain.model.customers.CustomerTransaction
+import com.feliapp.domain.model.finance.TreasuryAccountOption
+import com.feliapp.domain.model.order.OrderCreditNoteItem
 import com.feliapp.domain.model.order.OrderModel
 import com.feliapp.domain.model.order.OrderQueryConfig
 import com.feliapp.domain.model.order.toRemote
@@ -13,7 +16,8 @@ import javax.inject.Singleton
 
 @Singleton
 class OrderRepository @Inject constructor(
-    private val orderService: OrderService
+    private val orderService: OrderService,
+    private val treasuryAccountResolver: TreasuryAccountResolver
 ) : OrderRepositoryInterface {
 
     private var cachedSalesMap: Map<String, Float>? = null
@@ -33,10 +37,6 @@ class OrderRepository @Inject constructor(
             items = result.items,
             hasMore = result.hasMore
         )
-    }
-
-    override suspend fun updateOrder(id: String, orderModel: OrderModel): Boolean {
-        return orderService.updateOrder(id, orderModel.toRemote())
     }
 
     override fun resetPagination() {
@@ -68,4 +68,46 @@ class OrderRepository @Inject constructor(
         lastFetchTimestamp = now
         return result
     }
+
+    override suspend fun getTreasuryAccounts(): List<TreasuryAccountOption> =
+        treasuryAccountResolver.getAccountOptions()
+
+    override suspend fun cancelOrder(
+        orderDocId: String,
+        reason: String,
+        returnStock: Boolean,
+        depositDisposition: String?
+    ): Boolean = orderService.cancelOrder(orderDocId, reason, returnStock, depositDisposition)
+
+    override suspend fun updateOrderDelivery(
+        orderDocId: String,
+        deliveredQuantitiesByIndex: List<Double>
+    ): Boolean = orderService.updateOrderDelivery(orderDocId, deliveredQuantitiesByIndex)
+
+    override suspend fun createOrderCreditNote(
+        orderDocId: String,
+        clientId: String?,
+        amount: Double,
+        reason: String,
+        returnStock: Boolean,
+        returnedItems: List<OrderCreditNoteItem>,
+        refundDisposition: String,
+        refundAccountId: String?,
+        reopenPayment: Boolean
+    ): Boolean = orderService.createOrderCreditNote(
+        orderDocId = orderDocId,
+        clientId = clientId,
+        amount = amount,
+        reason = reason,
+        returnStock = returnStock,
+        returnedItems = returnedItems,
+        refundDisposition = refundDisposition,
+        refundAccountId = refundAccountId,
+        reopenPayment = reopenPayment
+    )
+
+    override suspend fun reopenOrderPaymentFromCreditNote(
+        orderDocId: String,
+        creditNoteId: String
+    ): Boolean = orderService.reopenOrderPaymentFromCreditNote(orderDocId, creditNoteId)
 }

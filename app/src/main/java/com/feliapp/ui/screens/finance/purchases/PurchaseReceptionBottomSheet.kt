@@ -55,10 +55,13 @@ import com.feliapp.domain.model.finance.Purchase
 import com.feliapp.domain.model.finance.PurchaseStatus
 import com.feliapp.domain.model.finance.PurchaseType
 import com.feliapp.domain.model.finance.Supplier
+import com.feliapp.domain.model.finance.TreasuryAccountOption
 import com.feliapp.domain.model.order.PaymentMethod
 import com.feliapp.domain.model.order.PaymentType
 import com.feliapp.domain.model.product.Product
+import com.feliapp.ui.screens.finance.TreasuryAccountChipRow
 import com.feliapp.ui.screens.finance.dateOnly
+import com.feliapp.ui.screens.finance.defaultAccountIdForType
 import com.feliapp.ui.screens.finance.formatQuantity
 import com.feliapp.ui.screens.finance.money
 import java.util.Locale
@@ -99,6 +102,7 @@ fun PurchaseReceptionBottomSheet(
     purchase: Purchase,
     supplier: Supplier?,
     products: List<Product> = emptyList(),
+    accounts: List<TreasuryAccountOption> = emptyList(),
     busy: Boolean,
     onDismiss: () -> Unit,
     onConfirmReceive: ((amountPaid: Double, methods: List<PaymentMethod>, paymentDate: Long) -> Unit)? = null,
@@ -114,6 +118,18 @@ fun PurchaseReceptionBottomSheet(
     var transferText by remember(purchase.docId) { mutableStateOf("") }
     var cardText by remember(purchase.docId) { mutableStateOf("") }
     var qrText by remember(purchase.docId) { mutableStateOf("") }
+    var cashAccountId by remember(purchase.docId, accounts) {
+        mutableStateOf(defaultAccountIdForType(accounts, PaymentType.CASH))
+    }
+    var transferAccountId by remember(purchase.docId, accounts) {
+        mutableStateOf(defaultAccountIdForType(accounts, PaymentType.TRANSFER))
+    }
+    var cardAccountId by remember(purchase.docId, accounts) {
+        mutableStateOf(defaultAccountIdForType(accounts, PaymentType.CARD))
+    }
+    var qrAccountId by remember(purchase.docId, accounts) {
+        mutableStateOf(defaultAccountIdForType(accounts, PaymentType.QR))
+    }
     var paymentDate by remember(purchase.docId) { mutableLongStateOf(System.currentTimeMillis()) }
     var showDatePicker by remember { mutableStateOf(false) }
 
@@ -123,12 +139,21 @@ fun PurchaseReceptionBottomSheet(
     val card = round2((cardText.replace(',', '.').toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0))
     val qr = round2((qrText.replace(',', '.').toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0))
 
-    val paymentMethods = remember(cash, transfer, card, qr) {
+    val paymentMethods = remember(
+        cash,
+        transfer,
+        card,
+        qr,
+        cashAccountId,
+        transferAccountId,
+        cardAccountId,
+        qrAccountId
+    ) {
         listOf(
-            PaymentMethod(PaymentType.CASH, cash),
-            PaymentMethod(PaymentType.TRANSFER, transfer),
-            PaymentMethod(PaymentType.CARD, card),
-            PaymentMethod(PaymentType.QR, qr)
+            PaymentMethod(PaymentType.CASH, cash, cashAccountId),
+            PaymentMethod(PaymentType.TRANSFER, transfer, transferAccountId),
+            PaymentMethod(PaymentType.CARD, card, cardAccountId),
+            PaymentMethod(PaymentType.QR, qr, qrAccountId)
         ).filter { it.amount > 0.0 }
     }
 
@@ -605,6 +630,39 @@ fun PurchaseReceptionBottomSheet(
                         enabled = !busy,
                         modifier = Modifier.weight(1f),
                         shape = MaterialTheme.shapes.large
+                    )
+                }
+
+                if (cash > 0.0) {
+                    TreasuryAccountChipRow(
+                        label = "Cuenta para Efectivo",
+                        accounts = accounts,
+                        selectedAccountId = cashAccountId,
+                        onSelect = { cashAccountId = it }
+                    )
+                }
+                if (transfer > 0.0) {
+                    TreasuryAccountChipRow(
+                        label = "Cuenta para Transferencia",
+                        accounts = accounts,
+                        selectedAccountId = transferAccountId,
+                        onSelect = { transferAccountId = it }
+                    )
+                }
+                if (card > 0.0) {
+                    TreasuryAccountChipRow(
+                        label = "Cuenta para Tarjeta",
+                        accounts = accounts,
+                        selectedAccountId = cardAccountId,
+                        onSelect = { cardAccountId = it }
+                    )
+                }
+                if (qr > 0.0) {
+                    TreasuryAccountChipRow(
+                        label = "Cuenta para QR",
+                        accounts = accounts,
+                        selectedAccountId = qrAccountId,
+                        onSelect = { qrAccountId = it }
                     )
                 }
 

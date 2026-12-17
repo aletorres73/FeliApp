@@ -30,6 +30,8 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsNone
+import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.PriorityHigh
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.WarningAmber
@@ -71,10 +73,12 @@ import com.feliapp.ui.viewmodel.FinanceViewModel
 @Composable
 fun NotificationsScreen(
     viewModel: FinanceViewModel = hiltViewModel(),
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onActionRoute: (String) -> Unit = {}
 ) {
     val state by viewModel.state.collectAsState()
     var confirmClear by remember { mutableStateOf(false) }
+    var webOnlyNotice by remember { mutableStateOf<String?>(null) }
 
     // Filter states
     var filterUnreadOnly by remember { mutableStateOf(false) }
@@ -155,7 +159,21 @@ fun NotificationsScreen(
                 NotificationCard(
                     notification = notification,
                     onRead = { viewModel.markNotificationRead(notification.id) },
-                    onDelete = { viewModel.deleteNotification(notification.id) }
+                    onDelete = { viewModel.deleteNotification(notification.id) },
+                    onOpenRoute = notification.actionRoute?.takeIf(String::isNotBlank)
+                        ?.let { route ->
+                            {
+                                if (!notification.read) {
+                                    viewModel.markNotificationRead(notification.id)
+                                }
+                                if (route.startsWith("/production")) {
+                                    webOnlyNotice =
+                                        "Producción y recetas se gestionan desde Web POS."
+                                } else {
+                                    onActionRoute(route)
+                                }
+                            }
+                        }
                 )
             }
         }
@@ -187,6 +205,19 @@ fun NotificationsScreen(
             dismissButton = {
                 TextButton(onClick = { confirmClear = false }) {
                     Text("Cancelar")
+                }
+            }
+        )
+    }
+
+    webOnlyNotice?.let { notice ->
+        AlertDialog(
+            onDismissRequest = { webOnlyNotice = null },
+            title = { Text("Módulo Web POS") },
+            text = { Text(notice) },
+            confirmButton = {
+                TextButton(onClick = { webOnlyNotice = null }) {
+                    Text("Entendido")
                 }
             }
         )
@@ -322,7 +353,8 @@ private fun NotificationFilterBar(
 private fun NotificationCard(
     notification: AppNotification,
     onRead: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onOpenRoute: (() -> Unit)? = null
 ) {
     val isUnread = !notification.read
     val icon = getNotificationTypeIcon(notification.type)
@@ -430,6 +462,17 @@ private fun NotificationCard(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (onOpenRoute != null) {
+                    TextButton(onClick = onOpenRoute) {
+                        Icon(
+                            imageVector = Icons.Default.OpenInNew,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("Ver")
+                    }
+                }
                 if (isUnread) {
                     TextButton(onClick = onRead) {
                         Icon(
@@ -516,6 +559,7 @@ private fun getNotificationTypeIcon(type: AppNotificationType): ImageVector {
         AppNotificationType.DEBT_ALERT -> Icons.Default.Warning
         AppNotificationType.PURCHASE_DRAFT -> Icons.Default.ShoppingCart
         AppNotificationType.VOLUME_DISCOUNT -> Icons.Default.LocalOffer
+        AppNotificationType.ESSENTIAL_STOCK_ALERT -> Icons.Default.PriorityHigh
         AppNotificationType.INFO -> Icons.Default.Info
         AppNotificationType.WARNING -> Icons.Default.WarningAmber
         AppNotificationType.UNKNOWN -> Icons.Default.Notifications
@@ -529,6 +573,7 @@ private fun getNotificationTypeColor(type: AppNotificationType): Color {
         AppNotificationType.DEBT_ALERT -> MaterialTheme.colorScheme.error
         AppNotificationType.PURCHASE_DRAFT -> MaterialTheme.colorScheme.secondary
         AppNotificationType.VOLUME_DISCOUNT -> MaterialTheme.colorScheme.tertiary
+        AppNotificationType.ESSENTIAL_STOCK_ALERT -> MaterialTheme.colorScheme.error
         AppNotificationType.INFO -> MaterialTheme.colorScheme.primary
         AppNotificationType.WARNING -> MaterialTheme.colorScheme.error
         AppNotificationType.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant

@@ -133,7 +133,6 @@ class CustomerLedgerViewModelTest {
         ): Page<OrderModel> =
             Page(emptyList(), false)
 
-        override suspend fun updateOrder(id: String, orderModel: OrderModel): Boolean = true
         override fun resetPagination() = Unit
         override suspend fun getRecentSalesByProduct(daysHistory: Int): Map<String, Float> =
             emptyMap()
@@ -155,7 +154,8 @@ class CustomerLedgerViewModelTest {
             val c1 = Customer(id = "1", name = "Ana", currentBalance = 500.0)
             val c2 = Customer(id = "2", name = "Beto", currentBalance = -100.0)
             val repo = FakeCustomerRepository(listOf(c1, c2))
-            val vm = CustomerLedgerViewModel(repo, PayOrderUseCase(FakeOrderRepository()))
+            val orderRepo = FakeOrderRepository()
+            val vm = CustomerLedgerViewModel(repo, PayOrderUseCase(orderRepo), orderRepo)
 
             vm.onEnterScreen(CustomerLedgerFilter.DEBTORS)
             advanceUntilIdle()
@@ -182,7 +182,8 @@ class CustomerLedgerViewModelTest {
     @Test
     fun `createCustomer opens detail view directly for the created customer`() = runTest {
         val repo = FakeCustomerRepository()
-        val vm = CustomerLedgerViewModel(repo, PayOrderUseCase(FakeOrderRepository()))
+        val orderRepo = FakeOrderRepository()
+        val vm = CustomerLedgerViewModel(repo, PayOrderUseCase(orderRepo), orderRepo)
         val events = mutableListOf<CustomerLedgerEvent>()
         val collector = launch { vm.events.collect { events.add(it) } }
 
@@ -214,7 +215,8 @@ class CustomerLedgerViewModelTest {
             lastPurchaseDate = 99999L
         )
         val repo = FakeCustomerRepository(listOf(customer))
-        val vm = CustomerLedgerViewModel(repo, PayOrderUseCase(FakeOrderRepository()))
+        val orderRepo = FakeOrderRepository()
+        val vm = CustomerLedgerViewModel(repo, PayOrderUseCase(orderRepo), orderRepo)
 
         vm.onEnterScreen()
         advanceUntilIdle()
@@ -258,7 +260,7 @@ class CustomerLedgerViewModelTest {
             )
             val repo = FakeCustomerRepository(listOf(customer))
             val orderRepo = FakeOrderRepository(paymentSucceeds = false)
-            val vm = CustomerLedgerViewModel(repo, PayOrderUseCase(orderRepo))
+            val vm = CustomerLedgerViewModel(repo, PayOrderUseCase(orderRepo), orderRepo)
             val events = mutableListOf<CustomerLedgerEvent>()
             val collector = launch { vm.events.collect { events.add(it) } }
 
@@ -293,7 +295,7 @@ class CustomerLedgerViewModelTest {
                     repo.customers[0] = repo.customers[0].copy(currentBalance = 200.0)
                 }
             )
-            val vm = CustomerLedgerViewModel(repo, PayOrderUseCase(orderRepo))
+            val vm = CustomerLedgerViewModel(repo, PayOrderUseCase(orderRepo), orderRepo)
             val events = mutableListOf<CustomerLedgerEvent>()
             val collector = launch { vm.events.collect { events.add(it) } }
 
@@ -315,7 +317,8 @@ class CustomerLedgerViewModelTest {
     fun `loadCustomers exposes error and recovers on retry`() = runTest {
         val repo = FakeCustomerRepository(listOf(Customer(id = "1", name = "Ana")))
         repo.failNextCustomersLoad = true
-        val vm = CustomerLedgerViewModel(repo, PayOrderUseCase(FakeOrderRepository()))
+        val orderRepo = FakeOrderRepository()
+        val vm = CustomerLedgerViewModel(repo, PayOrderUseCase(orderRepo), orderRepo)
 
         vm.loadCustomers(forceRefresh = true)
         advanceUntilIdle()
@@ -345,7 +348,8 @@ class CustomerLedgerViewModelTest {
                 }
             }
         }
-        val vm = CustomerLedgerViewModel(repo, PayOrderUseCase(FakeOrderRepository()))
+        val orderRepo = FakeOrderRepository()
+        val vm = CustomerLedgerViewModel(repo, PayOrderUseCase(orderRepo), orderRepo)
 
         vm.selectCustomer(c1)
         vm.selectCustomer(c2)
@@ -364,4 +368,100 @@ class CustomerLedgerViewModelTest {
         assertEquals("2", vm.state.value.selectedCustomerId)
         assertEquals("2", vm.state.value.ledger?.customer?.id)
     }
+
+    @Test
+    fun `prepareBalanceShare skips extra fetch when ledger has no more orders`() = runTest {
+        val c1 = Customer(id = "1", name = "María", currentBalance = 1500.0)
+        val ord = OrderModel(
+            docId = "o1",
+            id = 1,
+            total = 1500.0,
+            payed = 0.0,
+            status = OrderStatus.CONFIRMED
+        )
+        var ledgerCalls = 0
+        val repo = FakeCustomerRepository(listOf(c1)).apply {
+            ledgerLoader = { customer, _, _, _ ->
+                ledgerCalls++
+                CustomerLedger(
+                    customer = customer,
+                    orders = listOf(ord),
+                    transactions = emptyList(),
+                    hasMoreOrders = false
+                )
+            }
+        }
+        val orderRepo = FakeOrderRepository()
+        val vm = CustomerLedgerViewModel(repo, PayOrderUseCase(orderRepo), orderRepo)
+
+        vm.selectCustomer(c1)
+        advanceUntilIdle()
+        assertEquals(1, ledgerCalls)
+
+        vm.prepareBalanceShare()
+        advanceUntilIdle()
+
+        assertEquals(1, ledgerCalls)
+        assertFalse(vm.state.value.isLoadingShareBalance)
+        assertFalse(vm.state.value.shareBalanceHasMore)
+        assertEquals(1, vm.state.value.shareBalanceOrders.size)
+        assertNull(vm.state.value.shareBalanceWarning)
+    }
+
+    @Test
+    fun `prepareBalanceShare fetches pending orders with limit 200 when debtor hasMoreOrders`() =
+        runTest {
+            val c1 = Customer(id = "1", name = "María", currentBalance = 3500.0)
+            val partialOrd = OrderModel(
+                docId = "o1",
+                id = 1,
+                total = 1500.0,
+                payed = 0.0,
+                status = OrderStatus.CONFIRMED
+            )
+            val fullOrd = OrderModel(
+                docId = "o2",
+                id = 2,
+                total = 2000.0,
+                payed = 0.0,
+                status = OrderStatus.CONFIRMED
+            )
+            var capturedLimit: Int? = null
+            var capturedOnlyPending: Boolean? = null
+            val repo = FakeCustomerRepository(listOf(c1)).apply {
+                ledgerLoader = { customer, ordersLimit, _, onlyPending ->
+                    if (onlyPending) {
+                        capturedLimit = ordersLimit
+                        capturedOnlyPending = onlyPending
+                        CustomerLedger(
+                            customer = customer,
+                            orders = listOf(partialOrd, fullOrd),
+                            transactions = emptyList(),
+                            hasMoreOrders = false
+                        )
+                    } else {
+                        CustomerLedger(
+                            customer = customer,
+                            orders = listOf(partialOrd),
+                            transactions = emptyList(),
+                            hasMoreOrders = true
+                        )
+                    }
+                }
+            }
+            val orderRepo = FakeOrderRepository()
+            val vm = CustomerLedgerViewModel(repo, PayOrderUseCase(orderRepo), orderRepo)
+
+            vm.selectCustomer(c1)
+            advanceUntilIdle()
+
+            vm.prepareBalanceShare()
+            advanceUntilIdle()
+
+            assertEquals(200, capturedLimit)
+            assertEquals(true, capturedOnlyPending)
+            assertFalse(vm.state.value.isLoadingShareBalance)
+            assertFalse(vm.state.value.shareBalanceHasMore)
+            assertEquals(2, vm.state.value.shareBalanceOrders.size)
+        }
 }

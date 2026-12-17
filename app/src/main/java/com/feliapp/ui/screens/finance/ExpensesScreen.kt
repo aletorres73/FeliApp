@@ -16,16 +16,21 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -61,6 +66,8 @@ fun ExpensesScreen(
 ) {
     val state by viewModel.state.collectAsState()
     var showForm by remember { mutableStateOf(false) }
+    var editingExpense by remember { mutableStateOf<Expense?>(null) }
+    var deletingExpense by remember { mutableStateOf<Expense?>(null) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     
     var selectedCategoryFilter by remember { mutableStateOf<ExpenseCategory?>(null) }
@@ -85,12 +92,15 @@ fun ExpensesScreen(
     }
 
     val totalExpenses = filteredExpenses.sumOf { it.amount }
-    val cashExpenses = filteredExpenses.filter { exp ->
-        exp.paymentMethod.any { it.type == PaymentType.CASH }
-    }.sumOf { it.amount }
-    val transferExpenses = filteredExpenses.filter { exp ->
-        exp.paymentMethod.any { it.type == PaymentType.TRANSFER }
-    }.sumOf { it.amount }
+    val cashExpenses = filteredExpenses.sumOf { exp ->
+        exp.paymentMethod.filter { it.type == PaymentType.CASH }.sumOf { it.amount }
+    }
+    val otherExpenses = filteredExpenses.sumOf { exp ->
+        exp.paymentMethod.filter { it.type != PaymentType.CASH }.sumOf { it.amount }
+    }
+    val accountNamesById = remember(state.treasuryAccounts) {
+        state.treasuryAccounts.associate { it.id to it.name }
+    }
 
     FinancePage("Gastos Operativos", onBack) { modifier ->
         LazyColumn(
@@ -159,9 +169,9 @@ fun ExpensesScreen(
                             color = MaterialTheme.colorScheme.error
                         )
                         Text(
-                            text = "Efectivo: ${money(cashExpenses)} · Transferencia: ${
+                            text = "Efectivo: ${money(cashExpenses)} · Otros/Banco: ${
                                 money(
-                                    transferExpenses
+                                    otherExpenses
                                 )
                             }",
                             style = MaterialTheme.typography.bodySmall,
@@ -184,7 +194,10 @@ fun ExpensesScreen(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Button(
-                        onClick = { showForm = true },
+                        onClick = {
+                            editingExpense = null
+                            showForm = true
+                        },
                         shape = MaterialTheme.shapes.medium
                     ) {
                         Icon(
@@ -259,12 +272,35 @@ fun ExpensesScreen(
                                     )
                                 }
                             )
-                            Text(
-                                text = money(expense.amount),
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.error
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = money(expense.amount),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                                IconButton(
+                                    onClick = {
+                                        editingExpense = expense
+                                        showForm = true
+                                    }
+                                ) {
+                                    Icon(
+                                        Icons.Default.Edit,
+                                        contentDescription = "Editar gasto",
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { deletingExpense = expense }
+                                ) {
+                                    Icon(
+                                        Icons.Default.Delete,
+                                        contentDescription = "Eliminar gasto",
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                            }
                         }
 
                         Row(
@@ -277,8 +313,16 @@ fun ExpensesScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                text = "Medio: " + expense.paymentMethod.joinToString {
-                                    if (it.type == PaymentType.CASH) "Efectivo" else "Transferencia"
+                                text = "Medio: " + expense.paymentMethod.joinToString { method ->
+                                    val baseLabel = when (method.type) {
+                                        PaymentType.CASH -> "Efectivo"
+                                        PaymentType.TRANSFER -> "Transferencia"
+                                        PaymentType.CARD -> "Tarjeta"
+                                        PaymentType.QR -> "QR"
+                                        PaymentType.MIXED -> "Mixto"
+                                    }
+                                    val accLabel = method.accountId?.let { accountNamesById[it] }
+                                    if (accLabel != null) "$baseLabel ($accLabel)" else baseLabel
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.SemiBold,
@@ -301,17 +345,61 @@ fun ExpensesScreen(
 
     if (showForm) {
         ModalBottomSheet(
-            onDismissRequest = { showForm = false },
+            onDismissRequest = {
+                showForm = false
+                editingExpense = null
+            },
             sheetState = sheetState
         ) {
             RegisterExpenseBottomSheet(
-                onDismiss = { showForm = false },
-                onSave = { expense ->
-                    viewModel.saveExpense(expense)
+                initialExpense = editingExpense,
+                accounts = state.treasuryAccounts,
+                onDismiss = {
                     showForm = false
+                    editingExpense = null
+                },
+                onSave = { expense ->
+                    if (editingExpense != null) {
+                        viewModel.updateExpense(expense)
+                    } else {
+                        viewModel.saveExpense(expense)
+                    }
+                    showForm = false
+                    editingExpense = null
                 }
             )
         }
+    }
+
+    deletingExpense?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deletingExpense = null },
+            title = { Text("Eliminar gasto") },
+            text = {
+                Text(
+                    "¿Seguro que querés eliminar este gasto (${target.category.label} · ${
+                        money(
+                            target.amount
+                        )
+                    })?"
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.deleteExpense(target.id)
+                        deletingExpense = null
+                    }
+                ) {
+                    Text("Eliminar", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingExpense = null }) {
+                    Text("Cancelar")
+                }
+            }
+        )
     }
 }
 

@@ -16,6 +16,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -23,12 +25,14 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,7 +52,9 @@ import androidx.compose.ui.unit.dp
 import com.feliapp.domain.entities.toFloatSafe
 import com.feliapp.domain.model.finance.Supplier
 import com.feliapp.domain.model.product.Product
+import com.feliapp.domain.services.ProductPriceSummary
 import com.feliapp.ui.screens.common.ProductForm
+import com.feliapp.ui.screens.finance.purchases.ProductPriceHistorySheet
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -64,6 +70,8 @@ fun EditProductScreen(
     item: Product,
     availableProducts: List<Product>,
     suppliers: List<Supplier> = emptyList(),
+    priceSummary: ProductPriceSummary? = null,
+    onEnsurePriceHistory: () -> Unit = {},
     onBackPressed: () -> Unit,
     onUploadImage: ((android.graphics.Bitmap, (String?) -> Unit) -> Unit)? = null,
     onSubmit: (info: Product) -> Unit
@@ -71,6 +79,7 @@ fun EditProductScreen(
     var editedProduct by remember(item.id) { mutableStateOf(item) }
     var isFormValid by remember { mutableStateOf(true) }
     var manualReviewPrice by remember(item.id) { mutableStateOf("") }
+    var showPriceHistory by remember { mutableStateOf(false) }
 
     val focusManager = LocalFocusManager.current
     val lazyListState = rememberLazyListState()
@@ -129,11 +138,30 @@ fun EditProductScreen(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = "Cod: ${editedProduct.id.ifBlank { "Sin código" }}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Cod: ${editedProduct.id.ifBlank { "Sin código" }}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        AssistChip(
+                            onClick = {
+                                onEnsurePriceHistory()
+                                showPriceHistory = true
+                            },
+                            label = { Text("Historial costos") },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.History,
+                                    contentDescription = null
+                                )
+                            }
+                        )
+                    }
                 }
             }
 
@@ -334,6 +362,19 @@ fun EditProductScreen(
                     }
                 }
             }
+        }
+    }
+
+    if (showPriceHistory) {
+        ModalBottomSheet(
+            onDismissRequest = { showPriceHistory = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ) {
+            ProductPriceHistorySheet(
+                product = editedProduct,
+                summary = priceSummary,
+                onDismiss = { showPriceHistory = false }
+            )
         }
     }
 }

@@ -10,10 +10,13 @@ import com.feliapp.domain.model.finance.Expense
 import com.feliapp.domain.model.finance.FinanceDashboard
 import com.feliapp.domain.model.finance.Purchase
 import com.feliapp.domain.model.finance.Supplier
+import com.feliapp.domain.model.finance.TreasuryAccountOption
 import com.feliapp.domain.model.order.OrderModel
 import com.feliapp.domain.model.order.PaymentMethod
 import com.feliapp.domain.model.product.Product
 import com.feliapp.domain.model.product.RotationSettings
+import com.feliapp.domain.services.ProductPriceSummary
+import com.feliapp.domain.services.buildProductPriceHistoryIndex
 import com.feliapp.domain.usescases.order.PayOrderUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,6 +51,8 @@ class FinanceViewModel @Inject constructor(
         val draftTotalDiscountType: com.feliapp.domain.model.finance.DiscountType = com.feliapp.domain.model.finance.DiscountType.AMOUNT,
         val draftTotalDiscountValue: String = "0",
         val expenses: List<Expense> = emptyList(),
+        val treasuryAccounts: List<TreasuryAccountOption> = emptyList(),
+        val priceHistoryIndex: Map<String, ProductPriceSummary> = emptyMap(),
         val notifications: List<com.feliapp.domain.model.finance.AppNotification> = emptyList(),
         val dashboard: FinanceDashboard? = null,
         val isLoading: Boolean = false,
@@ -329,7 +334,36 @@ class FinanceViewModel @Inject constructor(
 
     fun loadExpenses() {
         load("No se pudieron cargar los gastos.") {
-            _state.update { it.copy(expenses = repository.getExpenses()) }
+            val accounts = repository.getTreasuryAccounts()
+            val expenses = repository.getExpenses()
+            _state.update { it.copy(expenses = expenses, treasuryAccounts = accounts) }
+        }
+    }
+
+    fun loadTreasuryAccounts() {
+        viewModelScope.launch {
+            runCatching { repository.getTreasuryAccounts() }
+                .onSuccess { accounts ->
+                    _state.update { it.copy(treasuryAccounts = accounts) }
+                }
+        }
+    }
+
+    fun loadPriceHistory(forceRefresh: Boolean = false) {
+        viewModelScope.launch {
+            runCatching {
+                val suppliers = repository.getSuppliers(forceRefresh = forceRefresh)
+                val products = _state.value.products.ifEmpty { repository.getProducts() }
+                val received =
+                    repository.getReceivedPurchasesLast12Months(forceRefresh = forceRefresh)
+                buildProductPriceHistoryIndex(
+                    purchases = received,
+                    products = products,
+                    suppliers = suppliers
+                )
+            }.onSuccess { index ->
+                _state.update { it.copy(priceHistoryIndex = index) }
+            }
         }
     }
 
@@ -445,6 +479,18 @@ class FinanceViewModel @Inject constructor(
         _state.update { it.copy(expenses = repository.getExpenses()) }
     }
 
+    fun updateExpense(expense: Expense) = action("Gasto actualizado.", {
+        repository.updateExpense(expense)
+    }) {
+        _state.update { it.copy(expenses = repository.getExpenses()) }
+    }
+
+    fun deleteExpense(expenseId: String) = action("Gasto eliminado.", {
+        repository.deleteExpense(expenseId)
+    }) {
+        _state.update { it.copy(expenses = repository.getExpenses()) }
+    }
+
     fun markNotificationRead(id: String) = action("Notificación marcada como leída.", {
         repository.markNotificationRead(id)
     }) {
@@ -505,6 +551,13 @@ class FinanceViewModel @Inject constructor(
         val suppliers = repository.getSuppliers(forceRefresh = true)
         val products = repository.getProducts()
         val purchases = repository.getPurchases()
+        val received12m = repository.getReceivedPurchasesLast12Months(forceRefresh = true)
+        val priceIndex = buildProductPriceHistoryIndex(
+            purchases = received12m,
+            products = products,
+            suppliers = suppliers
+        )
+        val accounts = repository.getTreasuryAccounts()
         val currentSelected = _state.value.selectedSupplier
         val updatedSelected = if (currentSelected != null) {
             suppliers.find { it.id == currentSelected.id } ?: currentSelected
@@ -524,6 +577,8 @@ class FinanceViewModel @Inject constructor(
                 suppliers = suppliers,
                 products = products,
                 purchases = purchases,
+                priceHistoryIndex = priceIndex,
+                treasuryAccounts = accounts,
                 selectedSupplier = updatedSelected,
                 supplierPurchases = supPurchases,
                 hasMoreSupplierPurchases = hasMore

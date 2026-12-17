@@ -14,5 +14,6 @@ data class OrderDraft(
     val promotionDiscount: Double = 0.0,
     val promotionSnapshot: List<PromotionSnapshot> = emptyList(),
     val appliedPromotions: List<AppliedPromotion> = emptyList(),
-    val pricing: OrderPricingSummary? = null
+    val pricing: OrderPricingSummary? = null,
+    val deliveryStatus: String = "DELIVERED"
 )

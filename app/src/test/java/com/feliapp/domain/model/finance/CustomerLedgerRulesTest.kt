@@ -225,4 +225,41 @@ class CustomerLedgerRulesTest {
         assertTrue(excessTransfer.transferExceedsRemaining)
         assertEquals(500.0, excessTransfer.transferToApply, 0.001)
     }
+
+    @Test
+    fun `mergePaymentMethods preserves accountId and keeps distinct accounts separate`() {
+        val merged = mergePaymentMethods(
+            existing = listOf(
+                PaymentMethod(PaymentType.TRANSFER, 200.0, accountId = "bank_main"),
+                PaymentMethod(PaymentType.CASH, 100.0, accountId = null)
+            ),
+            added = listOf(
+                PaymentMethod(PaymentType.TRANSFER, 50.0, accountId = "bank_main"),
+                PaymentMethod(PaymentType.TRANSFER, 75.0, accountId = "digital_wallet"),
+                PaymentMethod(PaymentType.TRANSFER, 25.0, accountId = null)
+            )
+        )
+
+        assertEquals(4, merged.size)
+        assertEquals(
+            250.0,
+            merged.first { it.type == PaymentType.TRANSFER && it.accountId == "bank_main" }.amount,
+            0.001
+        )
+        assertEquals(
+            75.0,
+            merged.first { it.type == PaymentType.TRANSFER && it.accountId == "digital_wallet" }.amount,
+            0.001
+        )
+        assertEquals(
+            25.0,
+            merged.first { it.type == PaymentType.TRANSFER && it.accountId == null }.amount,
+            0.001
+        )
+        assertEquals(
+            100.0,
+            merged.first { it.type == PaymentType.CASH && it.accountId == null }.amount,
+            0.001
+        )
+    }
 }

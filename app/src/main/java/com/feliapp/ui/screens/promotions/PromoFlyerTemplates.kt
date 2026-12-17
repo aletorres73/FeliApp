@@ -109,7 +109,7 @@ fun calculatePromotionDetails(
             val groupProducts = group.productIds.mapNotNull { productMap[it] }
             val representative = groupProducts.firstOrNull { !it.imageUrl.isNullOrBlank() }
                 ?: groupProducts.firstOrNull()
-            val reqQty = group.quantity.coerceAtLeast(1)
+            val reqQty = group.quantity.roundToInt().coerceAtLeast(1)
             PromoGroupDisplayItem(
                 groupName = group.name.ifBlank { "Categoría" },
                 requiredQuantity = reqQty,
@@ -124,8 +124,10 @@ fun calculatePromotionDetails(
         }
 
         val originalTotal = groupItems.sumOf { groupDisplay ->
-            val repPrice = groupDisplay.representativeProduct?.price ?: 0f
-            (repPrice * groupDisplay.requiredQuantity).toDouble()
+            val rep = groupDisplay.representativeProduct
+            val repPrice = rep?.price ?: 0f
+            val multiplier = if (rep?.saleWeight == true) 10 else 1
+            (repPrice * groupDisplay.requiredQuantity * multiplier).toDouble()
         }
 
         val promoPrice = when (promotion.discountType) {
@@ -155,20 +157,24 @@ fun calculatePromotionDetails(
         )
     }
 
-    val itemsWithQty = if (promotion.comboItems.isNotEmpty()) {
+    val itemsWithQtyDouble = if (promotion.comboItems.isNotEmpty()) {
         promotion.comboItems.mapNotNull { comboItem ->
             val product = productMap[comboItem.productId] ?: return@mapNotNull null
-            product to comboItem.quantity.coerceAtLeast(1)
+            product to comboItem.quantity.coerceAtLeast(0.001)
         }
     } else {
         promotion.productIds.mapNotNull { id ->
             val product = productMap[id] ?: return@mapNotNull null
-            product to promotion.minQuantity.coerceAtLeast(1)
+            product to promotion.minQuantity.coerceAtLeast(1).toDouble()
         }
     }
 
-    val originalTotal = itemsWithQty.sumOf { (product, qty) ->
-        (product.price * qty).toDouble()
+    val itemsWithQty = itemsWithQtyDouble.map { (product, qty) ->
+        product to qty.roundToInt().coerceAtLeast(1)
+    }
+
+    val originalTotal = itemsWithQtyDouble.sumOf { (product, qty) ->
+        product.price.toDouble() * qty * (if (product.saleWeight) 10 else 1)
     }
 
     val promoPrice = when (promotion.discountType) {

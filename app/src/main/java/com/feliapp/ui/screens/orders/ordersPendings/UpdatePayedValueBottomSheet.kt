@@ -36,18 +36,23 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.feliapp.domain.model.customers.isAnonymousCustomerId
 import com.feliapp.domain.model.finance.PaymentDiscountType
+import com.feliapp.domain.model.finance.TreasuryAccountOption
 import com.feliapp.domain.model.finance.calculateOrderPaymentAllocation
 import com.feliapp.domain.model.finance.calculatePaymentDiscountAmount
 import com.feliapp.domain.model.finance.parseDecimalInput
 import com.feliapp.domain.model.finance.sanitizeDecimalInput
 import com.feliapp.domain.model.order.OrderModel
 import com.feliapp.domain.model.order.PaymentMethod
+import com.feliapp.domain.model.order.PaymentType
+import com.feliapp.ui.screens.finance.TreasuryAccountChipRow
+import com.feliapp.ui.screens.finance.defaultAccountIdForType
 import com.feliapp.ui.screens.finance.money
 
 @Composable
 fun UpdatePayedValueBottomSheet(
     order: OrderModel,
     isSubmitting: Boolean = false,
+    accounts: List<TreasuryAccountOption> = emptyList(),
     updateOrder: (Double, List<PaymentMethod>, Double) -> Unit
 ) {
     val total = order.total
@@ -71,6 +76,12 @@ fun UpdatePayedValueBottomSheet(
         mutableStateOf(if (effectiveBalanceRemaining > 0.0) effectiveBalanceRemaining.toString() else "0")
     }
     var transferInput by remember(order.docId) { mutableStateOf("0") }
+    var cashAccountId by remember(order.docId, accounts) {
+        mutableStateOf(defaultAccountIdForType(accounts, PaymentType.CASH))
+    }
+    var transferAccountId by remember(order.docId, accounts) {
+        mutableStateOf(defaultAccountIdForType(accounts, PaymentType.TRANSFER))
+    }
 
     LaunchedEffect(order.docId, activeMode, effectiveBalanceRemaining) {
         when (activeMode) {
@@ -286,6 +297,23 @@ fun UpdatePayedValueBottomSheet(
             }
         }
 
+        if (activeMode == "CASH" || activeMode == "MIXED") {
+            TreasuryAccountChipRow(
+                label = "Cuenta de efectivo",
+                accounts = accounts,
+                selectedAccountId = cashAccountId,
+                onSelect = { cashAccountId = it }
+            )
+        }
+        if (activeMode == "TRANSFER" || activeMode == "MIXED") {
+            TreasuryAccountChipRow(
+                label = "Cuenta de transferencia",
+                accounts = accounts,
+                selectedAccountId = transferAccountId,
+                onSelect = { transferAccountId = it }
+            )
+        }
+
         Card(
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
@@ -351,9 +379,17 @@ fun UpdatePayedValueBottomSheet(
         Button(
             modifier = Modifier.fillMaxWidth(),
             onClick = {
+                val methodsWithAccounts = allocation.newPaymentMethods.map { method ->
+                    val chosen = when (method.type) {
+                        PaymentType.CASH -> cashAccountId
+                        PaymentType.TRANSFER -> transferAccountId
+                        else -> method.accountId
+                    } ?: defaultAccountIdForType(accounts, method.type)
+                    method.copy(accountId = chosen)
+                }
                 updateOrder(
                     allocation.amountToApply,
-                    allocation.newPaymentMethods,
+                    methodsWithAccounts,
                     allocation.appliedDiscount
                 )
             },

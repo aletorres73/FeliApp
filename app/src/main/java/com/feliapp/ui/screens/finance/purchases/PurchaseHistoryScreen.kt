@@ -2,6 +2,7 @@ package com.feliapp.ui.screens.finance.purchases
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -23,6 +25,7 @@ import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.feliapp.domain.model.finance.Purchase
+import com.feliapp.domain.model.finance.PurchasePayStatus
 import com.feliapp.domain.model.finance.PurchaseStatus
 import com.feliapp.domain.model.finance.Supplier
 import com.feliapp.ui.screens.finance.FinancePage
@@ -68,6 +72,22 @@ fun PurchaseHistoryScreen(
     var editingSupplier by remember { mutableStateOf<Supplier?>(null) }
 
     var activePurchaseSheetFor by remember { mutableStateOf<Purchase?>(null) }
+    var statusFilter by remember { mutableStateOf<PurchaseStatus?>(null) }
+    var payFilter by remember { mutableStateOf<String>("ALL") } // ALL, PAID, PENDING, PARTIAL
+
+    val supplierPurchases = state.supplierPurchases
+    val filteredPurchases = remember(supplierPurchases, statusFilter, payFilter) {
+        supplierPurchases.filter { purchase ->
+            val matchesStatus = statusFilter == null || purchase.status == statusFilter
+            val matchesPay = when (payFilter) {
+                "PAID" -> purchase.payStatus == PurchasePayStatus.PAID
+                "PENDING" -> purchase.payStatus == PurchasePayStatus.PENDING && purchase.payed <= 0.009
+                "PARTIAL" -> purchase.payed > 0.009 && purchase.debt > 0.009
+                else -> true
+            }
+            matchesStatus && matchesPay
+        }
+    }
 
     LaunchedEffect(Unit) {
         if (selectedSupplier != null) {
@@ -143,9 +163,50 @@ fun PurchaseHistoryScreen(
                     }
                 }
 
-                val supplierPurchases = state.supplierPurchases
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(
+                                null to "Todas",
+                                PurchaseStatus.DRAFT to "Borrador",
+                                PurchaseStatus.RECEIVED to "Recepcionada",
+                                PurchaseStatus.CANCELLED to "Cancelada"
+                            ).forEach { (status, label) ->
+                                FilterChip(
+                                    selected = statusFilter == status,
+                                    onClick = { statusFilter = status },
+                                    label = { Text(label) }
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(
+                                "ALL" to "Pago: Todos",
+                                "PAID" to "Pagada",
+                                "PENDING" to "Pendiente",
+                                "PARTIAL" to "Parcial"
+                            ).forEach { (key, label) ->
+                                FilterChip(
+                                    selected = payFilter == key,
+                                    onClick = { payFilter = key },
+                                    label = { Text(label) }
+                                )
+                            }
+                        }
+                    }
+                }
 
-                if (supplierPurchases.isEmpty() && !state.isLoading) {
+                if (filteredPurchases.isEmpty() && !state.isLoading) {
                     item {
                         Card(
                             colors = CardDefaults.cardColors(
@@ -160,25 +221,31 @@ fun PurchaseHistoryScreen(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
-                                    "Todavía no hay compras registradas para este proveedor.",
+                                    if (supplierPurchases.isEmpty()) {
+                                        "Todavía no hay compras registradas para este proveedor."
+                                    } else {
+                                        "Ninguna compra coincide con los filtros seleccionados."
+                                    },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                Button(
-                                    onClick = {
-                                        viewModel.clearDraft()
-                                        onNewPurchase()
-                                    },
-                                    modifier = Modifier.padding(top = 8.dp)
-                                ) {
-                                    Text("Crear Primer Pedido")
+                                if (supplierPurchases.isEmpty()) {
+                                    Button(
+                                        onClick = {
+                                            viewModel.clearDraft()
+                                            onNewPurchase()
+                                        },
+                                        modifier = Modifier.padding(top = 8.dp)
+                                    ) {
+                                        Text("Crear Primer Pedido")
+                                    }
                                 }
                             }
                         }
                     }
                 }
 
-                items(supplierPurchases, key = { "purchase-${it.docId}" }) { purchase ->
+                items(filteredPurchases, key = { "purchase-${it.docId}" }) { purchase ->
                     PurchaseHistoryCard(
                         purchase = purchase,
                         isBeingEdited = state.editingPurchaseId == purchase.docId,
@@ -243,6 +310,7 @@ fun PurchaseHistoryScreen(
             purchase = purchase,
             supplier = supplierForPurchase,
             products = state.products,
+            accounts = state.treasuryAccounts,
             busy = state.isActionInProgress,
             onDismiss = { activePurchaseSheetFor = null },
             onEditInScreen = if (purchase.status == PurchaseStatus.DRAFT) {

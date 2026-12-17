@@ -66,6 +66,7 @@ import com.feliapp.domain.model.customers.AnonymousCustomer
 import com.feliapp.domain.model.customers.Customer
 import com.feliapp.domain.model.order.OrderBottomSheet
 import com.feliapp.domain.model.order.OrderFilter
+import com.feliapp.domain.model.order.OrderModel
 import com.feliapp.domain.model.order.OrderPayStatus
 import com.feliapp.ui.screens.common.LoadingIndicator
 import com.feliapp.ui.screens.finance.money
@@ -79,6 +80,7 @@ fun OrderPendingScreen(
     vm: OrderPendingViewModel = hiltViewModel(),
     onBackPressed: () -> Unit = {},
     onNavigateToLedger: () -> Unit = {},
+    onEditOrderInPos: (OrderModel, Customer) -> Unit = { _, _ -> },
     onBottomBarVisibilityChange: (Boolean) -> Unit = {}
 ) {
     val state by vm.state.collectAsState()
@@ -133,6 +135,7 @@ fun OrderPendingScreen(
         OrderBottomSheetHandler(
             currentSheet = bottomSheet,
             onDismiss = { bottomSheet = null },
+            onEditOrderInPos = onEditOrderInPos,
             vm = vm
         )
 
@@ -202,6 +205,12 @@ fun ConsolidatedFilterBar(
             selected = currentPayStatus == OrderPayStatus.PENDING,
             onClick = { vm.updateOrderFilter(OrderFilter.PayStatusPending) },
             label = { Text("Pendientes", style = MaterialTheme.typography.labelMedium) }
+        )
+
+        InputChip(
+            selected = state.onlyPendingDelivery,
+            onClick = { vm.togglePendingDeliveryFilter() },
+            label = { Text("Pend. retiro", style = MaterialTheme.typography.labelMedium) }
         )
 
         // Customer Chip
@@ -290,11 +299,21 @@ private fun OrderList(
     vm: OrderPendingViewModel,
     onClick: (OrderBottomSheet) -> Unit
 ) {
+    val visibleOrders = remember(state.orders, state.onlyPendingDelivery) {
+        if (state.onlyPendingDelivery) {
+            state.orders.filter {
+                it.status != com.feliapp.domain.model.order.OrderStatus.CANCELLED &&
+                        it.deliveryStatus == "PENDING"
+            }
+        } else {
+            state.orders
+        }
+    }
     LazyColumn(
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 88.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        itemsIndexed(state.orders) { index, order ->
+        itemsIndexed(visibleOrders) { index, order ->
             OrderPendingItem(
                 order = order,
                 client = vm.getCustomerName(order.client ?: "0"),
@@ -303,7 +322,7 @@ private fun OrderList(
                 },
                 onClickCard = { onClick(OrderBottomSheet.Details(order)) }
             )
-            if (index == state.orders.size - 1 && state.hasMore) {
+            if (index == visibleOrders.size - 1 && state.hasMore) {
                 vm.loadMore()
             }
         }
@@ -315,24 +334,54 @@ private fun OrderList(
 private fun OrderBottomSheetHandler(
     currentSheet: OrderBottomSheet?,
     onDismiss: () -> Unit,
+    onEditOrderInPos: (OrderModel, Customer) -> Unit,
     vm: OrderPendingViewModel
 ) {
     val sheet = currentSheet ?: return
-    val sheetState = rememberModalBottomSheetState()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val uiState by vm.state.collectAsState()
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState
     ) {
         when (sheet) {
-            is OrderBottomSheet.PayStatus -> {
-                // Ya no gestionamos pagos desde aquí, esto es solo por compatibilidad si
-                // quedaran rastros. Deberíamos mostrar un mensaje o redirigir.
-            }
-
             is OrderBottomSheet.Details -> {
+                val freshOrder =
+                    uiState.orders.find { it.docId == sheet.order.docId } ?: sheet.order
                 OrderDetailBottomSheet(
-                    order = sheet.order,
+                    order = freshOrder,
+                    treasuryAccounts = uiState.treasuryAccounts,
+                    busy = uiState.isActionInProgress,
+                    onUpdateDelivery = { quantities ->
+                        vm.updateOrderDelivery(freshOrder, quantities)
+                    },
+                    onCancelOrder = { reason, returnStock, depositDisposition ->
+                        vm.cancelOrder(freshOrder, reason, returnStock, depositDisposition) {
+                            onDismiss()
+                        }
+                    },
+                    onEditInPos = { depositDisposition ->
+                        vm.editOrderInPos(freshOrder, depositDisposition) { ord, customer ->
+                            onDismiss()
+                            onEditOrderInPos(ord, customer)
+                        }
+                    },
+                    onCreateCreditNote = { amount, reason, returnStock, returnedItems, disposition, accountId, reopenPayment ->
+                        vm.createOrderCreditNote(
+                            order = freshOrder,
+                            amount = amount,
+                            reason = reason,
+                            returnStock = returnStock,
+                            returnedItems = returnedItems,
+                            refundDisposition = disposition,
+                            refundAccountId = accountId,
+                            reopenPayment = reopenPayment
+                        )
+                    },
+                    onReopenCreditNotePayment = { creditNoteId ->
+                        vm.reopenCreditNotePayment(freshOrder, creditNoteId)
+                    }
                 )
             }
 

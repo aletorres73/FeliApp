@@ -25,7 +25,10 @@ import com.feliapp.domain.model.customers.Customer
 import com.feliapp.domain.model.order.OrderModel
 import com.feliapp.domain.model.order.OrderPayStatus
 import com.feliapp.domain.model.order.OrderPayStatusText
+import com.feliapp.domain.model.order.OrderStatus
+import com.feliapp.domain.model.order.calculateOrderDeliveryProgress
 import com.feliapp.domain.model.order.toFormattedDate
+import com.feliapp.ui.screens.finance.formatQuantity
 import com.feliapp.ui.screens.finance.money
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -44,21 +47,25 @@ fun OrderPendingItem(
         shape = MaterialTheme.shapes.medium,
         onClick = onClickCard
     ) {
-        val rest = (order.total - order.payed).coerceAtLeast(0.0)
+        val isCancelled = order.status == OrderStatus.CANCELLED
+        val rest = if (isCancelled) 0.0 else (order.total - order.payed).coerceAtLeast(0.0)
 
-        val label: OrderPayStatusText = when (order.payStatus) {
-            OrderPayStatus.PENDING -> OrderPayStatusText.PayPending
-            OrderPayStatus.PAID -> OrderPayStatusText.Paid
+        val labelText: String = when {
+            isCancelled -> OrderStatus.CANCELLED.let { "Anulada" }
+            order.payStatus == OrderPayStatus.PENDING -> OrderPayStatusText.PayPending.text
+            else -> OrderPayStatusText.Paid.text
         }
 
-        val containerColor = when (label) {
-            OrderPayStatusText.PayPending -> MaterialTheme.colorScheme.tertiaryContainer
-            OrderPayStatusText.Paid -> MaterialTheme.colorScheme.primaryContainer
+        val containerColor = when {
+            isCancelled -> MaterialTheme.colorScheme.errorContainer
+            order.payStatus == OrderPayStatus.PENDING -> MaterialTheme.colorScheme.tertiaryContainer
+            else -> MaterialTheme.colorScheme.primaryContainer
         }
 
-        val contentColor = when (label) {
-            OrderPayStatusText.PayPending -> MaterialTheme.colorScheme.onTertiaryContainer
-            OrderPayStatusText.Paid -> MaterialTheme.colorScheme.onPrimaryContainer
+        val contentColor = when {
+            isCancelled -> MaterialTheme.colorScheme.onErrorContainer
+            order.payStatus == OrderPayStatus.PENDING -> MaterialTheme.colorScheme.onTertiaryContainer
+            else -> MaterialTheme.colorScheme.onPrimaryContainer
         }
 
         Column(
@@ -88,7 +95,7 @@ fun OrderPendingItem(
                     onClick = onClickChip,
                     label = {
                         Text(
-                            text = label.text,
+                            text = labelText,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -96,6 +103,28 @@ fun OrderPendingItem(
                     colors = AssistChipDefaults.assistChipColors(
                         containerColor = containerColor,
                         labelColor = contentColor
+                    )
+                )
+            }
+
+            if (!isCancelled && order.deliveryStatus == "PENDING") {
+                val delivery = calculateOrderDeliveryProgress(order.items, order.deliveryStatus)
+                AssistChip(
+                    onClick = onClickCard,
+                    label = {
+                        Text(
+                            text = "Pend. retiro (${formatQuantity(delivery.totalDelivered)}/${
+                                formatQuantity(
+                                    delivery.totalOrdered
+                                )
+                            })",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    },
+                    colors = AssistChipDefaults.assistChipColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        labelColor = MaterialTheme.colorScheme.onSecondaryContainer
                     )
                 )
             }
@@ -129,6 +158,13 @@ fun OrderPendingItem(
                 valueColor = if (rest > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                 valueStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
             )
+            if (isCancelled && !order.cancelReason.isNullOrBlank()) {
+                TextInfoRow(
+                    text = "Motivo:",
+                    value = order.cancelReason,
+                    valueColor = MaterialTheme.colorScheme.error
+                )
+            }
         }
     }
 }

@@ -149,7 +149,7 @@ fun AppNavigationBottomSheet(
                         shape = MaterialTheme.shapes.medium,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(130.dp)
+//                            .height(130.dp)
                             .clickable {
                                 onDismissRequest()
                                 onNavigate(option.route)

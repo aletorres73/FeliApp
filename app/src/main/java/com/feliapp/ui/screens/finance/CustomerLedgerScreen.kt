@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PersonSearch
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -67,6 +68,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,10 +90,12 @@ import com.feliapp.domain.model.finance.getCustomerBalanceStatus
 import com.feliapp.domain.model.finance.getLedgerTransactionPresentation
 import com.feliapp.domain.model.order.OrderModel
 import com.feliapp.domain.model.order.OrderStatus
+import com.feliapp.ui.screens.orders.ordersPendings.OrderDetailBottomSheet
 import com.feliapp.ui.screens.orders.ordersPendings.UpdatePayedValueBottomSheet
 import com.feliapp.ui.viewmodel.CustomerDetailTab
 import com.feliapp.ui.viewmodel.CustomerLedgerEvent
 import com.feliapp.ui.viewmodel.CustomerLedgerViewModel
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -100,20 +104,33 @@ fun CustomerLedgerScreen(
     initialFilterParam: String? = null,
     navigationEntryId: String = "",
     viewModel: CustomerLedgerViewModel = hiltViewModel(),
+    onEditOrderInPos: (OrderModel, Customer) -> Unit = { _, _ -> },
     onBack: (() -> Unit)? = null
 ) {
     val state by viewModel.state.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
     var selectedOrderForPayment by remember { mutableStateOf<OrderModel?>(null) }
+    var selectedOrderForDetail by remember { mutableStateOf<OrderModel?>(null) }
+    var selectedOrderForShare by remember { mutableStateOf<OrderModel?>(null) }
+    var shareBalanceActive by remember { mutableStateOf(false) }
     var showCustomerBottomSheet by remember { mutableStateOf(false) }
     var editingCustomer by remember { mutableStateOf<Customer?>(null) }
 
     LaunchedEffect(navigationEntryId, initialFilterParam) {
         selectedOrderForPayment = null
+        selectedOrderForDetail = null
+        selectedOrderForShare = null
+        shareBalanceActive = false
         showCustomerBottomSheet = false
         editingCustomer = null
         viewModel.onEnterScreen(CustomerLedgerFilter.fromParam(initialFilterParam))
+    }
+
+    LaunchedEffect(state.selectedCustomerId) {
+        selectedOrderForShare = null
+        shareBalanceActive = false
     }
 
     LaunchedEffect(viewModel) {
@@ -135,6 +152,8 @@ fun CustomerLedgerScreen(
 
     BackHandler(enabled = state.isDetailView) {
         selectedOrderForPayment = null
+        selectedOrderForShare = null
+        shareBalanceActive = false
         viewModel.backToCustomerList()
     }
 
@@ -494,6 +513,10 @@ fun CustomerLedgerScreen(
                             onEdit = {
                                 editingCustomer = customer
                                 showCustomerBottomSheet = true
+                            },
+                            onShareBalance = {
+                                viewModel.prepareBalanceShare()
+                                shareBalanceActive = true
                             }
                         )
                     }
@@ -572,7 +595,9 @@ fun CustomerLedgerScreen(
                                 ExpandableOrderLedgerCard(
                                     order = order,
                                     orderTransactions = orderTransactions,
-                                    onManagePayment = { selectedOrderForPayment = it }
+                                    onManagePayment = { selectedOrderForPayment = it },
+                                    onOpenDetail = { selectedOrderForDetail = it },
+                                    onShareOrder = { selectedOrderForShare = it }
                                 )
                             }
 
@@ -699,6 +724,7 @@ fun CustomerLedgerScreen(
             UpdatePayedValueBottomSheet(
                 order = selectedOrderForPayment!!,
                 isSubmitting = state.isActionInProgress,
+                accounts = state.treasuryAccounts,
                 updateOrder = { amountPaid, paymentMethods, discountAmount ->
                     viewModel.registerOrderPayment(
                         order = selectedOrderForPayment!!,
@@ -709,6 +735,76 @@ fun CustomerLedgerScreen(
                 }
             )
         }
+    }
+
+    if (selectedOrderForDetail != null) {
+        val freshOrder = state.ledger?.orders
+            ?.find { it.docId == selectedOrderForDetail!!.docId }
+            ?: selectedOrderForDetail!!
+        ModalBottomSheet(
+            onDismissRequest = {
+                if (!state.isActionInProgress) {
+                    selectedOrderForDetail = null
+                }
+            },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ) {
+            OrderDetailBottomSheet(
+                order = freshOrder,
+                treasuryAccounts = state.treasuryAccounts,
+                busy = state.isActionInProgress,
+                onUpdateDelivery = { quantities ->
+                    viewModel.updateOrderDelivery(freshOrder, quantities)
+                },
+                onCancelOrder = { reason, returnStock, depositDisposition ->
+                    viewModel.cancelOrder(freshOrder, reason, returnStock, depositDisposition) {
+                        selectedOrderForDetail = null
+                    }
+                },
+                onEditInPos = { depositDisposition ->
+                    viewModel.editOrderInPos(freshOrder, depositDisposition) { ord, customer ->
+                        selectedOrderForDetail = null
+                        onEditOrderInPos(ord, customer)
+                    }
+                },
+                onCreateCreditNote = { amount, reason, returnStock, returnedItems, disposition, accountId, reopenPayment ->
+                    viewModel.createOrderCreditNote(
+                        order = freshOrder,
+                        amount = amount,
+                        reason = reason,
+                        returnStock = returnStock,
+                        returnedItems = returnedItems,
+                        refundDisposition = disposition,
+                        refundAccountId = accountId,
+                        reopenPayment = reopenPayment
+                    )
+                },
+                onReopenCreditNotePayment = { creditNoteId ->
+                    viewModel.reopenCreditNotePayment(freshOrder, creditNoteId)
+                }
+            )
+        }
+    }
+
+    val activeShareCustomer = state.ledger?.customer ?: state.selectedCustomer
+    if (activeShareCustomer != null && (shareBalanceActive || selectedOrderForShare != null)) {
+        CustomerShareBottomSheet(
+            customer = activeShareCustomer,
+            order = selectedOrderForShare,
+            pendingOrders = state.shareBalanceOrders,
+            hasMorePendingOrders = state.shareBalanceHasMore,
+            isLoadingPendingOrders = shareBalanceActive && state.isLoadingShareBalance,
+            warning = if (shareBalanceActive) state.shareBalanceWarning else null,
+            onDismiss = {
+                shareBalanceActive = false
+                selectedOrderForShare = null
+            },
+            onCopied = {
+                scope.launch {
+                    snackbarHostState.showSnackbar("Mensaje copiado al portapapeles")
+                }
+            }
+        )
     }
 }
 
@@ -899,7 +995,8 @@ private fun CustomerBalanceCard(
     transactionsCountLabel: String,
     selectedTab: CustomerDetailTab,
     onSelectTab: (CustomerDetailTab) -> Unit,
-    onEdit: () -> Unit
+    onEdit: () -> Unit,
+    onShareBalance: () -> Unit
 ) {
     val status = getCustomerBalanceStatus(customer.currentBalance)
     val containerColor = when (status) {
@@ -1025,18 +1122,37 @@ private fun CustomerBalanceCard(
 
             HorizontalDivider(color = onContainerColor.copy(alpha = 0.2f))
 
-            Column {
-                Text(
-                    text = balanceLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = onContainerColor.copy(alpha = 0.8f)
-                )
-                Text(
-                    text = displayAmount,
-                    style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = accentColor
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = balanceLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = onContainerColor.copy(alpha = 0.8f)
+                    )
+                    Text(
+                        text = displayAmount,
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = accentColor
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = onShareBalance,
+                    shape = MaterialTheme.shapes.medium
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Share,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Compartir", fontWeight = FontWeight.Bold)
+                }
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1086,7 +1202,9 @@ private fun CustomerBalanceCard(
 private fun ExpandableOrderLedgerCard(
     order: OrderModel,
     orderTransactions: List<CustomerLedgerTransaction>,
-    onManagePayment: (OrderModel) -> Unit
+    onManagePayment: (OrderModel) -> Unit,
+    onOpenDetail: (OrderModel) -> Unit,
+    onShareOrder: (OrderModel) -> Unit
 ) {
     val isCancelled = order.status == OrderStatus.CANCELLED
     val pending = if (isCancelled) 0.0 else (order.total - order.payed).coerceAtLeast(0.0)
@@ -1250,22 +1368,70 @@ private fun ExpandableOrderLedgerCard(
             }
 
             if (!isCancelled && pending > 0.0) {
-                Button(
-                    onClick = { onManagePayment(order) },
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { onShareOrder(order) },
+                        shape = MaterialTheme.shapes.medium
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Share,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "Compartir",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Button(
+                        onClick = { onManagePayment(order) },
+                        modifier = Modifier.weight(1f),
+                        shape = MaterialTheme.shapes.medium
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Payments,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Gestionar Pago",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            } else {
+                OutlinedButton(
+                    onClick = { onShareOrder(order) },
                     modifier = Modifier.fillMaxWidth(),
                     shape = MaterialTheme.shapes.medium
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Payments,
+                        imageVector = Icons.Default.Share,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "Gestionar Pago",
+                        text = "Compartir comprobante",
                         fontWeight = FontWeight.Bold
                     )
                 }
+            }
+
+            OutlinedButton(
+                onClick = { onOpenDetail(order) },
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium
+            ) {
+                Text(
+                    text = "Detalle / Gestionar orden",
+                    fontWeight = FontWeight.SemiBold
+                )
             }
 
             AnimatedVisibility(

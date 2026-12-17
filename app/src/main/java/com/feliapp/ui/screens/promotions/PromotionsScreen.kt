@@ -28,12 +28,16 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Inventory
 import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.PauseCircle
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Store
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
@@ -77,6 +81,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.feliapp.domain.model.product.Product
 import com.feliapp.domain.model.promotion.Promotion
 import com.feliapp.domain.model.promotion.PromotionComboGroup
+import com.feliapp.domain.services.PromotionFinancialsCalculator
 import com.feliapp.ui.viewmodel.PromotionsViewModel
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -255,6 +260,8 @@ fun PromotionsScreen(
                     promotion = promotion,
                     onViewDetail = { selectedDetailPromotion = promotion },
                     onEdit = { vm.edit(promotion) },
+                    onDuplicate = { vm.duplicate(promotion) },
+                    onQuickReactivate = { vm.quickReactivate(promotion) },
                     onToggle = { vm.toggleActive(promotion) },
                     onDelete = { deleting = promotion },
                     onDesignFlyer = { designFlyerFor = promotion }
@@ -292,6 +299,14 @@ fun PromotionsScreen(
             onEdit = {
                 selectedDetailPromotion = null
                 vm.edit(currentPromo)
+            },
+            onDuplicate = {
+                selectedDetailPromotion = null
+                vm.duplicate(currentPromo)
+            },
+            onQuickReactivate = {
+                selectedDetailPromotion = null
+                vm.quickReactivate(currentPromo)
             },
             onToggle = { vm.toggleActive(currentPromo) },
             onDelete = {
@@ -335,6 +350,8 @@ private fun PromotionCard(
     promotion: Promotion,
     onViewDetail: () -> Unit,
     onEdit: () -> Unit,
+    onDuplicate: () -> Unit,
+    onQuickReactivate: () -> Unit,
     onToggle: () -> Unit,
     onDelete: () -> Unit,
     onDesignFlyer: () -> Unit
@@ -536,6 +553,23 @@ private fun PromotionCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
+                    val isExpired = promotion.isExpired()
+                    if (isExpired) {
+                        IconButton(onClick = onQuickReactivate) {
+                            Icon(
+                                Icons.Default.Refresh,
+                                contentDescription = "Reactivar 7 días",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                    IconButton(onClick = onDuplicate) {
+                        Icon(
+                            Icons.Default.ContentCopy,
+                            contentDescription = "Duplicar",
+                            tint = MaterialTheme.colorScheme.secondary
+                        )
+                    }
                     IconButton(onClick = onDesignFlyer) {
                         Icon(
                             Icons.Default.Campaign,
@@ -543,7 +577,6 @@ private fun PromotionCard(
                             tint = MaterialTheme.colorScheme.tertiary
                         )
                     }
-                    val isExpired = promotion.isExpired()
                     IconButton(
                         onClick = onToggle,
                         enabled = !(isExpired && !promotion.active)
@@ -592,6 +625,8 @@ private fun PromotionDetailBottomSheet(
     allProducts: List<Product>,
     onDismiss: () -> Unit,
     onEdit: () -> Unit,
+    onDuplicate: () -> Unit,
+    onQuickReactivate: () -> Unit,
     onToggle: () -> Unit,
     onDelete: () -> Unit,
     onDesignFlyer: () -> Unit
@@ -724,7 +759,7 @@ private fun PromotionDetailBottomSheet(
                     includedProducts.forEach { product ->
                         val qty =
                             promotion.comboItems.firstOrNull { it.productId == product.id }?.quantity
-                                ?: 1
+                                ?: promotion.minQuantity.coerceAtLeast(1).toDouble()
                         Surface(
                             shape = MaterialTheme.shapes.small,
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -755,14 +790,17 @@ private fun PromotionDetailBottomSheet(
                                             fontWeight = FontWeight.SemiBold
                                         )
                                         Text(
-                                            text = "Cód: ${product.id} · $${"%.2f".format(product.price)} c/u",
+                                            text = "Cód: ${product.id} · $${"%.2f".format(product.price)}${if (product.saleWeight) "/100g" else " c/u"}",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                 }
                                 Text(
-                                    text = "Cant: $qty",
+                                    text = PromotionFinancialsCalculator.formatPromotionQuantity(
+                                        qty,
+                                        product.saleWeight
+                                    ),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
@@ -872,6 +910,38 @@ private fun PromotionDetailBottomSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OutlinedButton(
+                    onClick = onDuplicate,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        Icons.Default.ContentCopy,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("Duplicar")
+                }
+                if (isExpired) {
+                    Button(
+                        onClick = onQuickReactivate,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            Icons.Default.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("Reactivar +7d")
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
                     onClick = onToggle,
                     enabled = !(isExpired && !promotion.active),
                     modifier = Modifier.weight(1f)
@@ -928,7 +998,7 @@ private fun PromotionFormBottomSheet(
     onUpdateGroup: (String, (PromotionComboGroup) -> PromotionComboGroup) -> Unit,
     onRemoveGroup: (String) -> Unit,
     onAssignProduct: (String, String?) -> Unit,
-    onSetQuantity: (String, Int) -> Unit,
+    onSetQuantity: (String, Double) -> Unit,
     onToggleChannel: (String) -> Unit,
     onSave: () -> Unit,
     onDismiss: () -> Unit
@@ -976,12 +1046,14 @@ private fun PromotionEditor(
     onUpdateGroup: (String, (PromotionComboGroup) -> PromotionComboGroup) -> Unit,
     onRemoveGroup: (String) -> Unit,
     onAssignProduct: (String, String?) -> Unit,
-    onSetQuantity: (String, Int) -> Unit,
+    onSetQuantity: (String, Double) -> Unit,
     onToggleChannel: (String) -> Unit,
     onSave: () -> Unit,
     onCancel: () -> Unit
 ) {
     val draft = state.draft
+    var showAdvanced by remember(state.editing, draft.id) { mutableStateOf(false) }
+
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
         shape = MaterialTheme.shapes.medium,
@@ -998,9 +1070,9 @@ private fun PromotionEditor(
                 color = MaterialTheme.colorScheme.primary
             )
 
-            // 1. Datos Generales
+            // 1. Nombre y Tipo
             Text(
-                "1. Información General",
+                "1. Nombre y Tipo",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary
@@ -1012,21 +1084,7 @@ private fun PromotionEditor(
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
-            OutlinedTextField(
-                value = draft.description,
-                onValueChange = { value -> onDraftChange { it.copy(description = value) } },
-                label = { Text("Descripción explicativa para clientes") },
-                modifier = Modifier.fillMaxWidth(),
-                minLines = 2
-            )
 
-            // 2. Tipo
-            Text(
-                "2. Tipo de Promoción",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1046,7 +1104,7 @@ private fun PromotionEditor(
                                 it.copy(
                                     type = type,
                                     comboMode = if (type == "COMBO") (it.comboMode
-                                        ?: "ONE_PER_GROUP") else it.comboMode
+                                        ?: "ALL_PRODUCTS") else it.comboMode
                                 )
                             }
                         },
@@ -1056,24 +1114,124 @@ private fun PromotionEditor(
             }
 
             if (draft.type == "COMBO") {
+                val comboUiMode = when {
+                    draft.comboMode != "ONE_PER_GROUP" -> "ALL_PRODUCTS"
+                    draft.comboGroups.size <= 1 -> "MIX_AND_MATCH"
+                    else -> "MULTI_GROUP"
+                }
                 Text(
-                    "Estructura del Combo",
+                    "Modalidad del Combo",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     listOf(
-                        "ALL_PRODUCTS" to "Todos los productos",
-                        "ONE_PER_GROUP" to "Uno por grupo"
+                        "ALL_PRODUCTS" to "Pack fijo",
+                        "MIX_AND_MATCH" to "Combinables (elegí N)",
+                        "MULTI_GROUP" to "Por grupos"
                     ).forEach { (mode, label) ->
                         FilterChip(
-                            selected = draft.comboMode == mode,
-                            onClick = { onDraftChange { it.copy(comboMode = mode) } },
+                            selected = comboUiMode == mode,
+                            onClick = {
+                                onDraftChange { current ->
+                                    when (mode) {
+                                        "ALL_PRODUCTS" -> current.copy(comboMode = "ALL_PRODUCTS")
+                                        "MIX_AND_MATCH" -> {
+                                            val existing = current.comboGroups.firstOrNull()
+                                            current.copy(
+                                                comboMode = "ONE_PER_GROUP",
+                                                comboGroups = listOf(
+                                                    PromotionComboGroup(
+                                                        id = existing?.id
+                                                            ?: java.util.UUID.randomUUID()
+                                                                .toString(),
+                                                        name = existing?.name?.ifBlank { "Productos combinables" }
+                                                            ?: "Productos combinables",
+                                                        productIds = current.productIds,
+                                                        quantity = (existing?.quantity
+                                                            ?: 2.0).coerceAtLeast(2.0),
+                                                        acceptAnyProduct = false
+                                                    )
+                                                )
+                                            )
+                                        }
+
+                                        else -> {
+                                            val groups = if (current.comboGroups.size >= 2) {
+                                                current.comboGroups
+                                            } else {
+                                                val first = current.comboGroups.firstOrNull()
+                                                listOf(
+                                                    PromotionComboGroup(
+                                                        id = first?.id
+                                                            ?: java.util.UUID.randomUUID()
+                                                                .toString(),
+                                                        name = first?.name?.ifBlank { "Grupo 1" }
+                                                            ?: "Grupo 1",
+                                                        productIds = first?.productIds?.ifEmpty { current.productIds }
+                                                            ?: current.productIds,
+                                                        quantity = (first?.quantity
+                                                            ?: 1.0).coerceAtLeast(1.0),
+                                                        acceptAnyProduct = first?.acceptAnyProduct
+                                                            ?: false
+                                                    ),
+                                                    PromotionComboGroup(
+                                                        id = java.util.UUID.randomUUID().toString(),
+                                                        name = "Grupo 2",
+                                                        productIds = emptyList(),
+                                                        quantity = 1.0,
+                                                        acceptAnyProduct = false
+                                                    )
+                                                )
+                                            }
+                                            current.copy(
+                                                comboMode = "ONE_PER_GROUP",
+                                                comboGroups = groups
+                                            )
+                                        }
+                                    }
+                                }
+                            },
                             label = { Text(label) }
                         )
                     }
                 }
-                if (draft.comboMode == "ONE_PER_GROUP") {
+                if (comboUiMode == "MIX_AND_MATCH") {
+                    val mixGroup = draft.comboGroups.firstOrNull() ?: PromotionComboGroup(
+                        id = "mix-1",
+                        name = "Productos combinables",
+                        productIds = draft.productIds,
+                        quantity = 2.0,
+                        acceptAnyProduct = false
+                    )
+                    OutlinedTextField(
+                        value = mixGroup.quantity.toInt().coerceAtLeast(2).toString(),
+                        onValueChange = { value ->
+                            val nextQty = (value.toIntOrNull() ?: 2).coerceAtLeast(2).toDouble()
+                            onDraftChange { current ->
+                                current.copy(
+                                    comboMode = "ONE_PER_GROUP",
+                                    comboGroups = listOf(
+                                        mixGroup.copy(
+                                            productIds = current.productIds,
+                                            quantity = nextQty,
+                                            acceptAnyProduct = false
+                                        )
+                                    )
+                                )
+                            }
+                        },
+                        label = { Text("Cantidad a llevar (combinables entre la lista)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                } else if (comboUiMode == "MULTI_GROUP") {
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1110,13 +1268,13 @@ private fun PromotionEditor(
                                     onValueChange = { value ->
                                         onUpdateGroup(group.id) {
                                             it.copy(
-                                                quantity = value.toIntOrNull()?.coerceAtLeast(1)
-                                                    ?: 1
+                                                quantity = value.replace(',', '.').toDoubleOrNull()
+                                                    ?.coerceAtLeast(0.001) ?: 1.0
                                             )
                                         }
                                     },
                                     label = { Text("Cantidad requerida de productos") },
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                     modifier = Modifier.fillMaxWidth(),
                                     singleLine = true
                                 )
@@ -1130,7 +1288,7 @@ private fun PromotionEditor(
                                         }
                                     )
                                     Text(
-                                        "Aceptar cualquier producto seleccionado",
+                                        "Todo el catálogo",
                                         style = MaterialTheme.typography.bodySmall
                                     )
                                     Spacer(modifier = Modifier.weight(1f))
@@ -1146,9 +1304,9 @@ private fun PromotionEditor(
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
 
-            // 3. Productos Incluidos
+            // 2. Productos Incluidos
             Text(
-                "3. Productos Incluidos",
+                "2. Productos Incluidos (${draft.productIds.size})",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary
@@ -1168,20 +1326,55 @@ private fun PromotionEditor(
                     onToggle = { onToggleProduct(product.id) }
                 )
                 if (draft.type == "COMBO" && draft.comboMode == "ONE_PER_GROUP") {
-                    GroupAssignmentRow(product, draft, onAssignProduct)
+                    if (draft.comboGroups.size >= 2) {
+                        GroupAssignmentRow(product, draft, onAssignProduct)
+                    }
                 } else {
                     val quantity =
-                        draft.comboItems.firstOrNull { it.productId == product.id }?.quantity ?: 1
-                    OutlinedTextField(
-                        value = quantity.toString(),
-                        onValueChange = { value ->
-                            onSetQuantity(product.id, value.toIntOrNull() ?: 1)
-                        },
-                        label = { Text("Cantidad requerida de ${product.article}") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
+                        draft.comboItems.firstOrNull { it.productId == product.id }?.quantity
+                            ?: if (product.saleWeight) 0.2 else 1.0
+                    if (product.saleWeight) {
+                        val grams = quantity.toGramsInt()
+                        OutlinedTextField(
+                            value = grams.toString(),
+                            onValueChange = { value ->
+                                val parsedGrams = value.toIntOrNull()?.coerceAtLeast(1) ?: 100
+                                onSetQuantity(product.id, parsedGrams / 1000.0)
+                            },
+                            label = { Text("Gramos de ${product.article} (ej: 200)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            WEIGHT_GRAM_PRESETS.forEach { presetGrams ->
+                                FilterChip(
+                                    selected = grams == presetGrams,
+                                    onClick = { onSetQuantity(product.id, presetGrams / 1000.0) },
+                                    label = { Text(gramPresetLabel(presetGrams)) }
+                                )
+                            }
+                        }
+                    } else {
+                        OutlinedTextField(
+                            value = quantity.toInt().coerceAtLeast(1).toString(),
+                            onValueChange = { value ->
+                                onSetQuantity(
+                                    product.id,
+                                    (value.toIntOrNull() ?: 1).coerceAtLeast(1).toDouble()
+                                )
+                            },
+                            label = { Text("Cantidad requerida de ${product.article}") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+                    }
                 }
             }
             val term = state.search.trim().lowercase()
@@ -1207,9 +1400,9 @@ private fun PromotionEditor(
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
 
-            // 4. Condiciones Comerciales
+            // 3. Beneficio y Margen en Vivo
             Text(
-                "4. Condiciones Comerciales",
+                "3. Beneficio y Margen en Vivo",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary
@@ -1230,61 +1423,68 @@ private fun PromotionEditor(
             OutlinedTextField(
                 value = draft.discountValue.toString(),
                 onValueChange = { value ->
-                    onDraftChange { it.copy(discountValue = value.toDoubleOrNull() ?: 0.0) }
+                    onDraftChange {
+                        it.copy(
+                            discountValue = value.replace(',', '.').toDoubleOrNull() ?: 0.0
+                        )
+                    }
                 },
                 label = { Text("Valor del descuento / precio especial") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = draft.minMarginPercent.toString(),
-                    onValueChange = { value ->
-                        onDraftChange { it.copy(minMarginPercent = value.toDoubleOrNull() ?: 0.0) }
-                    },
-                    label = { Text("Margen mín %") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.weight(1f),
-                    singleLine = true
-                )
-                OutlinedTextField(
-                    value = draft.minQuantity.toString(),
-                    onValueChange = { value ->
-                        onDraftChange { it.copy(minQuantity = value.toIntOrNull() ?: 1) }
-                    },
-                    label = { Text("Cant. mínima") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.weight(1f),
-                    singleLine = true
-                )
-            }
-            OutlinedTextField(
-                value = draft.maxUses?.toString().orEmpty(),
-                onValueChange = { value ->
-                    onDraftChange { it.copy(maxUses = value.toIntOrNull()?.coerceAtLeast(1)) }
-                },
-                label = { Text("Límite máximo de usos (vacío = sin límite)") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true
+
+            PromotionFinancialSummaryCard(
+                promotion = draft,
+                products = state.products,
+                onAdjustMinMargin = { nextMin ->
+                    onDraftChange { it.copy(minMarginPercent = nextMin) }
+                }
             )
 
-            // 5. Canales & Vigencia
+            HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+
+            // 4. Vigencia rápida
             Text(
-                "5. Canales de Venta y Vigencia",
+                "4. Vigencia",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox("POS" in draft.channels, { onToggleChannel("POS") })
-                Text("POS / Local", style = MaterialTheme.typography.bodyMedium)
-                Spacer(modifier = Modifier.padding(horizontal = 8.dp))
-                Checkbox("WHATSAPP" in draft.channels, { onToggleChannel("WHATSAPP") })
-                Text("WhatsApp", style = MaterialTheme.typography.bodyMedium)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(
+                    "TODAY" to "Hoy",
+                    "7D" to "7 días",
+                    "30D" to "30 días"
+                ).forEach { (key, label) ->
+                    FilterChip(
+                        selected = false,
+                        onClick = {
+                            val now = System.currentTimeMillis()
+                            val end = if (key == "TODAY") {
+                                Calendar.getInstance().apply {
+                                    timeInMillis = now
+                                    set(Calendar.HOUR_OF_DAY, 23)
+                                    set(Calendar.MINUTE, 59)
+                                    set(Calendar.SECOND, 59)
+                                    set(Calendar.MILLISECOND, 999)
+                                }.timeInMillis
+                            } else {
+                                val days = if (key == "7D") 7L else 30L
+                                now + days * 24 * 60 * 60 * 1000L
+                            }
+                            onDraftChange { it.copy(startAt = now, endAt = end) }
+                        },
+                        label = { Text(label) }
+                    )
+                }
             }
-
             DateTimeField("Fecha / Hora Inicio", draft.startAt) { value ->
                 onDraftChange { it.copy(startAt = value) }
             }
@@ -1292,16 +1492,94 @@ private fun PromotionEditor(
                 onDraftChange { it.copy(endAt = value) }
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(
-                    checked = draft.active,
-                    onCheckedChange = { checked -> onDraftChange { it.copy(active = checked) } }
+            // 5. Opciones Avanzadas Colapsables
+            OutlinedButton(
+                onClick = { showAdvanced = !showAdvanced },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Opciones avanzadas (Margen ${draft.minMarginPercent}%, ${
+                            draft.channels.joinToString(
+                                "/"
+                            )
+                        })",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Icon(
+                        imageVector = if (showAdvanced) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = null
+                    )
+                }
+            }
+
+            if (showAdvanced) {
+                OutlinedTextField(
+                    value = draft.description,
+                    onValueChange = { value -> onDraftChange { it.copy(description = value) } },
+                    label = { Text("Descripción explicativa para clientes") },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 2
                 )
-                Text(
-                    "Promoción activa e inmediatamente aplicable",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = draft.minMarginPercent.toString(),
+                        onValueChange = { value ->
+                            onDraftChange {
+                                it.copy(
+                                    minMarginPercent = value.replace(',', '.').toDoubleOrNull()
+                                        ?: 0.0
+                                )
+                            }
+                        },
+                        label = { Text("Margen mín %") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.weight(1f),
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = draft.minQuantity.toString(),
+                        onValueChange = { value ->
+                            onDraftChange { it.copy(minQuantity = value.toIntOrNull() ?: 1) }
+                        },
+                        label = { Text("Cant. mínima") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                        singleLine = true
+                    )
+                }
+                OutlinedTextField(
+                    value = draft.maxUses?.toString().orEmpty(),
+                    onValueChange = { value ->
+                        onDraftChange { it.copy(maxUses = value.toIntOrNull()?.coerceAtLeast(1)) }
+                    },
+                    label = { Text("Límite máximo de usos (vacío = sin límite)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
                 )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox("POS" in draft.channels, { onToggleChannel("POS") })
+                    Text("POS / Local", style = MaterialTheme.typography.bodyMedium)
+                    Spacer(modifier = Modifier.padding(horizontal = 8.dp))
+                    Checkbox("WHATSAPP" in draft.channels, { onToggleChannel("WHATSAPP") })
+                    Text("WhatsApp", style = MaterialTheme.typography.bodyMedium)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = draft.active,
+                        onCheckedChange = { checked -> onDraftChange { it.copy(active = checked) } }
+                    )
+                    Text(
+                        "Promoción activa e inmediatamente aplicable",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
 
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }

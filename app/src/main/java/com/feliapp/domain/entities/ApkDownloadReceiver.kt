@@ -17,6 +17,9 @@ import com.google.firebase.Firebase
 import com.google.firebase.crashlytics.crashlytics
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import java.security.MessageDigest
+import java.util.Locale
 
 class ApkDownloadReceiver : BroadcastReceiver() {
 
@@ -86,6 +89,31 @@ class ApkDownloadReceiver : BroadcastReceiver() {
             }
             if (!apkFile.isFile || !apkFile.canRead()) {
                 rejectUpdate("APK update rejected: downloaded file is missing or unreadable")
+                return
+            }
+
+            val prefs = context.getSharedPreferences(APK_UPDATE_PREFS, Context.MODE_PRIVATE)
+            val expectedSha256 = prefs.getString(downloadId.toString(), null)
+                ?.trim()
+                ?.lowercase(Locale.US)
+            prefs.edit().remove(downloadId.toString()).apply()
+
+            if (expectedSha256.isNullOrEmpty() || !SHA256_HEX_REGEX.matches(expectedSha256)) {
+                apkFile.delete()
+                rejectUpdate("APK update rejected: expected SHA-256 is missing")
+                return
+            }
+
+            val actualSha256 = try {
+                computeSha256Hex(apkFile)
+            } catch (exception: Exception) {
+                apkFile.delete()
+                rejectUpdate("APK update rejected: cannot compute SHA-256", exception)
+                return
+            }
+            if (actualSha256 != expectedSha256) {
+                apkFile.delete()
+                rejectUpdate("APK update rejected: SHA-256 mismatch")
                 return
             }
 
@@ -197,5 +225,21 @@ class ApkDownloadReceiver : BroadcastReceiver() {
 
     private companion object {
         const val TAG = "FeliAppUpdater"
+        const val APK_UPDATE_PREFS = "feliapp_apk_updates"
+        val SHA256_HEX_REGEX = Regex("^[0-9a-f]{64}$")
     }
+}
+
+internal fun computeSha256Hex(file: File): String =
+    file.inputStream().use { computeSha256Hex(it) }
+
+internal fun computeSha256Hex(input: InputStream): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    val buffer = ByteArray(8192)
+    while (true) {
+        val read = input.read(buffer)
+        if (read <= 0) break
+        digest.update(buffer, 0, read)
+    }
+    return digest.digest().joinToString("") { byte -> "%02x".format(Locale.US, byte) }
 }

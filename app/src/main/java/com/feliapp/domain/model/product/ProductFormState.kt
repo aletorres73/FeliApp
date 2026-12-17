@@ -31,7 +31,9 @@ data class ProductFormState(
     val bulkCost: String = "",
     val lastSupplierId: String = "",
     val volumePrices: List<VolumePrice> = emptyList(),
-    val imageUrl: String? = null
+    val imageUrl: String? = null,
+    val isEssential: Boolean = false,
+    val minStockText: String = ""
 )
 
 fun Product.toFormState(): ProductFormState {
@@ -67,7 +69,12 @@ fun Product.toFormState(): ProductFormState {
                 gains = if (gainsFloat != null) "%.2f".format(Locale.US, gainsFloat) else vp.gains
             )
         },
-        imageUrl = imageUrl
+        imageUrl = imageUrl,
+        isEssential = isEssential,
+        minStockText = minStock?.takeIf { it > 0.0 }?.let {
+            if (it % 1.0 == 0.0 && !saleWeight) it.toLong().toString()
+            else "%.2f".format(Locale.US, it).trimEnd('0').trimEnd('.')
+        }.orEmpty()
     )
 }
 
@@ -106,6 +113,8 @@ sealed interface ProductFormEvent {
     data class VolumePriceGainsChanged(val index: Int, val value: String) : ProductFormEvent
     data class VolumePriceSpecialPriceChanged(val index: Int, val value: String) : ProductFormEvent
     data class ImageUrlChanged(val value: String?) : ProductFormEvent
+    data class IsEssentialChanged(val value: Boolean) : ProductFormEvent
+    data class MinStockChanged(val value: String) : ProductFormEvent
 }
 
 private fun updateVolumePricesForNewCost(
@@ -256,6 +265,12 @@ fun ProductFormState.reduce(event: ProductFormEvent): ProductFormState {
 
         is ProductFormEvent.StockLinkedChanged ->
             copy(stockLinked = event.value)
+
+        is ProductFormEvent.IsEssentialChanged ->
+            copy(isEssential = event.value)
+
+        is ProductFormEvent.MinStockChanged ->
+            copy(minStockText = event.value)
 
         is ProductFormEvent.ConversionFactorChanged ->
             copy(conversionFactor = event.value)
@@ -416,6 +431,13 @@ fun ProductFormState.toProductOrNull(): Product? {
         ?: if (unitsPerBulk.isBlank()) null else return null
     val bulkCostValue = bulkCost.trim().takeIf { it.isNotEmpty() }?.toDoubleSafe()?.roundMoney()
         ?: if (bulkCost.isBlank()) null else return null
+    val rawMinStock = if (minStockText.isBlank()) {
+        null
+    } else {
+        minStockText.trim().toDoubleSafe() ?: return null
+    }
+    if (rawMinStock != null && rawMinStock < 0.0) return null
+    val minStockValue = rawMinStock?.takeIf { it > 0.0 }
 
     if (id.isBlank() || branch.isBlank() || article.isBlank()) return null
     if (parentIdValue == id.trim() || isParent && parentIdValue != null) return null
@@ -466,7 +488,9 @@ fun ProductFormState.toProductOrNull(): Product? {
         bulkCost = bulkCostValue,
         lastSupplierId = lastSupplierId.trim().takeIf { it.isNotEmpty() },
         volumePrices = validatedVolumePrices,
-        imageUrl = imageUrl
+        imageUrl = imageUrl,
+        isEssential = isEssential,
+        minStock = minStockValue
     )
 }
 
@@ -496,6 +520,9 @@ fun ProductFormState.toProductPartial(): Product {
         lastSupplierId = lastSupplierId.trim().takeIf { it.isNotEmpty() }
             ?: sourceProduct.lastSupplierId,
         volumePrices = volumePrices,
-        imageUrl = imageUrl
+        imageUrl = imageUrl,
+        isEssential = isEssential,
+        minStock = if (minStockText.isBlank()) null else minStockText.trim().toDoubleSafe()
+            ?.takeIf { it > 0.0 } ?: sourceProduct.minStock
     )
 }

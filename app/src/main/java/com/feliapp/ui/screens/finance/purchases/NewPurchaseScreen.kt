@@ -85,13 +85,20 @@ import com.feliapp.domain.model.product.salesMarginPercent
 import com.feliapp.domain.model.product.salesPerDay
 import com.feliapp.domain.model.product.stockLevel
 import com.feliapp.domain.model.product.urgencyLevel
+import com.feliapp.domain.services.DraftCostComparison
+import com.feliapp.domain.services.compareDraftCostAgainstHistory
+import com.feliapp.domain.services.getProductPriceSummary
+import com.feliapp.domain.services.resolveCanonicalProductInfo
 import com.feliapp.ui.screens.finance.FinancePage
 import com.feliapp.ui.screens.finance.dateOnly
 import com.feliapp.ui.screens.finance.formatQuantity
 import com.feliapp.ui.screens.finance.money
 import com.feliapp.ui.viewmodel.FinanceViewModel
+import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.round
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NewPurchaseScreen(
     viewModel: FinanceViewModel = hiltViewModel(),
@@ -114,6 +121,13 @@ fun NewPurchaseScreen(
     var showQuoteFor by remember { mutableStateOf<Purchase?>(null) }
     var showReceiveFor by remember { mutableStateOf<Purchase?>(null) }
     var showDeleteConfirmFor by remember { mutableStateOf<Purchase?>(null) }
+    var priceHistoryTarget by remember { mutableStateOf<Product?>(null) }
+
+    LaunchedEffect(Unit) {
+        if (state.priceHistoryIndex.isEmpty()) {
+            viewModel.loadPriceHistory()
+        }
+    }
 
     LaunchedEffect(state.message) {
         if (state.message == "Compra confirmada y stock actualizado." || state.message == "Borrador de compra guardado.") {
@@ -162,6 +176,11 @@ fun NewPurchaseScreen(
     )
 
     val listState = rememberLazyListState()
+    val productsById = remember(state.products) { state.products.associateBy(Product::id) }
+    val draftGlobalDiscountFactor =
+        if (itemsSubtotal > 0.005 && cartTotal < itemsSubtotal - 0.005) {
+            (cartTotal / itemsSubtotal).coerceIn(0.0, 1.0)
+        } else 1.0
     val isSummaryVisible = remember {
         derivedStateOf {
             listState.layoutInfo.visibleItemsInfo.any { it.key == "order-summary" }
@@ -435,12 +454,26 @@ fun NewPurchaseScreen(
                     cartItems,
                     key = { "cart-${it.productId}" }
                 ) { item ->
-                    val product = state.products.find { it.id == item.productId }
+                    val product = productsById[item.productId]
                     val prevCost = product?.cost?.toDouble() ?: item.previousCost
+                    val priceSummary = getProductPriceSummary(state.priceHistoryIndex, product)
+                    val canonicalDivisor =
+                        resolveCanonicalProductInfo(item.productId, productsById).divisor
+                    val effectiveCostForHistory =
+                        (item.unitCost / canonicalDivisor) * draftGlobalDiscountFactor
+                    val costComparison = compareDraftCostAgainstHistory(
+                        summary = priceSummary,
+                        draftUnitCost = effectiveCostForHistory,
+                        currentSupplierId = selectedSupplier.id
+                    )
                     InteractiveCartItemCard(
                         item = item,
                         product = product,
                         previousCost = prevCost,
+                        costComparison = costComparison,
+                        onOpenPriceHistory = if (product != null && priceSummary != null) {
+                            { priceHistoryTarget = product }
+                        } else null,
                         onUpdate = { transform ->
                             viewModel.updateDraftItem(
                                 item.productId,
@@ -696,6 +729,7 @@ fun NewPurchaseScreen(
             purchase = purchase,
             supplier = selectedSupplier,
             products = state.products,
+            accounts = state.treasuryAccounts,
             busy = state.isActionInProgress,
             onDismiss = { showReceiveFor = null },
             onConfirmReceive = { initialPaid, paymentMethods, selectedDate ->
@@ -724,6 +758,19 @@ fun NewPurchaseScreen(
                 onGoToHistory()
             }
         )
+    }
+
+    priceHistoryTarget?.let { target ->
+        ModalBottomSheet(
+            onDismissRequest = { priceHistoryTarget = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ) {
+            ProductPriceHistorySheet(
+                product = target,
+                summary = getProductPriceSummary(state.priceHistoryIndex, target),
+                onDismiss = { priceHistoryTarget = null }
+            )
+        }
     }
 }
 
@@ -839,6 +886,8 @@ private fun InteractiveCartItemCard(
     item: PurchaseItem,
     product: Product? = null,
     previousCost: Double? = null,
+    costComparison: DraftCostComparison? = null,
+    onOpenPriceHistory: (() -> Unit)? = null,
     onUpdate: ((PurchaseItem) -> PurchaseItem) -> Unit,
     onRemove: () -> Unit
 ) {
@@ -1251,6 +1300,49 @@ private fun InteractiveCartItemCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
                     )
+                }
+            }
+
+            val sameDelta = costComparison?.deltaVsSameSupplierPercent
+            val cheaper = costComparison?.cheaperAlternative
+            val showSameDelta = sameDelta != null && abs(sameDelta) >= 0.5
+            if (showSameDelta || cheaper != null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (onOpenPriceHistory != null) Modifier.clickable { onOpenPriceHistory() }
+                            else Modifier
+                        )
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        if (sameDelta != null && abs(sameDelta) >= 0.5) {
+                            val sign = if (sameDelta > 0) "+" else ""
+                            Text(
+                                text = "${if (sameDelta > 0) "▲" else "▼"} $sign${
+                                    String.format(Locale.US, "%.1f", sameDelta)
+                                }% vs última compra a este proveedor",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = if (sameDelta > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        if (cheaper != null) {
+                            Text(
+                                text = "Más barato en ${cheaper.supplierName}: ${money(cheaper.lastEffectiveUnitCost)} (-${
+                                    String.format(Locale.US, "%.1f", cheaper.savingsPercent)
+                                }%)",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
                 }
             }
         }

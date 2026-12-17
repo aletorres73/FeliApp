@@ -3,13 +3,15 @@ package com.feliapp.ui.viewmodel
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.feliapp.domain.interfaces.OrderRepositoryInterface
 import com.feliapp.domain.model.customers.AnonymousCustomer
 import com.feliapp.domain.model.customers.Customer
+import com.feliapp.domain.model.finance.TreasuryAccountOption
+import com.feliapp.domain.model.order.OrderCreditNoteItem
 import com.feliapp.domain.model.order.OrderFilter
 import com.feliapp.domain.model.order.OrderModel
 import com.feliapp.domain.model.order.OrderPayStatus
 import com.feliapp.domain.model.order.OrderQueryConfig
-
 import com.feliapp.domain.usescases.order.GetAllCustomers
 import com.feliapp.domain.usescases.order.LoadNextOrdersPageUseCase
 
@@ -28,19 +30,23 @@ import javax.inject.Inject
 @HiltViewModel
 class OrderPendingViewModel @Inject constructor(
     private val loadNextPage: LoadNextOrdersPageUseCase,
-    private val getAllCustomers: GetAllCustomers
+    private val getAllCustomers: GetAllCustomers,
+    private val orderRepository: OrderRepositoryInterface
 ) : ViewModel() {
 
     data class UiState(
         val orders: List<OrderModel> = emptyList(),
         val cacheOrders: List<OrderModel> = emptyList(),
         val loading: Boolean = false,
+        val isActionInProgress: Boolean = false,
         val hasMore: Boolean = true,
         val message: String? = null,
         val config: OrderQueryConfig = OrderQueryConfig(),
+        val onlyPendingDelivery: Boolean = false,
         val customerList: List<Customer> = emptyList(),
         val customerSelected: Customer? = null,
-        val selectedDate: String? = null
+        val selectedDate: String? = null,
+        val treasuryAccounts: List<TreasuryAccountOption> = emptyList()
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -53,6 +59,161 @@ class OrderPendingViewModel @Inject constructor(
         getCustomers()
         initTodayDateFilter()
         loadMore()
+        loadTreasuryAccounts()
+    }
+
+    private fun loadTreasuryAccounts() {
+        viewModelScope.launch {
+            runCatching { orderRepository.getTreasuryAccounts() }
+                .onSuccess { accounts ->
+                    _state.update { it.copy(treasuryAccounts = accounts) }
+                }
+        }
+    }
+
+    fun togglePendingDeliveryFilter() {
+        _state.update { it.copy(onlyPendingDelivery = !it.onlyPendingDelivery) }
+    }
+
+    fun refreshOrders() {
+        loadNextPage.resetPagination()
+        _state.update { it.copy(orders = emptyList(), hasMore = true) }
+        loadMore()
+    }
+
+    fun cancelOrder(
+        order: OrderModel,
+        reason: String,
+        returnStock: Boolean,
+        depositDisposition: String?,
+        onSuccess: () -> Unit = {}
+    ) {
+        if (_state.value.isActionInProgress) return
+        viewModelScope.launch {
+            _state.update { it.copy(isActionInProgress = true) }
+            val ok =
+                orderRepository.cancelOrder(order.docId, reason, returnStock, depositDisposition)
+            _state.update {
+                it.copy(
+                    isActionInProgress = false,
+                    message = if (ok) "Orden anulada correctamente." else "No se pudo anular la orden."
+                )
+            }
+            if (ok) {
+                refreshOrders()
+                onSuccess()
+            }
+        }
+    }
+
+    fun editOrderInPos(
+        order: OrderModel,
+        depositDisposition: String?,
+        onLoaded: (OrderModel, Customer) -> Unit
+    ) {
+        if (_state.value.isActionInProgress) return
+        viewModelScope.launch {
+            _state.update { it.copy(isActionInProgress = true) }
+            val ok = orderRepository.cancelOrder(
+                orderDocId = order.docId,
+                reason = "Reabierta para editar en POS",
+                returnStock = true,
+                depositDisposition = depositDisposition
+            )
+            _state.update {
+                it.copy(
+                    isActionInProgress = false,
+                    message = if (ok) null else "No se pudo reabrir la orden para editar."
+                )
+            }
+            if (ok) {
+                val customer = getCustomerName(order.client ?: "0")
+                refreshOrders()
+                onLoaded(order, customer)
+            }
+        }
+    }
+
+    fun updateOrderDelivery(
+        order: OrderModel,
+        deliveredQuantitiesByIndex: List<Double>,
+        onSuccess: () -> Unit = {}
+    ) {
+        if (_state.value.isActionInProgress) return
+        viewModelScope.launch {
+            _state.update { it.copy(isActionInProgress = true) }
+            val ok = orderRepository.updateOrderDelivery(order.docId, deliveredQuantitiesByIndex)
+            _state.update {
+                it.copy(
+                    isActionInProgress = false,
+                    message = if (ok) "Entrega actualizada." else "No se pudo actualizar la entrega."
+                )
+            }
+            if (ok) {
+                refreshOrders()
+                onSuccess()
+            }
+        }
+    }
+
+    fun createOrderCreditNote(
+        order: OrderModel,
+        amount: Double,
+        reason: String,
+        returnStock: Boolean,
+        returnedItems: List<OrderCreditNoteItem>,
+        refundDisposition: String,
+        refundAccountId: String?,
+        reopenPayment: Boolean,
+        onSuccess: () -> Unit = {}
+    ) {
+        if (_state.value.isActionInProgress) return
+        viewModelScope.launch {
+            _state.update { it.copy(isActionInProgress = true) }
+            val ok = orderRepository.createOrderCreditNote(
+                orderDocId = order.docId,
+                clientId = order.client,
+                amount = amount,
+                reason = reason,
+                returnStock = returnStock,
+                returnedItems = returnedItems,
+                refundDisposition = refundDisposition,
+                refundAccountId = refundAccountId,
+                reopenPayment = reopenPayment
+            )
+            _state.update {
+                it.copy(
+                    isActionInProgress = false,
+                    message = if (ok) "Nota de crédito registrada." else "No se pudo registrar la nota de crédito."
+                )
+            }
+            if (ok) {
+                refreshOrders()
+                onSuccess()
+            }
+        }
+    }
+
+    fun reopenCreditNotePayment(
+        order: OrderModel,
+        creditNoteId: String,
+        onSuccess: () -> Unit = {}
+    ) {
+        if (_state.value.isActionInProgress) return
+        viewModelScope.launch {
+            _state.update { it.copy(isActionInProgress = true) }
+            val ok = orderRepository.reopenOrderPaymentFromCreditNote(order.docId, creditNoteId)
+            _state.update {
+                it.copy(
+                    isActionInProgress = false,
+                    message = if (ok) "Saldo de orden reabierto." else "No se pudo reabrir el saldo."
+                )
+            }
+            if (ok) {
+                refreshOrders()
+                onSuccess()
+            }
+        }
     }
 
     private fun initTodayDateFilter() {
@@ -123,19 +284,6 @@ class OrderPendingViewModel @Inject constructor(
             }
 
             isLoading = false
-        }
-    }
-
-    fun updatePayState(newState: OrderPayStatus, orderId: Int, payed: Double) {
-        viewModelScope.launch {
-            val updatedOrders = _state.value.orders.map { order ->
-                if (order.id == orderId) {
-                    order.copy(payStatus = newState, payed = payed)
-                } else {
-                    order
-                }
-            }
-            _state.update { it.copy(orders = updatedOrders) }
         }
     }
 

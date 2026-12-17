@@ -328,17 +328,35 @@ fun mergePaymentMethods(
     added: List<PaymentMethod>?
 ): List<PaymentMethod> {
     val result = (existing ?: emptyList())
-        .map { PaymentMethod(type = it.type, amount = roundMoney(it.amount)) }
+        .map {
+            PaymentMethod(
+                type = it.type,
+                amount = roundMoney(it.amount),
+                accountId = it.accountId?.trim()?.takeIf(String::isNotEmpty)
+            )
+        }
         .toMutableList()
 
     (added ?: emptyList()).forEach { incoming ->
         if (incoming.amount <= 0.0) return@forEach
-        val idx = result.indexOfFirst { it.type == incoming.type }
+        val incomingAccountId = incoming.accountId?.trim()?.takeIf(String::isNotEmpty)
+        val idx = result.indexOfFirst {
+            it.type == incoming.type && it.accountId.orEmpty() == incomingAccountId.orEmpty()
+        }
         if (idx >= 0) {
             val prev = result[idx]
-            result[idx] = prev.copy(amount = roundMoney(prev.amount + incoming.amount))
+            result[idx] = prev.copy(
+                amount = roundMoney(prev.amount + incoming.amount),
+                accountId = prev.accountId ?: incomingAccountId
+            )
         } else {
-            result.add(PaymentMethod(type = incoming.type, amount = roundMoney(incoming.amount)))
+            result.add(
+                PaymentMethod(
+                    type = incoming.type,
+                    amount = roundMoney(incoming.amount),
+                    accountId = incomingAccountId
+                )
+            )
         }
     }
     return result

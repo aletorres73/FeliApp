@@ -24,7 +24,9 @@ class AddProductToOrderDraftUseCase @Inject constructor(
             article = product.article,
             unitPrice = product.price.toDouble(),
             quantity = quantity,
-            subtotal = product.price.toDouble() * quantity * if (product.saleWeight) 10 else 1
+            subtotal = product.price.toDouble() * quantity * if (product.saleWeight) 10 else 1,
+            unitCost = product.cost.toDouble(),
+            saleWeight = product.saleWeight
         )
         updatePricing(current, current.items + item, products, promotions)
     }

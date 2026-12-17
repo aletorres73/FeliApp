@@ -190,11 +190,21 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
             composable<NavEditProduct> { backStackEntry ->
                 val args = backStackEntry.toRoute<NavEditProduct>()
                 val product = homeState.products.find { p -> p.id == args.productId }
+                val financeState by financeVm.state.collectAsState()
                 if (product != null) {
                     EditProductScreen(
                         item = product,
                         availableProducts = homeState.products,
                         suppliers = homeState.suppliers,
+                        priceSummary = com.feliapp.domain.services.getProductPriceSummary(
+                            financeState.priceHistoryIndex,
+                            product
+                        ),
+                        onEnsurePriceHistory = {
+                            if (financeState.priceHistoryIndex.isEmpty()) {
+                                financeVm.loadPriceHistory()
+                            }
+                        },
                         onBackPressed = { navController.popBackStack() },
                         onUploadImage = { bitmap, callback ->
                             homeVm.processAndUploadProductImage(product.id, bitmap, callback)
@@ -241,6 +251,10 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
                             restoreState = false
                         }
                     },
+                    onEditOrderInPos = { order, customer ->
+                        orderVm.loadDraftFromOrder(order, customer)
+                        navController.navigate(NavOrder)
+                    },
                     onBottomBarVisibilityChange = { isBottomBarVisible = it }
                 )
             }
@@ -254,6 +268,10 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
                 CustomerLedgerScreen(
                     initialFilterParam = args.initialFilter,
                     navigationEntryId = backStackEntry.id,
+                    onEditOrderInPos = { order, customer ->
+                        orderVm.loadDraftFromOrder(order, customer)
+                        navController.navigate(NavOrder)
+                    },
                     onBack = null
                 )
             }
@@ -314,7 +332,26 @@ fun Navigation(onBackHandler: () -> Unit = {}) {
             composable<NavNotifications> {
                 NotificationsScreen(
                     viewModel = financeVm,
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.popBackStack() },
+                    onActionRoute = { route ->
+                        when {
+                            route.startsWith("/stock") -> {
+                                if (route.contains("openRestock=essential")) {
+                                    homeVm.setProductFilter(com.feliapp.ui.screens.stock.products.ProductFilter.ESSENTIAL)
+                                }
+                                navController.navigate(NavStock) {
+                                    popUpTo(navController.graph.findStartDestination().id) {
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                    restoreState = false
+                                }
+                            }
+
+                            route.startsWith("/purchases") -> navController.navigate(NavSuppliers)
+                            route.startsWith("/customers") -> navController.navigate(NavLedger())
+                        }
+                    }
                 )
             }
             composable<NavRotationSettings> {

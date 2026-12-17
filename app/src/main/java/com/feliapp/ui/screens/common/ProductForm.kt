@@ -925,6 +925,36 @@ fun ProductForm(
                     )
                 }
 
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Mercadería indispensable",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Switch(
+                        checked = state.isEssential,
+                        onCheckedChange = { dispatch(ProductFormEvent.IsEssentialChanged(it)) }
+                    )
+                }
+
+                OutlinedTextField(
+                    modifier = Modifier.fillMaxWidth(),
+                    value = state.minStockText,
+                    onValueChange = { dispatch(ProductFormEvent.MinStockChanged(it)) },
+                    label = { Text("Stock mínimo personalizado (opcional)") },
+                    suffix = { Text(if (state.saleWeight) "kg" else "u.") },
+                    placeholder = { Text("Usar umbral global") },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = if (state.saleWeight) KeyboardType.Decimal else KeyboardType.Number,
+                        imeAction = ImeAction.Done
+                    ),
+                    singleLine = true,
+                    keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() })
+                )
+
                 Text(
                     "Fecha de Vencimiento",
                     style = MaterialTheme.typography.labelMedium,

@@ -66,9 +66,18 @@ data class Expense(
     val purchaseId: String? = null
 )
 
+data class TreasuryAccountOption(
+    val id: String,
+    val name: String,
+    val type: String,
+    val defaultMethods: List<String> = emptyList(),
+    val sortOrder: Int = 0
+)
+
 enum class AppNotificationType(val label: String) {
     PRICE_UPDATE("Precios"), DEBT_ALERT("Deuda"), PURCHASE_DRAFT("Compras"),
-    VOLUME_DISCOUNT("Descuento por volumen"), INFO("Información"), WARNING("Advertencia"), UNKNOWN("Otro")
+    VOLUME_DISCOUNT("Descuento por volumen"), ESSENTIAL_STOCK_ALERT("Indispensables"),
+    INFO("Información"), WARNING("Advertencia"), UNKNOWN("Otro")
 }
 
 data class AppNotification(

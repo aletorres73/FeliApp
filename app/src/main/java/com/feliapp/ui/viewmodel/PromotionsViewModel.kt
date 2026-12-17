@@ -119,7 +119,7 @@ class PromotionsViewModel @Inject constructor(
             PromotionComboItem(
                 id,
                 promotion.comboItems.firstOrNull { it.productId == id }?.quantity
-                    ?: promotion.minQuantity.coerceAtLeast(1)
+                    ?: promotion.minQuantity.coerceAtLeast(1).toDouble()
             )
         }
         _state.update {
@@ -138,6 +138,65 @@ class PromotionsViewModel @Inject constructor(
         }
     }
 
+    fun duplicate(promotion: Promotion) {
+        val now = System.currentTimeMillis()
+        val items = promotion.productIds.map { id ->
+            PromotionComboItem(
+                id,
+                promotion.comboItems.firstOrNull { it.productId == id }?.quantity
+                    ?: promotion.minQuantity.coerceAtLeast(1).toDouble()
+            )
+        }
+        _state.update {
+            it.copy(
+                draft = promotion.copy(
+                    id = "",
+                    name = "${promotion.name} (copia)",
+                    comboMode = promotion.comboMode
+                        ?: if (promotion.comboGroups.isNotEmpty()) "ONE_PER_GROUP" else "ALL_PRODUCTS",
+                    comboItems = items,
+                    usedCount = 0,
+                    active = true,
+                    startAt = now,
+                    endAt = now + 7 * 24 * 60 * 60 * 1000L,
+                    createdAt = now,
+                    updatedAt = now
+                ),
+                formVisible = true,
+                editing = false,
+                search = "",
+                message = null,
+                error = null
+            )
+        }
+    }
+
+    fun quickReactivate(promotion: Promotion) {
+        val now = System.currentTimeMillis()
+        viewModelScope.launch {
+            try {
+                repository.update(
+                    promotion.copy(
+                        startAt = now,
+                        endAt = now + 7 * 24 * 60 * 60 * 1000L,
+                        active = true,
+                        updatedAt = now
+                    )
+                )
+                _state.update {
+                    it.copy(
+                        message = "Promoción \"${promotion.name}\" reactivada por 7 días.",
+                        error = null
+                    )
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _state.update { it.copy(error = "No se pudo reactivar la promoción: ${error.message}") }
+            }
+        }
+    }
+
     fun dismissForm() {
         _state.update { it.copy(formVisible = false, error = null) }
     }
@@ -151,18 +210,26 @@ class PromotionsViewModel @Inject constructor(
     }
 
     fun toggleProduct(productId: String) {
+        val product = _state.value.products.firstOrNull { it.id == productId }
+        val defaultQty = if (product?.saleWeight == true) 0.2 else 1.0
         updateDraft { draft ->
             val selected = productId in draft.productIds
             val ids = if (selected) draft.productIds - productId else draft.productIds + productId
             val comboItems = if (selected) {
                 draft.comboItems.filterNot { it.productId == productId }
             } else {
-                draft.comboItems + PromotionComboItem(productId, 1)
+                draft.comboItems + PromotionComboItem(productId, defaultQty)
+            }
+            val updatedGroups =
+                if (draft.type == "COMBO" && draft.comboMode == "ONE_PER_GROUP" && draft.comboGroups.size == 1) {
+                    listOf(draft.comboGroups[0].copy(productIds = ids, acceptAnyProduct = false))
+                } else {
+                    draft.comboGroups.map { group -> group.copy(productIds = group.productIds - productId) }
             }
             draft.copy(
                 productIds = ids,
                 comboItems = comboItems,
-                comboGroups = draft.comboGroups.map { group -> group.copy(productIds = group.productIds - productId) }
+                comboGroups = updatedGroups
             )
         }
     }
@@ -198,8 +265,13 @@ class PromotionsViewModel @Inject constructor(
         }
     }
 
-    fun setProductQuantity(productId: String, quantity: Int) {
-        val safeQuantity = quantity.coerceAtLeast(1)
+    fun setProductQuantity(productId: String, quantity: Double) {
+        val product = _state.value.products.firstOrNull { it.id == productId }
+        val safeQuantity = if (product?.saleWeight == true) {
+            quantity.coerceAtLeast(0.001)
+        } else {
+            quantity.coerceAtLeast(1.0)
+        }
         updateDraft { draft ->
             val updated =
                 draft.comboItems.map { if (it.productId == productId) it.copy(quantity = safeQuantity) else it }
@@ -267,12 +339,22 @@ class PromotionsViewModel @Inject constructor(
         val current = _state.value
         val draft = current.draft
         val isValidCombo = draft.type != "COMBO" || when (draft.comboMode ?: "ALL_PRODUCTS") {
-            "ONE_PER_GROUP" -> draft.comboGroups.size >= 2 && draft.comboGroups.all { it.acceptAnyProduct || it.productIds.isNotEmpty() }
+            "ONE_PER_GROUP" -> {
+                if (draft.comboGroups.size >= 2) {
+                    draft.comboGroups.all { it.quantity > 0.0 && (it.acceptAnyProduct || it.productIds.isNotEmpty()) }
+                } else if (draft.comboGroups.size == 1) {
+                    val single = draft.comboGroups[0]
+                    single.quantity >= 2.0 && (single.acceptAnyProduct || single.productIds.isNotEmpty())
+                } else {
+                    false
+                }
+            }
             else -> draft.productIds.distinct().size >= 2
         }
         val validationError = when {
             draft.name.isBlank() -> "Ingresa el nombre de la promocion."
-            !isValidCombo -> "Configura un combo con al menos dos grupos o dos productos seleccionados."
+            !isValidCombo -> "Configura un combo válido (2+ productos en pack, combinables de 2+ unidades, o 2+ grupos)."
+            draft.type != "COMBO" && draft.productIds.isEmpty() -> "Selecciona al menos un producto."
             draft.discountValue < 0.0 -> "El descuento no puede ser negativo."
             draft.minQuantity < 1 -> "La cantidad minima debe ser al menos 1."
             draft.minMarginPercent < 0.0 -> "El margen minimo no puede ser negativo."

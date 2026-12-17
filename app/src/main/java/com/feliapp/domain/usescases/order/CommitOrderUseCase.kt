@@ -9,6 +9,7 @@ import com.feliapp.domain.model.order.OrderDraft
 import com.feliapp.domain.model.order.OrderModel
 import com.feliapp.domain.model.order.OrderPayStatus
 import com.feliapp.domain.model.order.PaymentMethod
+import com.feliapp.domain.model.order.normalizeOrderDeliveryStatus
 import javax.inject.Inject
 
 class CommitOrderUseCase @Inject constructor(private val repository: OrderDraftRepository) {
@@ -37,12 +38,18 @@ class CommitOrderUseCase @Inject constructor(private val repository: OrderDraftR
             return false
         }
 
+        val now = System.currentTimeMillis()
+        val normalizedDeliveryStatus = normalizeOrderDeliveryStatus(draft.deliveryStatus)
+        val isDeliveredNow = normalizedDeliveryStatus == "DELIVERED"
         val order = OrderModel(
-            items = draft.items,
+            items = draft.items.map {
+                it.copy(deliveredQuantity = if (isDeliveredNow) it.quantity else 0f)
+            },
             total = safeTotal,
             comments = draft.comments,
             payStatus = payStatus,
             payed = paidAmount,
+            createdAt = now,
             customerPayment = customerPayment,
             client = if (customer.isAnonymous()) null else customer.id,
             paymentMethod = paymentMethod,
@@ -51,7 +58,11 @@ class CommitOrderUseCase @Inject constructor(private val repository: OrderDraftR
             promotionDiscount = draft.promotionDiscount,
             promotionSnapshot = draft.promotionSnapshot,
             appliedPromotions = draft.appliedPromotions,
-            pricing = draft.pricing
+            pricing = draft.pricing,
+            initialPayed = paidAmount,
+            initialPaymentMethod = paymentMethod,
+            deliveryStatus = normalizedDeliveryStatus,
+            deliveredAt = if (isDeliveredNow) now else null
         )
 
 

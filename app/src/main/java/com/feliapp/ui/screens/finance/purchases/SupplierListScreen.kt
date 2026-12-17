@@ -394,6 +394,7 @@ fun SupplierListScreen(
             purchase = draft,
             supplier = supplier,
             products = state.products,
+            accounts = state.treasuryAccounts,
             busy = state.isActionInProgress,
             onDismiss = { receiveDraftTarget = null },
             onEditInScreen = {

@@ -331,6 +331,13 @@ fun ProductItem(
 
                         if (isGroup) StatusTag("Grupo")
                         if (!product.parentId.isNullOrBlank()) StatusTag("Variante")
+                        if (product.isEssential) {
+                            StatusTag(
+                                text = "★ Indispensable",
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
                         if (product.isCombo) StatusTag("Combo: ${product.comboComponents.size}")
 
                         when (expirationState) {

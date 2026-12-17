@@ -30,10 +30,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.feliapp.domain.model.finance.Expense
 import com.feliapp.domain.model.finance.ExpenseCategory
+import com.feliapp.domain.model.finance.TreasuryAccountOption
 import com.feliapp.domain.model.order.PaymentMethod
 import com.feliapp.domain.model.order.PaymentType
 import java.util.UUID
@@ -41,15 +41,39 @@ import java.util.UUID
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RegisterExpenseBottomSheet(
+    initialExpense: Expense? = null,
+    accounts: List<TreasuryAccountOption> = emptyList(),
     onDismiss: () -> Unit,
     onSave: (Expense) -> Unit
 ) {
-    var selectedCategory by remember { mutableStateOf<ExpenseCategory?>(null) }
-    var amountInput by remember { mutableStateOf("") }
-    var paymentMode by remember { mutableStateOf("CASH") }
-    var noteInput by remember { mutableStateOf("") }
+    val isEditing = initialExpense != null
+    val initialMethod = initialExpense?.paymentMethod?.firstOrNull()
 
-    val amount = amountInput.toDoubleOrNull() ?: 0.0
+    var selectedCategory by remember(initialExpense?.id) {
+        mutableStateOf(initialExpense?.category)
+    }
+    var amountInput by remember(initialExpense?.id) {
+        mutableStateOf(
+            initialExpense?.amount?.takeIf { it > 0.0 }?.let {
+                if (it % 1.0 == 0.0) it.toLong().toString() else it.toString()
+            }.orEmpty()
+        )
+    }
+    var selectedPaymentType by remember(initialExpense?.id) {
+        mutableStateOf(
+            initialMethod?.type?.takeIf { it != PaymentType.MIXED } ?: PaymentType.CASH
+        )
+    }
+    var selectedAccountId by remember(initialExpense?.id, accounts) {
+        mutableStateOf(
+            initialMethod?.accountId ?: defaultAccountIdForType(accounts, selectedPaymentType)
+        )
+    }
+    var noteInput by remember(initialExpense?.id) {
+        mutableStateOf(initialExpense?.note.orEmpty())
+    }
+
+    val amount = amountInput.replace(',', '.').toDoubleOrNull() ?: 0.0
 
     Column(
         modifier = Modifier
@@ -62,7 +86,7 @@ fun RegisterExpenseBottomSheet(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Text(
-            text = "Registrar Gasto Operativo",
+            text = if (isEditing) "Editar Gasto Operativo" else "Registrar Gasto Operativo",
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold
         )
@@ -95,7 +119,10 @@ fun RegisterExpenseBottomSheet(
         OutlinedTextField(
             value = amountInput,
             onValueChange = {
-                if (it.isEmpty() || it.count { c -> c == '.' } <= 1) amountInput = it
+                val normalized = it.replace(',', '.')
+                if (normalized.isEmpty() || normalized.count { c -> c == '.' } <= 1) {
+                    amountInput = normalized
+                }
             },
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Importe abonado ($)") },
@@ -114,28 +141,34 @@ fun RegisterExpenseBottomSheet(
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.SemiBold
             )
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 listOf(
-                    "CASH" to "Efectivo",
-                    "TRANSFER" to "Transferencia"
-                ).forEach { (mode, label) ->
+                    PaymentType.CASH to "Efectivo",
+                    PaymentType.TRANSFER to "Transferencia",
+                    PaymentType.CARD to "Tarjeta",
+                    PaymentType.QR to "QR"
+                ).forEach { (type, label) ->
                     FilterChip(
-                        modifier = Modifier.weight(1f),
-                        selected = paymentMode == mode,
-                        onClick = { paymentMode = mode },
-                        label = {
-                            Text(
-                                label,
-                                modifier = Modifier.fillMaxWidth(),
-                                textAlign = TextAlign.Center
-                            )
-                        }
+                        selected = selectedPaymentType == type,
+                        onClick = {
+                            selectedPaymentType = type
+                            selectedAccountId = defaultAccountIdForType(accounts, type)
+                        },
+                        label = { Text(label) }
                     )
                 }
             }
+
+            TreasuryAccountChipRow(
+                label = "Cuenta",
+                accounts = accounts,
+                selectedAccountId = selectedAccountId,
+                onSelect = { selectedAccountId = it }
+            )
         }
 
         OutlinedTextField(
@@ -160,28 +193,31 @@ fun RegisterExpenseBottomSheet(
             Spacer(modifier = Modifier.padding(horizontal = 4.dp))
             Button(
                 onClick = {
-                    if (selectedCategory != null && amount > 0) {
-                        val paymentType =
-                            if (paymentMode == "CASH") PaymentType.CASH else PaymentType.TRANSFER
+                    val category = selectedCategory ?: return@Button
+                    if (amount > 0.0) {
                         val expense = Expense(
-                            id = UUID.randomUUID().toString(),
-                            category = selectedCategory!!,
+                            id = initialExpense?.id ?: UUID.randomUUID().toString(),
+                            category = category,
                             amount = amount,
                             paymentMethod = listOf(
                                 PaymentMethod(
-                                    type = paymentType,
-                                    amount = amount
+                                    type = selectedPaymentType,
+                                    amount = amount,
+                                    accountId = selectedAccountId
+                                        ?: defaultAccountIdForType(accounts, selectedPaymentType)
                                 )
                             ),
-                            note = noteInput.trim()
+                            createdAt = initialExpense?.createdAt ?: System.currentTimeMillis(),
+                            note = noteInput.trim(),
+                            purchaseId = initialExpense?.purchaseId
                         )
                         onSave(expense)
                     }
                 },
-                enabled = selectedCategory != null && amount > 0,
+                enabled = selectedCategory != null && amount > 0.0,
                 modifier = Modifier.weight(1f)
             ) {
-                Text("Guardar Gasto")
+                Text(if (isEditing) "Actualizar Gasto" else "Guardar Gasto")
             }
         }
 

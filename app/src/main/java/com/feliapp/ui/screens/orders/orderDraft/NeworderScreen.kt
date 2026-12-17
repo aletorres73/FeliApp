@@ -16,9 +16,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -60,6 +62,14 @@ fun NewOrderScreen(
     val snackBarState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
+    LaunchedEffect(state.message, state.overlay) {
+        val msg = state.message
+        if (msg != null && state.overlay == OrderViewModel.OrderOverlay.None) {
+            snackBarState.showSnackbar(msg, duration = SnackbarDuration.Short)
+            vm.clearMessage()
+        }
+    }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackBarState) },
         topBar = {
@@ -74,6 +84,12 @@ fun NewOrderScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = vm::openQuickPromotions) {
+                        Icon(
+                            imageVector = Icons.Default.LocalOffer,
+                            contentDescription = "Promociones rápidas"
+                        )
+                    }
                     IconButton(onClick = vm::onDeleteOrder) {
                         Icon(imageVector = Icons.Default.Delete, contentDescription = "Delete")
                     }
@@ -113,6 +129,25 @@ fun NewOrderScreen(
                 }
 
                 Spacer(Modifier.height(4.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        "DELIVERED" to "Entregar ahora",
+                        "PENDING" to "Pendiente de retiro"
+                    ).forEach { (statusValue, label) ->
+                        FilterChip(
+                            modifier = Modifier.weight(1f),
+                            selected = state.deliveryStatus == statusValue,
+                            onClick = { vm.setDeliveryStatus(statusValue) },
+                            label = { Text(label) }
+                        )
+                    }
+                }
 
                 CurrentOrderBottomBar(
                     enable = state.draft.items.isNotEmpty() && state.pricingReady,
@@ -226,7 +261,13 @@ fun NewOrderScreen(
                 vm.commitOrder(overlay.payStatus)
 
             if (overlay.payStatus == OrderPayStatus.PAID) {
-                AddPayedBottomSheet(overlay, vm::clearOverlay) { status, payed, paymentMethod ->
+                AddPayedBottomSheet(
+                    overlay = overlay,
+                    clearOverlay = vm::clearOverlay,
+                    accounts = state.treasuryAccounts,
+                    deliveryStatus = state.deliveryStatus,
+                    onDeliveryStatusChange = vm::setDeliveryStatus
+                ) { status, payed, paymentMethod ->
                     Log.i("FeliAppOnly", "NewOrderScreen --- status: $status, payed: $payed")
                     vm.commitOrder(
                         payStatus = status,
@@ -252,6 +293,21 @@ fun NewOrderScreen(
                 onConfirm = { name, lastname, phone, address ->
                     vm.saveCustomer(name, lastname, phone, address)
                     vm.clearOverlay()
+                }
+            )
+        }
+
+        is OrderViewModel.OrderOverlay.QuickPromotions -> {
+            QuickPromotionsBottomSheet(
+                promotions = state.promotions,
+                products = state.products,
+                cartItems = state.draft.items,
+                onDismiss = vm::clearOverlay,
+                onApplyPromotion = { promo, selectedGroups ->
+                    vm.applyPromotionToDraft(promo, selectedGroups)
+                },
+                onSaveQuickPromotion = { promo, applyToDraft, imported ->
+                    vm.saveQuickPromotion(promo, applyToDraft, imported)
                 }
             )
         }

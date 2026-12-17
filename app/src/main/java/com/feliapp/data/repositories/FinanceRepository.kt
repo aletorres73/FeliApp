@@ -2,6 +2,7 @@ package com.feliapp.data.repositories
 
 import com.feliapp.data.remote.toRemoteProduct
 import com.feliapp.data.service.FirebaseService
+import com.feliapp.data.service.TreasuryAccountResolver
 import com.feliapp.di.ApplicationScope
 import com.feliapp.domain.interfaces.CustomerRepositoryInterface
 import com.feliapp.domain.model.customers.Customer
@@ -19,16 +20,20 @@ import com.feliapp.domain.model.finance.PurchaseStatus
 import com.feliapp.domain.model.finance.PurchaseType
 import com.feliapp.domain.model.finance.Supplier
 import com.feliapp.domain.model.finance.TopProductSales
+import com.feliapp.domain.model.finance.TreasuryAccountOption
 import com.feliapp.domain.model.order.OrderModel
 import com.feliapp.domain.model.order.PaymentMethod
 import com.feliapp.domain.model.order.PaymentType
 import com.feliapp.domain.model.product.Product
 import com.feliapp.domain.model.product.StockLevel
 import com.feliapp.domain.model.product.stockLevel
+import com.feliapp.domain.services.DEFAULT_PRICE_HISTORY_MONTHS
+import com.feliapp.domain.services.getWindowStartTimestamp
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -48,11 +53,13 @@ import com.feliapp.data.service.toDomain as orderToDomain
 class FinanceRepository @Inject constructor(
     firebase: FirebaseService,
     private val customerRepository: CustomerRepositoryInterface,
+    private val treasuryAccountResolver: TreasuryAccountResolver,
     @ApplicationScope private val externalScope: CoroutineScope
 ) {
     private val db: FirebaseFirestore = firebase.getFirebaseService()
 
     private var cachedSuppliers: List<Supplier>? = null
+    private var cachedReceivedPurchases12m: List<Purchase>? = null
 
     suspend fun getCustomers(forceRefresh: Boolean = false): List<Customer> =
         customerRepository.getCustomers(forceRefresh = forceRefresh)
@@ -113,6 +120,30 @@ class FinanceRepository @Inject constructor(
         .mapNotNull { it.toPurchase() }
         .sortedByDescending(Purchase::createdAt)
 
+    suspend fun getReceivedPurchasesLast12Months(forceRefresh: Boolean = false): List<Purchase> {
+        if (!forceRefresh) {
+            cachedReceivedPurchases12m?.let { return it }
+        }
+        val sinceMs = getWindowStartTimestamp(DEFAULT_PRICE_HISTORY_MONTHS)
+        val loaded = try {
+            db.collection("purchases")
+                .whereGreaterThanOrEqualTo("createdAt", sinceMs)
+                .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+                .get()
+                .await()
+                .documents
+                .mapNotNull { it.toPurchase() }
+        } catch (_: Exception) {
+            getPurchases()
+        }
+        val received = loaded.filter { purchase ->
+            val effectiveDate = purchase.receivedAt?.takeIf { it > 0L } ?: purchase.createdAt
+            purchase.status == PurchaseStatus.RECEIVED && effectiveDate >= sinceMs
+        }
+        cachedReceivedPurchases12m = received
+        return received
+    }
+
     suspend fun getPurchasesForSupplier(
         supplierId: String,
         limit: Int = 10
@@ -163,9 +194,15 @@ class FinanceRepository @Inject constructor(
             if (current.exists() && current.getString("status")?.uppercase() != "DRAFT") {
                 throw IllegalStateException("Solo se pueden editar borradores de compra.")
             }
-            transaction.set(ref, draft.toFirestoreMap())
+            if (current.exists()) {
+                transaction.set(ref, draft.toFirestoreMap(), SetOptions.merge())
+            } else {
+                transaction.set(ref, draft.toFirestoreMap())
+            }
             ref.id
-        }.await()
+        }.await().also {
+            cachedReceivedPurchases12m = null
+        }
     }
 
     suspend fun deletePurchaseDraft(purchaseId: String) {
@@ -179,6 +216,7 @@ class FinanceRepository @Inject constructor(
             }
             transaction.delete(ref)
         }.await()
+        cachedReceivedPurchases12m = null
     }
 
     suspend fun confirmPurchase(purchase: Purchase): String {
@@ -190,11 +228,13 @@ class FinanceRepository @Inject constructor(
         val productRefs = groupedItems.keys.associateWith { db.collection("products").document(it) }
         val expenseRef = if (purchase.payed > 0.0) db.collection("expenses").document() else null
         val paymentDate = purchase.receivedAt?.takeIf { it > 0 } ?: System.currentTimeMillis()
+        val resolvedPayments = treasuryAccountResolver.attachDefaultAccounts(purchase.paymentMethod)
         val received = purchase.copy(
             docId = purchaseRef.id,
             status = PurchaseStatus.RECEIVED,
             debt = money(purchase.total - purchase.payed),
             payStatus = if (purchase.total - purchase.payed <= 0.0) PurchasePayStatus.PAID else PurchasePayStatus.PENDING,
+            paymentMethod = resolvedPayments,
             receivedAt = paymentDate
         )
 
@@ -215,7 +255,11 @@ class FinanceRepository @Inject constructor(
                 if (!snapshot.exists()) throw IllegalStateException("No se encontró el producto $productId.")
             }
 
-            transaction.set(purchaseRef, received.toFirestoreMap())
+            if (existing.exists()) {
+                transaction.set(purchaseRef, received.toFirestoreMap(), SetOptions.merge())
+            } else {
+                transaction.set(purchaseRef, received.toFirestoreMap())
+            }
             if (abs(received.debt) > 0.001) {
                 transaction.update(
                     supplierRef,
@@ -235,6 +279,7 @@ class FinanceRepository @Inject constructor(
                 val data = mutableMapOf<String, Any>(
                     "costo" to lastItem.unitCost,
                     "cost" to lastItem.unitCost,
+                    "costChangeSource" to "PURCHASE",
                     "updatedAt" to System.currentTimeMillis(),
                     "lastSupplierId" to purchase.supplierId,
                     stockField to stockIncrement
@@ -250,7 +295,7 @@ class FinanceRepository @Inject constructor(
                     ref, mapOf(
                         "category" to ExpenseCategory.SUPPLIER.name,
                         "amount" to purchase.payed,
-                        "paymentMethod" to purchase.paymentMethod.orEmpty()
+                        "paymentMethod" to received.paymentMethod.orEmpty()
                             .map { it.toFirestoreMap() },
                         "createdAt" to paymentDate,
                         "note" to "Compra ${purchaseRef.id} - proveedor ${
@@ -265,6 +310,7 @@ class FinanceRepository @Inject constructor(
             purchaseRef.id
         }.await()
         cachedSuppliers = null
+        cachedReceivedPurchases12m = null
         return resultId
     }
 
@@ -277,6 +323,8 @@ class FinanceRepository @Inject constructor(
     ) {
         require(purchaseId.isNotBlank() && supplierId.isNotBlank()) { "Compra o proveedor inválido." }
         validatePayments(amount, paymentMethods)
+        val resolvedMethods =
+            treasuryAccountResolver.attachDefaultAccounts(paymentMethods).orEmpty()
         val purchaseRef = db.collection("purchases").document(purchaseId)
         val supplierRef = db.collection("suppliers").document(supplierId)
         val expenseRef = db.collection("expenses").document()
@@ -291,14 +339,17 @@ class FinanceRepository @Inject constructor(
             if (purchase.status != PurchaseStatus.RECEIVED) {
                 throw IllegalStateException("La compra debe estar recepcionada.")
             }
+            if (amount > purchase.debt + 0.009) {
+                throw IllegalArgumentException("El pago supera la deuda pendiente de la compra.")
+            }
             val newPaid = money(purchase.payed + amount)
-            val newDebt = money(purchase.total - newPaid)
+            val newDebt = money((purchase.total - newPaid).coerceAtLeast(0.0))
             transaction.update(
                 purchaseRef, mapOf(
                     "payed" to newPaid,
                     "debt" to newDebt,
                     "payStatus" to if (newDebt <= 0.0) PurchasePayStatus.PAID.name else PurchasePayStatus.PENDING.name,
-                    "paymentMethod" to ((purchase.paymentMethod.orEmpty() + paymentMethods).map { it.toFirestoreMap() })
+                    "paymentMethod" to ((purchase.paymentMethod.orEmpty() + resolvedMethods).map { it.toFirestoreMap() })
                 )
             )
             transaction.update(supplierRef, "currentBalance", FieldValue.increment(-amount))
@@ -306,7 +357,7 @@ class FinanceRepository @Inject constructor(
                 expenseRef, mapOf(
                     "category" to ExpenseCategory.SUPPLIER.name,
                     "amount" to amount,
-                    "paymentMethod" to paymentMethods.map { it.toFirestoreMap() },
+                    "paymentMethod" to resolvedMethods.map { it.toFirestoreMap() },
                     "createdAt" to (paymentDate.takeIf { it > 0 } ?: System.currentTimeMillis()),
                     "note" to "Pago de compra $purchaseId",
                     "purchaseId" to purchaseId
@@ -314,7 +365,11 @@ class FinanceRepository @Inject constructor(
             )
         }.await()
         cachedSuppliers = null
+        cachedReceivedPurchases12m = null
     }
+
+    suspend fun getTreasuryAccounts(): List<TreasuryAccountOption> =
+        treasuryAccountResolver.getAccountOptions()
 
     suspend fun getExpenses(): List<Expense> = db.collection("expenses").get().await().documents
         .mapNotNull { it.toExpense() }
@@ -323,9 +378,36 @@ class FinanceRepository @Inject constructor(
     suspend fun saveExpense(expense: Expense): String {
         require(expense.amount > 0.0) { "El gasto debe ser mayor que cero." }
         validatePayments(expense.amount, expense.paymentMethod)
+        val resolvedMethods =
+            treasuryAccountResolver.attachDefaultAccounts(expense.paymentMethod).orEmpty()
         val ref = db.collection("expenses").document()
-        ref.set(expense.toFirestoreMap()).await()
+        ref.set(expense.copy(paymentMethod = resolvedMethods).toFirestoreMap()).await()
         return ref.id
+    }
+
+    suspend fun updateExpense(expense: Expense) {
+        require(expense.id.isNotBlank()) { "El gasto no tiene identificador." }
+        require(expense.amount > 0.0) { "El gasto debe ser mayor que cero." }
+        validatePayments(expense.amount, expense.paymentMethod)
+        val resolvedMethods =
+            treasuryAccountResolver.attachDefaultAccounts(expense.paymentMethod).orEmpty()
+        db.collection("expenses")
+            .document(expense.id)
+            .update(
+                mapOf(
+                    "category" to expense.category.name,
+                    "amount" to expense.amount,
+                    "paymentMethod" to resolvedMethods.map { it.toFirestoreMap() },
+                    "note" to expense.note,
+                    "updatedAt" to System.currentTimeMillis()
+                )
+            )
+            .await()
+    }
+
+    suspend fun deleteExpense(expenseId: String) {
+        require(expenseId.isNotBlank()) { "El gasto no tiene identificador." }
+        db.collection("expenses").document(expenseId).delete().await()
     }
 
     private val notificationsSharedFlow: Flow<List<AppNotification>> by lazy {
@@ -502,10 +584,11 @@ class FinanceRepository @Inject constructor(
         "purchaseId" to purchaseId
     )
 
-    private fun PaymentMethod.toFirestoreMap(): Map<String, Any> = mapOf(
-        "type" to type.name,
-        "amount" to amount
-    )
+    private fun PaymentMethod.toFirestoreMap(): Map<String, Any> = buildMap {
+        put("type", type.name)
+        put("amount", amount)
+        accountId?.trim()?.takeIf(String::isNotEmpty)?.let { put("accountId", it) }
+    }
 
     private fun DocumentSnapshot.toPurchase(): Purchase? {
         val data = data ?: return null
@@ -596,7 +679,8 @@ class FinanceRepository @Inject constructor(
                 val map = raw as? Map<*, *> ?: return@mapNotNull null
                 PaymentMethod(
                     type = paymentType(map["type"] as? String),
-                    amount = map["amount"].asDouble() ?: 0.0
+                    amount = map["amount"].asDouble() ?: 0.0,
+                    accountId = (map["accountId"] as? String)?.trim()?.takeIf(String::isNotEmpty)
                 )
             }
 

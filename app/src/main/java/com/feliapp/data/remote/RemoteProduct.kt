@@ -131,7 +131,15 @@ data class RemoteProduct(
 
     @get:PropertyName("imageUrl")
     @set:PropertyName("imageUrl")
-    var imageUrl: String? = null
+    var imageUrl: String? = null,
+
+    @get:PropertyName("isEssential")
+    @set:PropertyName("isEssential")
+    var isEssential: Boolean? = null,
+
+    @get:PropertyName("minStock")
+    @set:PropertyName("minStock")
+    var minStock: Double? = null
 )
 
 
@@ -184,7 +192,9 @@ fun DocumentSnapshot.toRemoteProduct(): RemoteProduct {
         parentId = get("parentId").asFirestoreText(),
         stockLinked = get("stockLinked") as? Boolean,
         conversionFactor = get("conversionFactor").asFirestoreDouble(),
-        imageUrl = get("imageUrl").asFirestoreText()
+        imageUrl = get("imageUrl").asFirestoreText(),
+        isEssential = get("isEssential") as? Boolean,
+        minStock = get("minStock").asFirestoreDouble()?.takeIf { it > 0.0 }
     )
 }
 
@@ -245,7 +255,9 @@ fun RemoteProduct.toDomain() = Product(
     parentId = parentId,
     stockLinked = stockLinked ?: false,
     conversionFactor = conversionFactor,
-    imageUrl = imageUrl
+    imageUrl = imageUrl,
+    isEssential = isEssential ?: false,
+    minStock = minStock?.takeIf { it > 0.0 }
 )
 
 

@@ -3,14 +3,21 @@ package com.feliapp.ui.viewmodel
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.feliapp.data.service.TreasuryAccountResolver
+import com.feliapp.domain.interfaces.PromotionRepositoryInterface
 import com.feliapp.domain.model.customers.AnonymousCustomer
 import com.feliapp.domain.model.customers.Customer
 import com.feliapp.domain.model.customers.isAnonymous
+import com.feliapp.domain.model.finance.TreasuryAccountOption
 import com.feliapp.domain.model.order.OrderDraft
+import com.feliapp.domain.model.order.OrderItem
+import com.feliapp.domain.model.order.OrderModel
 import com.feliapp.domain.model.order.OrderPayStatus
 import com.feliapp.domain.model.order.PaymentMethod
+import com.feliapp.domain.model.order.normalizeOrderDeliveryStatus
 import com.feliapp.domain.model.product.Product
 import com.feliapp.domain.model.promotion.Promotion
+import com.feliapp.domain.services.PromotionFinancialsCalculator
 import com.feliapp.domain.usescases.order.AddProductToOrderDraftUseCase
 import com.feliapp.domain.usescases.order.ClearOrderDraftUseCase
 import com.feliapp.domain.usescases.order.CommitOrderUseCase
@@ -42,7 +49,9 @@ class OrderViewModel @Inject constructor(
     private val getAllCustomers: GetAllCustomers,
     private val observeProducts: ObserveProductsUseCase,
     private val observePromotions: ObservePromotionsUseCase,
-    private val updatePricing: UpdateOrderDraftPricingUseCase
+    private val updatePricing: UpdateOrderDraftPricingUseCase,
+    private val promotionRepository: PromotionRepositoryInterface,
+    private val treasuryAccountResolver: TreasuryAccountResolver
 ) : ViewModel() {
 
     data class UiState(
@@ -58,7 +67,9 @@ class OrderViewModel @Inject constructor(
         val promotions: List<Promotion> = emptyList(),
         val pricingReady: Boolean = false,
         val pricingError: String? = null,
-        val manualDiscountInput: String? = null
+        val manualDiscountInput: String? = null,
+        val deliveryStatus: String = "DELIVERED",
+        val treasuryAccounts: List<TreasuryAccountOption> = emptyList()
     )
 
     sealed interface OrderOverlay {
@@ -69,6 +80,7 @@ class OrderViewModel @Inject constructor(
         data class ConfirmOrder(val payStatus: OrderPayStatus, val draft: OrderDraft) : OrderOverlay
         data object SelectCustomer : OrderOverlay
         data object CreateCustomer : OrderOverlay
+        data object QuickPromotions : OrderOverlay
     }
 
     private val _state = MutableStateFlow(UiState())
@@ -84,7 +96,8 @@ class OrderViewModel @Inject constructor(
                     it.copy(
                         draft = draftFlow.copy(
                             customer = it.onCustomerSelected,
-                            comments = it.draft.comments ?: draftFlow.comments
+                            comments = it.draft.comments ?: draftFlow.comments,
+                            deliveryStatus = it.deliveryStatus
                         ),
                         draftIsNotEmpty = draftFlow.items.isNotEmpty(),
                     )
@@ -93,6 +106,16 @@ class OrderViewModel @Inject constructor(
         }
         observeProductCatalog()
         observePromotionCatalog()
+        loadTreasuryAccounts()
+    }
+
+    private fun loadTreasuryAccounts() {
+        viewModelScope.launch {
+            runCatching { treasuryAccountResolver.getAccountOptions() }
+                .onSuccess { accounts ->
+                    _state.update { it.copy(treasuryAccounts = accounts) }
+                }
+        }
     }
 
     private fun observeProductCatalog() {
@@ -199,11 +222,60 @@ class OrderViewModel @Inject constructor(
         )
     }
 
+    fun setDeliveryStatus(status: String) {
+        val normalized = normalizeOrderDeliveryStatus(status)
+        _state.update {
+            it.copy(
+                deliveryStatus = normalized,
+                draft = it.draft.copy(deliveryStatus = normalized)
+            )
+        }
+    }
+
+    fun loadDraftFromOrder(order: OrderModel, customer: Customer) {
+        val delivery = normalizeOrderDeliveryStatus(order.deliveryStatus)
+        val cleanItems = order.items.map { it.copy(deliveredQuantity = null) }
+        val cleanComments = order.comments.orEmpty()
+        val baseDraft = OrderDraft(
+            items = cleanItems,
+            total = order.total,
+            subtotal = order.pricing?.grossSubtotal ?: order.items.sumOf { it.subtotal },
+            comments = cleanComments,
+            customer = customer,
+            discount = order.discount,
+            deliveryStatus = delivery
+        )
+        _state.update {
+            it.copy(
+                draft = baseDraft,
+                onCustomerSelected = customer,
+                deliveryStatus = delivery,
+                manualDiscountInput = if (order.discount > 0.0) order.discount.toString() else null,
+                overlay = OrderOverlay.None,
+                message = "Orden ${order.id} cargada para editar en POS"
+            )
+        }
+        val current = _state.value
+        updatePricing(
+            draft = baseDraft,
+            items = cleanItems,
+            products = current.products,
+            promotions = current.promotions,
+            manualDiscount = order.discount
+        )
+    }
+
     fun clearOrder() {
         viewModelScope.launch {
             clearDraft()
             clearCustomer()
-            _state.update { it.copy(manualDiscountInput = null) }
+            _state.update {
+                it.copy(
+                    manualDiscountInput = null,
+                    deliveryStatus = "DELIVERED",
+                    draft = it.draft.copy(comments = null, deliveryStatus = "DELIVERED")
+                )
+            }
             clearOverlay()
         }
     }
@@ -290,6 +362,147 @@ class OrderViewModel @Inject constructor(
                     )
                 }
                 Log.e("FeliAppOnly", "commitOrder: $e")
+            }
+        }
+    }
+
+    fun openQuickPromotions() {
+        _state.update { it.copy(overlay = OrderOverlay.QuickPromotions) }
+    }
+
+    fun applyPromotionToDraft(
+        promotion: Promotion,
+        selectedGroupSlots: Map<String, List<String>> = emptyMap(),
+        extraPromotions: List<Promotion> = emptyList()
+    ) {
+        val current = _state.value
+        val productMap = current.products.filter(Product::active).associateBy(Product::id)
+        val isGroupCombo = promotion.type == "COMBO" &&
+                (promotion.comboMode == "ONE_PER_GROUP" || (promotion.comboMode == null && promotion.comboGroups.isNotEmpty())) &&
+                promotion.comboGroups.isNotEmpty()
+
+        val itemsToAdd = buildList {
+            if (isGroupCombo) {
+                promotion.comboGroups.forEach { group ->
+                    val fallbackId = if (group.acceptAnyProduct) {
+                        group.productIds.firstOrNull { it in productMap }
+                            ?: productMap.keys.firstOrNull()
+                    } else {
+                        group.productIds.firstOrNull { it in productMap }
+                    }
+                    val slots = selectedGroupSlots[group.id]
+                    val isDiscreteSlots =
+                        group.quantity >= 1.0 && group.quantity <= 6.0 && group.quantity % 1.0 == 0.0
+                    if (isDiscreteSlots && !slots.isNullOrEmpty()) {
+                        val count = group.quantity.toInt()
+                        for (i in 0 until count) {
+                            val chosenId = slots.getOrNull(i) ?: fallbackId
+                            val product = chosenId?.let { productMap[it] } ?: continue
+                            val mult = if (product.saleWeight) 10 else 1
+                            add(
+                                OrderItem(
+                                    productId = product.id,
+                                    barcode = product.id,
+                                    branch = product.branch,
+                                    article = product.article,
+                                    unitPrice = product.price.toDouble(),
+                                    quantity = 1f,
+                                    subtotal = product.price.toDouble() * mult,
+                                    unitCost = product.cost.toDouble(),
+                                    saleWeight = product.saleWeight
+                                )
+                            )
+                        }
+                    } else {
+                        val chosenId = slots?.firstOrNull() ?: fallbackId
+                        val product = chosenId?.let { productMap[it] } ?: return@forEach
+                        val qty = group.quantity.coerceAtLeast(0.001)
+                        val mult = if (product.saleWeight) 10 else 1
+                        add(
+                            OrderItem(
+                                productId = product.id,
+                                barcode = product.id,
+                                branch = product.branch,
+                                article = product.article,
+                                unitPrice = product.price.toDouble(),
+                                quantity = qty.toFloat(),
+                                subtotal = product.price.toDouble() * qty * mult,
+                                unitCost = product.cost.toDouble(),
+                                saleWeight = product.saleWeight
+                            )
+                        )
+                    }
+                }
+            } else {
+                promotion.productIds.forEach { pid ->
+                    val product = productMap[pid] ?: return@forEach
+                    val qty = PromotionFinancialsCalculator.getPromotionQuantity(promotion, pid)
+                    val mult = if (product.saleWeight) 10 else 1
+                    add(
+                        OrderItem(
+                            productId = product.id,
+                            barcode = product.id,
+                            branch = product.branch,
+                            article = product.article,
+                            unitPrice = product.price.toDouble(),
+                            quantity = qty.toFloat(),
+                            subtotal = product.price.toDouble() * qty * mult,
+                            unitCost = product.cost.toDouble(),
+                            saleWeight = product.saleWeight
+                        )
+                    )
+                }
+            }
+        }
+
+        if (itemsToAdd.isEmpty()) {
+            _state.update { it.copy(message = "No se encontraron productos activos para esta promoción.") }
+            return
+        }
+
+        val allPromos = (current.promotions + extraPromotions).distinctBy(Promotion::id)
+        updatePricing(current.draft, current.draft.items + itemsToAdd, current.products, allPromos)
+        _state.update {
+            it.copy(
+                overlay = OrderOverlay.None,
+                message = "Promoción \"${promotion.name}\" agregada al pedido."
+            )
+        }
+    }
+
+    fun saveQuickPromotion(
+        promotion: Promotion,
+        applyToDraft: Boolean,
+        importedFromDraft: Boolean
+    ) {
+        viewModelScope.launch {
+            try {
+                val now = System.currentTimeMillis()
+                val toSave = promotion.copy(
+                    id = "",
+                    active = now <= promotion.endAt,
+                    createdAt = now,
+                    updatedAt = now
+                )
+                promotionRepository.save(toSave)
+                if (applyToDraft && !importedFromDraft) {
+                    applyPromotionToDraft(toSave, extraPromotions = listOf(toSave))
+                } else {
+                    _state.update {
+                        it.copy(
+                            overlay = OrderOverlay.None,
+                            message = if (applyToDraft) {
+                                "Promoción \"${toSave.name}\" guardada y aplicada al pedido."
+                            } else {
+                                "Promoción \"${toSave.name}\" guardada."
+                            }
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(message = "No se pudo guardar la promoción: ${e.message}")
+                }
             }
         }
     }

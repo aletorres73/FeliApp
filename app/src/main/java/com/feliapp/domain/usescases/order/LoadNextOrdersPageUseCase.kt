@@ -14,7 +14,4 @@ class LoadNextOrdersPageUseCase @Inject constructor(
     }
 
     fun resetPagination() = repository.resetPagination()
-
-    suspend fun updateOrder(id: String, orderModel: OrderModel) =
-        repository.updateOrder(id, orderModel)
 }

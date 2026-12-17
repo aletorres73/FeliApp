@@ -297,6 +297,7 @@ class ProductService @Inject constructor(firebaseService: FirebaseService) {
                     productUpdates["precio"] = parentProduct.price
                     productUpdates["costo"] = parentProduct.cost
                     productUpdates["ganancia"] = parentProduct.gains
+                    productUpdates["costChangeSource"] = "MANUAL"
                     transaction.update(parentRef, mapOf("isParent" to true, "updatedAt" to now))
                 }
 
@@ -379,7 +380,14 @@ class ProductService @Inject constructor(firebaseService: FirebaseService) {
         if (current.pricingReviewPending != updated.pricingReviewPending) {
             put("pricingReviewPending", updated.pricingReviewPending)
         }
+        resolveCostChangeSource(current, updated)?.let { put("costChangeSource", it) }
         if (current.imageUrl != updated.imageUrl) put("imageUrl", updated.imageUrl)
+        if (current.isEssential != updated.isEssential) put("isEssential", updated.isEssential)
+        val currentMinStock = current.minStock?.takeIf { it > 0.0 }
+        val updatedMinStock = updated.minStock?.takeIf { it > 0.0 }
+        if (hasDoubleMoneyDelta(currentMinStock, updatedMinStock)) {
+            put("minStock", updatedMinStock)
+        }
     }.toMutableMap()
 
     private fun parentSynchronizationUpdates(
@@ -393,6 +401,7 @@ class ProductService @Inject constructor(firebaseService: FirebaseService) {
         if (current.pricingReviewPending != updated.pricingReviewPending) {
             put("pricingReviewPending", updated.pricingReviewPending)
         }
+        resolveCostChangeSource(current, updated)?.let { put("costChangeSource", it) }
         if (current.unitsPerBulk != updated.unitsPerBulk) put("unitsPerBulk", updated.unitsPerBulk)
         if (hasDoubleMoneyDelta(current.bulkCost, updated.bulkCost)) put(
             "bulkCost",
@@ -432,4 +441,10 @@ class ProductService @Inject constructor(firebaseService: FirebaseService) {
         awaitClose { listener.remove() }
     }
 
+}
+
+internal fun resolveCostChangeSource(current: Product, updated: Product): String? = when {
+    current.pricingReviewPending && !updated.pricingReviewPending -> "REVIEW"
+    abs(updated.cost - current.cost) > 0.009f -> "MANUAL"
+    else -> null
 }

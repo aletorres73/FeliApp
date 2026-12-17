@@ -38,9 +38,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.feliapp.domain.model.customers.isAnonymous
+import com.feliapp.domain.model.finance.TreasuryAccountOption
 import com.feliapp.domain.model.order.OrderPayStatus
 import com.feliapp.domain.model.order.PaymentMethod
 import com.feliapp.domain.model.order.PaymentType
+import com.feliapp.domain.model.order.normalizeOrderDeliveryStatus
+import com.feliapp.ui.screens.finance.TreasuryAccountChipRow
+import com.feliapp.ui.screens.finance.defaultAccountIdForType
 import com.feliapp.ui.viewmodel.OrderViewModel
 import kotlinx.coroutines.launch
 
@@ -49,6 +53,9 @@ import kotlinx.coroutines.launch
 fun AddPayedBottomSheet(
     overlay: OrderViewModel.OrderOverlay.ConfirmOrder,
     clearOverlay: () -> Unit,
+    accounts: List<TreasuryAccountOption> = emptyList(),
+    deliveryStatus: String = overlay.draft.deliveryStatus,
+    onDeliveryStatusChange: (String) -> Unit = {},
     commitOrder: (status: OrderPayStatus, amountPaid: Double, paymentMethod: List<PaymentMethod>?) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
@@ -62,6 +69,12 @@ fun AddPayedBottomSheet(
 
     var cashInput by remember { mutableStateOf(safeTotal.toString()) }
     var transferInput by remember { mutableStateOf("0") }
+    var cashAccountId by remember(accounts) {
+        mutableStateOf(defaultAccountIdForType(accounts, PaymentType.CASH))
+    }
+    var transferAccountId by remember(accounts) {
+        mutableStateOf(defaultAccountIdForType(accounts, PaymentType.TRANSFER))
+    }
 
     // 2. Lógica de Reseteo (Equivalente al useEffect de React)
     // Usamos LaunchedEffect para reaccionar al cambio de modo
@@ -116,6 +129,30 @@ fun AddPayedBottomSheet(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Text(text = "Finalizar Venta", style = MaterialTheme.typography.headlineSmall)
+
+            val currentDelivery = normalizeOrderDeliveryStatus(deliveryStatus)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    "DELIVERED" to "Entregar ahora",
+                    "PENDING" to "Pendiente de retiro"
+                ).forEach { (statusValue, label) ->
+                    InputChip(
+                        modifier = Modifier.weight(1f),
+                        selected = currentDelivery == statusValue,
+                        onClick = { onDeliveryStatusChange(statusValue) },
+                        label = {
+                            Text(
+                                label,
+                                modifier = Modifier.fillMaxWidth(),
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    )
+                }
+            }
 
             // Selector de Modo de Pago (Tabs)
             Row(
@@ -173,6 +210,23 @@ fun AddPayedBottomSheet(
                 }
             }
 
+            if (activeMode == "CASH" || activeMode == "MIXED") {
+                TreasuryAccountChipRow(
+                    label = "Cuenta de efectivo",
+                    accounts = accounts,
+                    selectedAccountId = cashAccountId,
+                    onSelect = { cashAccountId = it }
+                )
+            }
+            if (activeMode == "TRANSFER" || activeMode == "MIXED") {
+                TreasuryAccountChipRow(
+                    label = "Cuenta de transferencia",
+                    accounts = accounts,
+                    selectedAccountId = transferAccountId,
+                    onSelect = { transferAccountId = it }
+                )
+            }
+
             // Resumen de Pago (Caja de Estilo React)
             Column(
                 modifier = Modifier
@@ -223,7 +277,11 @@ fun AddPayedBottomSheet(
                         methods.add(
                             PaymentMethod(
                                 type = PaymentType.CASH,
-                                amount = actualCashAmount
+                                amount = actualCashAmount,
+                                accountId = cashAccountId ?: defaultAccountIdForType(
+                                    accounts,
+                                    PaymentType.CASH
+                                )
                             )
                         )
                     }
@@ -231,7 +289,11 @@ fun AddPayedBottomSheet(
                         methods.add(
                             PaymentMethod(
                                 type = PaymentType.TRANSFER,
-                                amount = appliedTransfer
+                                amount = appliedTransfer,
+                                accountId = transferAccountId ?: defaultAccountIdForType(
+                                    accounts,
+                                    PaymentType.TRANSFER
+                                )
                             )
                         )
                     }

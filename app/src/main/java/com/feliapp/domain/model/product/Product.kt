@@ -45,7 +45,9 @@ data class Product(
     val parentId: String? = null,
     val stockLinked: Boolean = false,
     val conversionFactor: Double? = null,
-    val imageUrl: String? = null
+    val imageUrl: String? = null,
+    val isEssential: Boolean = false,
+    val minStock: Double? = null
 )
 
 fun Product.isValidForCreate(): Boolean {
@@ -93,7 +95,9 @@ fun Product.toRemote() = RemoteProduct(
     parentId = parentId,
     stockLinked = stockLinked,
     conversionFactor = conversionFactor,
-    imageUrl = imageUrl
+    imageUrl = imageUrl,
+    isEssential = isEssential,
+    minStock = minStock?.takeIf { it > 0.0 }
 )
 
 enum class ExpirationState {
@@ -143,8 +147,9 @@ fun Product.stockLevel(
     remote: StockLevelRemote = StockLevelRemote(),
     settings: RotationSettings? = null
 ): StockLevel {
-    val lWeight = settings?.lowWeight ?: remote.lowWeight
-    val lStock = settings?.lowStock ?: remote.lowStock
+    val customMin = minStock?.takeIf { it > 0.0 }
+    val lWeight = customMin?.toFloat() ?: settings?.lowWeight ?: remote.lowWeight
+    val lStock = customMin?.toInt() ?: settings?.lowStock ?: remote.lowStock
 
     return if (saleWeight) {
         when {
@@ -155,7 +160,7 @@ fun Product.stockLevel(
     } else {
         when {
             stock <= 0 -> StockLevel.CRITICAL
-            stock <= lStock -> StockLevel.LOW
+            stock.toDouble() <= (customMin ?: lStock.toDouble()) -> StockLevel.LOW
             else -> StockLevel.OK
         }
     }

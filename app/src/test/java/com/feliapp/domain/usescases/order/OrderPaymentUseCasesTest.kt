@@ -7,6 +7,7 @@ import com.feliapp.domain.model.customers.AnonymousCustomer
 import com.feliapp.domain.model.customers.Customer
 import com.feliapp.domain.model.customers.CustomerTransaction
 import com.feliapp.domain.model.order.OrderDraft
+import com.feliapp.domain.model.order.OrderItem
 import com.feliapp.domain.model.order.OrderModel
 import com.feliapp.domain.model.order.OrderPayStatus
 import com.feliapp.domain.model.order.OrderQueryConfig
@@ -41,7 +42,6 @@ class OrderPaymentUseCasesTest {
         ): Page<OrderModel> =
             Page(emptyList(), false)
 
-        override suspend fun updateOrder(id: String, orderModel: OrderModel): Boolean = true
         override fun resetPagination() = Unit
         override suspend fun getRecentSalesByProduct(daysHistory: Int): Map<String, Float> =
             emptyMap()
@@ -197,16 +197,56 @@ class OrderPaymentUseCasesTest {
 
             // Pago parcial en cliente registrado => permitido con transacción SALE
             val client = Customer(id = "7", name = "Lucia")
+            val itemDraft = draft.copy(
+                customer = client,
+                items = listOf(
+                    OrderItem(
+                        productId = "p1",
+                        article = "Yerba",
+                        unitPrice = 500.0,
+                        quantity = 2f,
+                        subtotal = 1000.0,
+                        unitCost = 350.0,
+                        saleWeight = false
+                    )
+                )
+            )
             assertTrue(
                 commitUseCase(
-                    draft = draft.copy(customer = client),
+                    draft = itemDraft,
                     payStatus = OrderPayStatus.PENDING,
                     customerPayment = 400.0,
                     customer = client,
                     paymentMethod = listOf(PaymentMethod(PaymentType.CASH, 400.0))
                 )
             )
+            val committedOrder = draftRepo.committedOrder!!
+            assertEquals(400.0, committedOrder.initialPayed!!, 0.001)
+            assertEquals(
+                listOf(PaymentMethod(PaymentType.CASH, 400.0)),
+                committedOrder.initialPaymentMethod
+            )
+            assertEquals("DELIVERED", committedOrder.deliveryStatus)
+            assertNotNull(committedOrder.deliveredAt)
+            assertEquals(2f, committedOrder.items.single().deliveredQuantity!!, 0.001f)
+            assertEquals(350.0, committedOrder.items.single().unitCost!!, 0.001)
             assertNotNull(draftRepo.committedTransaction)
             assertEquals(600.0, draftRepo.committedTransaction!!.debt!!, 0.001)
+
+            // Orden pendiente de retiro => deliveredAt nulo y deliveredQuantity = 0
+            val pendingDeliveryDraft = itemDraft.copy(deliveryStatus = "PENDING")
+            assertTrue(
+                commitUseCase(
+                    draft = pendingDeliveryDraft,
+                    payStatus = OrderPayStatus.PAID,
+                    customerPayment = 1000.0,
+                    customer = client,
+                    paymentMethod = listOf(PaymentMethod(PaymentType.CASH, 1000.0))
+                )
+            )
+            val pendingOrder = draftRepo.committedOrder!!
+            assertEquals("PENDING", pendingOrder.deliveryStatus)
+            assertNull(pendingOrder.deliveredAt)
+            assertEquals(0f, pendingOrder.items.single().deliveredQuantity!!, 0.001f)
         }
 }

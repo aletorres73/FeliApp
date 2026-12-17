@@ -1,4 +1,4 @@
-package com.feliapp.data.service
+﻿package com.feliapp.data.service
 
 import android.util.Log
 import com.feliapp.data.remote.RemoteOrder
@@ -10,6 +10,8 @@ import com.feliapp.domain.model.customers.isAnonymousCustomerId
 import com.feliapp.domain.model.finance.BALANCE_EPSILON
 import com.feliapp.domain.model.finance.mergePaymentMethods
 import com.feliapp.domain.model.order.AppliedPromotion
+import com.feliapp.domain.model.order.OrderCreditNote
+import com.feliapp.domain.model.order.OrderCreditNoteItem
 import com.feliapp.domain.model.order.OrderItem
 import com.feliapp.domain.model.order.OrderItemPricing
 import com.feliapp.domain.model.order.OrderModel
@@ -22,6 +24,8 @@ import com.feliapp.domain.model.order.PaymentMethod
 import com.feliapp.domain.model.order.PaymentType
 import com.feliapp.domain.model.order.PromotionComponent
 import com.feliapp.domain.model.order.PromotionSnapshot
+import com.feliapp.domain.model.order.calculateCancellationBalanceImpact
+import com.feliapp.domain.model.order.calculateOrderDeliveryProgress
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
@@ -36,36 +40,19 @@ import javax.inject.Singleton
 
 @Singleton
 class OrderService @Inject constructor(
-    firebaseService: FirebaseService
+    firebaseService: FirebaseService,
+    private val treasuryAccountResolver: TreasuryAccountResolver
 ) {
     companion object {
         const val COLLECTION_ORDERS = "orders"
         const val COLLECTION_TRANSACTIONS = "customers_transactions"
         const val COLLECTION_CUSTOMERS = "customers"
+        const val COLLECTION_PRODUCTS = "products"
+        const val COLLECTION_TREASURY_MOVEMENTS = "treasury_movements"
         private const val PAGE_SIZE = 20
     }
 
     private val db = firebaseService.getFirebaseService()
-
-    suspend fun updateOrder(docId: String, order: RemoteOrder): Boolean {
-        return try {
-            db.collection(COLLECTION_ORDERS)
-                .document(docId)
-                .update(
-                    mapOf(
-                        "status" to order.status.name,
-                        "payStatus" to order.payStatus.name,
-                        "payed" to order.payed,
-                        "paymentMethod" to order.paymentMethod
-                    )
-                )
-                .await()
-            true
-        } catch (e: Exception) {
-            Log.e("FeliAppOnly", "OrderService --- update order failed", e)
-            false
-        }
-    }
 
     private fun assertValidAnonymousPayment(order: RemoteOrder) {
         if (
@@ -78,13 +65,35 @@ class OrderService @Inject constructor(
         }
     }
 
+    private suspend fun prepareOrderForCommit(
+        orderRefId: String,
+        order: RemoteOrder
+    ): Pair<RemoteOrder, List<PaymentMethod>?> {
+        val resolvedPayments = treasuryAccountResolver.attachDefaultAccounts(order.paymentMethod)
+        val resolvedInitialPayments = treasuryAccountResolver.attachDefaultAccounts(
+            order.initialPaymentMethod ?: order.paymentMethod
+        )
+        val orderToWrite = order.copy(
+            docId = orderRefId,
+            paymentMethod = resolvedPayments,
+            initialPayed = order.initialPayed ?: order.payed,
+            initialPaymentMethod = resolvedInitialPayments,
+            deliveryStatus = order.deliveryStatus ?: "DELIVERED",
+            deliveredAt = order.deliveredAt ?: order.createdAt
+        )
+        return orderToWrite to resolvedPayments
+    }
+
     suspend fun commitOrder(order: RemoteOrder): Boolean {
         return try {
             assertValidAnonymousPayment(order)
-            db.collection(COLLECTION_ORDERS)
-                .document()
-                .set(order)
-                .await()
+            val orderRef = if (order.docId.isNotBlank()) {
+                db.collection(COLLECTION_ORDERS).document(order.docId)
+            } else {
+                db.collection(COLLECTION_ORDERS).document()
+            }
+            val (orderToWrite, _) = prepareOrderForCommit(orderRef.id, order)
+            orderRef.set(orderToWrite).await()
             Log.i("FeliAppOnly", "Order Service --- commit order success")
             true
 
@@ -100,26 +109,43 @@ class OrderService @Inject constructor(
     ): Boolean {
         return try {
             assertValidAnonymousPayment(order)
+            val orderRef = if (order.docId.isNotBlank()) {
+                db.collection(COLLECTION_ORDERS).document(order.docId)
+            } else {
+                db.collection(COLLECTION_ORDERS).document()
+            }
+            val (orderToWrite, resolvedPayments) = prepareOrderForCommit(orderRef.id, order)
             val batch = db.batch()
+            batch.set(orderRef, orderToWrite)
 
-            // Referencia para la nueva orden (generamos ID automático)
-            val orderRef = db.collection(COLLECTION_ORDERS).document()
-            batch.set(orderRef, order)
+            val cleanClientId = orderToWrite.client?.trim()?.takeUnless(::isAnonymousCustomerId)
 
-            // Si hay transacción de cliente, la agregamos al mismo batch
             transaction?.let {
-                val transRef = db.collection(COLLECTION_TRANSACTIONS).document()
-                batch.set(transRef, it.toFirestoreData(orderId = orderRef.id))
+                val resolvedTx = it.copy(paymentMethod = resolvedPayments)
+                val transRef =
+                    db.collection(COLLECTION_TRANSACTIONS).document("sale-${orderRef.id}")
+                batch.set(transRef, resolvedTx.toFirestoreData(orderId = orderRef.id))
 
-                // TAMBIÉN actualizamos el saldo en el perfil del cliente
-                if (it.clientId != null) {
-                    val customerRef = db.collection(COLLECTION_CUSTOMERS).document(it.clientId)
+                if (it.clientId != null && it.clientId != cleanClientId) {
+                    val txCustomerRef = db.collection(COLLECTION_CUSTOMERS).document(it.clientId)
                     batch.update(
-                        customerRef,
+                        txCustomerRef,
                         "currentBalance",
                         FieldValue.increment(it.debt ?: 0.0)
                     )
                 }
+            }
+
+            if (cleanClientId != null) {
+                val customerRef = db.collection(COLLECTION_CUSTOMERS).document(cleanClientId)
+                val customerUpdates = mutableMapOf<String, Any>(
+                    "lastPurchaseDate" to orderToWrite.createdAt
+                )
+                if (transaction?.clientId == cleanClientId) {
+                    customerUpdates["currentBalance"] =
+                        FieldValue.increment(transaction.debt ?: 0.0)
+                }
+                batch.update(customerRef, customerUpdates)
             }
 
             batch.commit().await()
@@ -139,6 +165,8 @@ class OrderService @Inject constructor(
         if (order.docId.isBlank() || (amountPaid <= 0.0 && discountAmount <= 0.0)) return false
 
         return try {
+            val incomingBase = transaction?.paymentMethod ?: order.paymentMethod
+            val resolvedIncoming = treasuryAccountResolver.attachDefaultAccounts(incomingBase)
             val orderRef = db.collection(COLLECTION_ORDERS).document(order.docId)
             val customerRef = transaction?.clientId?.let {
                 db.collection(COLLECTION_CUSTOMERS).document(it)
@@ -199,8 +227,7 @@ class OrderService @Inject constructor(
                     orderSnapshot.get("paymentMethod"),
                     currentPayed
                 )
-                val incomingMethods = transaction?.paymentMethod ?: order.paymentMethod
-                val mergedMethods = mergePaymentMethods(existingMethods, incomingMethods)
+                val mergedMethods = mergePaymentMethods(existingMethods, resolvedIncoming)
                 val orderUpdates = mutableMapOf<String, Any?>(
                     "payed" to newPayed,
                     "payStatus" to if (newPayed >= newTotal - 0.001) {
@@ -208,7 +235,7 @@ class OrderService @Inject constructor(
                     } else {
                         OrderPayStatus.PENDING.name
                     },
-                    "paymentMethod" to mergedMethods
+                    "paymentMethod" to mergedMethods.map { it.toFirestoreMap() }
                 )
 
                 if (appliedDiscount > 0.0) {
@@ -247,7 +274,8 @@ class OrderService @Inject constructor(
                         transaction.copy(
                             amount = appliedAmount,
                             balanceAfter = balanceAfter,
-                            discount = appliedDiscount.takeIf { it > 0.0 }
+                            discount = appliedDiscount.takeIf { it > 0.0 },
+                            paymentMethod = resolvedIncoming
                         ).toFirestoreData(orderId = order.docId)
                     )
                 }
@@ -257,6 +285,554 @@ class OrderService @Inject constructor(
             Log.e("FeliAppOnly", "Error al procesar pago de orden", e)
             false
         }
+    }
+
+    suspend fun cancelOrder(
+        orderDocId: String,
+        reason: String,
+        returnStock: Boolean,
+        depositDisposition: String?
+    ): Boolean {
+        val cleanReason = reason.trim()
+        if (orderDocId.isBlank() || cleanReason.isBlank()) return false
+
+        return try {
+            val orderRef = db.collection(COLLECTION_ORDERS).document(orderDocId)
+            db.runTransaction { tx ->
+                val orderSnap = tx.get(orderRef)
+                check(orderSnap.exists()) { "Orden no encontrada." }
+
+                val statusStr = orderSnap.getString("status")?.uppercase()
+                check(statusStr != OrderStatus.CANCELLED.name) { "La orden ya se encuentra anulada." }
+
+                val total = orderSnap.get("total").asDouble() ?: 0.0
+                val payed = orderSnap.get("payed").asDouble() ?: 0.0
+                val payStatusStr = orderSnap.getString("payStatus")?.uppercase()
+                val isPaid =
+                    payStatusStr == OrderPayStatus.PAID.name || (total > 0.0 && payed >= total)
+                check(!isPaid) {
+                    "Solo se pueden anular órdenes pendientes de cobro. Usá Nota de Crédito para órdenes cobradas."
+                }
+
+                val stockWasDeducted = statusStr == OrderStatus.CONFIRMED.name
+                val rawItems = orderSnap.get("items") as? List<*>
+                val itemsToRestore = if (returnStock && stockWasDeducted && rawItems != null) {
+                    rawItems.mapNotNull { raw ->
+                        val map = raw as? Map<*, *> ?: return@mapNotNull null
+                        val pid = (map["productId"] as? String).orEmpty()
+                        val qty = map["quantity"].asDouble() ?: 0.0
+                        pid to qty
+                    }
+                } else emptyList()
+
+                val productReads = readProductsToRestoreInTx(tx, itemsToRestore)
+
+                val cleanClientId =
+                    (orderSnap.getString("client") ?: orderSnap.getString("clientId"))
+                        ?.trim()
+                        .orEmpty()
+                val hasCustomer = cleanClientId.isNotEmpty() && cleanClientId != "0"
+                val customerRef = if (hasCustomer) {
+                    db.collection(COLLECTION_CUSTOMERS).document(cleanClientId)
+                } else null
+                val customerSnap = customerRef?.let { tx.get(it) }
+
+                val now = System.currentTimeMillis()
+                val didReturnStock = applyProductsRestoreInTx(tx, productReads, now)
+
+                val effectiveDepositDisposition = if (payed > 0.0) {
+                    depositDisposition?.trim()?.uppercase()
+                        ?.takeIf { it == "CREDIT" || it == "REFUNDED" }
+                        ?: "REFUNDED"
+                } else null
+
+                if (customerRef != null && customerSnap != null && customerSnap.exists()) {
+                    val prevBalance = customerSnap.get("currentBalance").asDouble() ?: 0.0
+                    val impact = calculateCancellationBalanceImpact(
+                        orderTotal = total,
+                        orderPayed = payed,
+                        depositDisposition = effectiveDepositDisposition
+                    )
+                    val newBalance =
+                        kotlin.math.round((prevBalance - impact.totalBalanceReduction) * 100.0) / 100.0
+                    tx.update(customerRef, "currentBalance", newBalance)
+
+                    val orderLabel = orderSnap.get("id")?.toString() ?: orderDocId
+                    val depositText = if (payed > 0.0) {
+                        if (effectiveDepositDisposition == "CREDIT") " · Seña acreditada a favor"
+                        else " · Seña devuelta al cliente"
+                    } else ""
+                    val stockText =
+                        if (didReturnStock) " · Stock devuelto" else " · Sin devolución de stock"
+
+                    val transRef = db.collection(COLLECTION_TRANSACTIONS).document()
+                    tx.set(
+                        transRef,
+                        mapOf(
+                            "clientId" to cleanClientId,
+                            "orderId" to orderDocId,
+                            "type" to TransactionType.CANCEL.name,
+                            "amount" to impact.totalBalanceReduction,
+                            "debt" to 0.0,
+                            "balanceAfter" to newBalance,
+                            "createdAt" to now,
+                            "paymentMethod" to null,
+                            "note" to "Anulación orden #$orderLabel: $cleanReason$stockText$depositText"
+                        )
+                    )
+                }
+
+                if (payed > 0.0 && effectiveDepositDisposition == "CREDIT") {
+                    val rawMethods = orderSnap.get("paymentMethod") as? List<*>
+                    val firstAccountId = rawMethods
+                        ?.mapNotNull { (it as? Map<*, *>)?.get("accountId") as? String }
+                        ?.firstOrNull { it.isNotBlank() }
+                    val mvRef = db.collection(COLLECTION_TREASURY_MOVEMENTS).document()
+                    val orderLabel = orderSnap.get("id")?.toString() ?: orderDocId
+                    tx.set(
+                        mvRef,
+                        mapOf(
+                            "id" to mvRef.id,
+                            "type" to "CUSTOMER_CREDIT_DEPOSIT",
+                            "amount" to kotlin.math.round(payed * 100.0) / 100.0,
+                            "direction" to "IN",
+                            "accountId" to firstAccountId,
+                            "orderId" to orderDocId,
+                            "createdAt" to now,
+                            "note" to "Seña retenida de orden anulada #$orderLabel",
+                            "voided" to false
+                        )
+                    )
+                }
+
+                tx.update(
+                    orderRef,
+                    mapOf(
+                        "status" to OrderStatus.CANCELLED.name,
+                        "cancelledAt" to now,
+                        "cancelReason" to cleanReason,
+                        "stockReturned" to didReturnStock,
+                        "depositDisposition" to effectiveDepositDisposition,
+                        "updatedAt" to now
+                    )
+                )
+                true
+            }.await()
+        } catch (e: Exception) {
+            Log.e("FeliAppOnly", "Error al anular orden $orderDocId", e)
+            false
+        }
+    }
+
+    suspend fun updateOrderDelivery(
+        orderDocId: String,
+        deliveredQuantitiesByIndex: List<Double>
+    ): Boolean {
+        if (orderDocId.isBlank()) return false
+        return try {
+            val orderRef = db.collection(COLLECTION_ORDERS).document(orderDocId)
+            db.runTransaction { tx ->
+                val orderSnap = tx.get(orderRef)
+                check(orderSnap.exists()) { "Orden no encontrada." }
+                check(orderSnap.getString("status")?.uppercase() != OrderStatus.CANCELLED.name) {
+                    "No se puede modificar el retiro de una orden anulada."
+                }
+
+                val rawItems = (orderSnap.get("items") as? List<*>).orEmpty()
+                val updatedRawItems = rawItems.mapIndexedNotNull { idx, raw ->
+                    val map = raw as? Map<*, *> ?: return@mapIndexedNotNull null
+                    val qty = (map["quantity"].asDouble() ?: 0.0).coerceAtLeast(0.0)
+                    val requested = deliveredQuantitiesByIndex.getOrNull(idx)
+                        ?: map["deliveredQuantity"].asDouble()
+                        ?: 0.0
+                    val safeReq = if (requested.isFinite()) requested else 0.0
+                    val clamped = safeReq.coerceIn(0.0, qty)
+                    buildMap<String, Any?> {
+                        map.forEach { (k, v) ->
+                            val key = k as? String ?: return@forEach
+                            put(key, v)
+                        }
+                        put("deliveredQuantity", clamped)
+                    }
+                }
+
+                val domainItems = updatedRawItems.map { mapToOrderItem(it) }
+                val progress = calculateOrderDeliveryProgress(
+                    items = domainItems,
+                    deliveryStatus = orderSnap.getString("deliveryStatus")
+                )
+                val now = System.currentTimeMillis()
+                tx.update(
+                    orderRef,
+                    mapOf(
+                        "items" to updatedRawItems,
+                        "deliveryStatus" to progress.nextDeliveryStatus,
+                        "deliveredAt" to if (progress.isFullyDelivered) now else null,
+                        "updatedAt" to now
+                    )
+                )
+                true
+            }.await()
+        } catch (e: Exception) {
+            Log.e("FeliAppOnly", "Error al actualizar entrega de orden $orderDocId", e)
+            false
+        }
+    }
+
+    suspend fun createOrderCreditNote(
+        orderDocId: String,
+        clientId: String?,
+        amount: Double,
+        reason: String,
+        returnStock: Boolean,
+        returnedItems: List<OrderCreditNoteItem>,
+        refundDisposition: String = "CREDIT",
+        refundAccountId: String? = null,
+        reopenPayment: Boolean = false
+    ): Boolean {
+        val cleanReason = reason.trim()
+        val safeAmount = (kotlin.math.round(amount * 100.0) / 100.0).coerceAtLeast(0.0)
+        val disposition =
+            if (refundDisposition.uppercase() == "CASH_REFUND") "CASH_REFUND" else "CREDIT"
+        if (orderDocId.isBlank() || cleanReason.isBlank()) return false
+        if (disposition == "CASH_REFUND" && safeAmount > 0.0 && refundAccountId.isNullOrBlank()) return false
+
+        return try {
+            val orderRef = db.collection(COLLECTION_ORDERS).document(orderDocId)
+            db.runTransaction { tx ->
+                val orderSnap = tx.get(orderRef)
+                check(orderSnap.exists()) { "Orden no encontrada." }
+                val statusStr = orderSnap.getString("status")?.uppercase()
+                check(statusStr != OrderStatus.CANCELLED.name) {
+                    "No se puede emitir nota de crédito sobre una orden anulada."
+                }
+
+                val stockWasDeducted = statusStr == OrderStatus.CONFIRMED.name
+                val normalizedReturned = if (returnStock) {
+                    returnedItems.mapNotNull { item ->
+                        val qty = item.quantity.coerceAtLeast(0.0)
+                        if (qty <= 0.0 || item.productId.isBlank()) null
+                        else item.copy(quantity = qty)
+                    }
+                } else emptyList()
+
+                val productReads = if (returnStock && stockWasDeducted) {
+                    readProductsToRestoreInTx(
+                        tx,
+                        normalizedReturned.map { it.productId to it.quantity }
+                    )
+                } else emptyList()
+
+                val willReturnStock = productReads.isNotEmpty()
+                val shouldReopenPayment = reopenPayment &&
+                        disposition == "CASH_REFUND" &&
+                        !willReturnStock &&
+                        safeAmount > 0.0
+
+                val cleanClientId = (clientId?.takeIf(String::isNotBlank)
+                    ?: orderSnap.getString("client")
+                    ?: orderSnap.getString("clientId"))?.trim().orEmpty()
+                val hasCustomer = cleanClientId.isNotEmpty() && cleanClientId != "0"
+                if (disposition == "CREDIT" && safeAmount > 0.0 && !hasCustomer) {
+                    throw IllegalStateException("Seleccioná un cliente registrado para acreditar el saldo a favor.")
+                }
+
+                val customerRef =
+                    if ((disposition == "CREDIT" || shouldReopenPayment) && hasCustomer) {
+                        db.collection(COLLECTION_CUSTOMERS).document(cleanClientId)
+                    } else null
+                val customerSnap = customerRef?.let { tx.get(it) }
+
+                val now = System.currentTimeMillis()
+                val didReturnStock = applyProductsRestoreInTx(tx, productReads, now)
+                val orderLabel = orderSnap.get("id")?.toString() ?: orderDocId
+                val currentPayed = orderSnap.get("payed").asDouble() ?: 0.0
+                val orderTotal = orderSnap.get("total").asDouble() ?: 0.0
+                val reopenedAmount = if (shouldReopenPayment && !didReturnStock) {
+                    kotlin.math.round(minOf(currentPayed, safeAmount) * 100.0) / 100.0
+                } else 0.0
+
+                if (disposition == "CREDIT" && customerRef != null && customerSnap != null && customerSnap.exists() && safeAmount > 0.0) {
+                    val prevBalance = customerSnap.get("currentBalance").asDouble() ?: 0.0
+                    val newBalance = kotlin.math.round((prevBalance - safeAmount) * 100.0) / 100.0
+                    tx.update(customerRef, "currentBalance", newBalance)
+
+                    val transRef = db.collection(COLLECTION_TRANSACTIONS).document()
+                    tx.set(
+                        transRef,
+                        mapOf(
+                            "clientId" to cleanClientId,
+                            "orderId" to orderDocId,
+                            "type" to TransactionType.CREDIT_NOTE.name,
+                            "amount" to safeAmount,
+                            "debt" to 0.0,
+                            "balanceAfter" to newBalance,
+                            "createdAt" to now,
+                            "paymentMethod" to null,
+                            "note" to "Nota de crédito / Cambio orden #$orderLabel: $cleanReason"
+                        )
+                    )
+                } else if (disposition == "CASH_REFUND" && safeAmount > 0.0 && !refundAccountId.isNullOrBlank()) {
+                    val mvRef = db.collection(COLLECTION_TREASURY_MOVEMENTS).document()
+                    tx.set(
+                        mvRef,
+                        mapOf(
+                            "id" to mvRef.id,
+                            "type" to "ORDER_REFUND",
+                            "amount" to safeAmount,
+                            "direction" to "OUT",
+                            "accountId" to refundAccountId,
+                            "orderId" to orderDocId,
+                            "createdAt" to now,
+                            "note" to "Reintegro Nota de Crédito orden #$orderLabel: $cleanReason",
+                            "voided" to false
+                        )
+                    )
+
+                    if (reopenedAmount > 0.0 && customerRef != null && customerSnap != null && customerSnap.exists()) {
+                        val prevBalance = customerSnap.get("currentBalance").asDouble() ?: 0.0
+                        val newBalance =
+                            kotlin.math.round((prevBalance + reopenedAmount) * 100.0) / 100.0
+                        tx.update(customerRef, "currentBalance", newBalance)
+
+                        val transRef = db.collection(COLLECTION_TRANSACTIONS).document()
+                        tx.set(
+                            transRef,
+                            mapOf(
+                                "clientId" to cleanClientId,
+                                "orderId" to orderDocId,
+                                "type" to TransactionType.PAYMENT_REOPEN.name,
+                                "amount" to 0.0,
+                                "debt" to reopenedAmount,
+                                "balanceAfter" to newBalance,
+                                "createdAt" to now,
+                                "paymentMethod" to null,
+                                "note" to "Saldo reabierto por Nota de Crédito orden #$orderLabel: $cleanReason"
+                            )
+                        )
+                    }
+                }
+
+                val existingNotes =
+                    ((orderSnap.get("creditNotes") as? List<*>) ?: emptyList<Any?>())
+                        .mapNotNull { it as? Map<*, *> }
+                val newNoteMap = mapOf(
+                    "id" to "nc-$now",
+                    "amount" to safeAmount,
+                    "reason" to cleanReason,
+                    "stockReturned" to didReturnStock,
+                    "returnedItems" to normalizedReturned.map {
+                        mapOf(
+                            "productId" to it.productId,
+                            "article" to it.article,
+                            "quantity" to it.quantity
+                        )
+                    },
+                    "clientId" to if (hasCustomer) cleanClientId else null,
+                    "refundDisposition" to disposition,
+                    "refundAccountId" to if (disposition == "CASH_REFUND") refundAccountId else null,
+                    "reopenedPayment" to (reopenedAmount > 0.0),
+                    "reopenedAmount" to if (reopenedAmount > 0.0) reopenedAmount else 0.0,
+                    "createdAt" to now
+                )
+
+                val orderUpdates = mutableMapOf<String, Any?>(
+                    "creditNotes" to (existingNotes + newNoteMap),
+                    "updatedAt" to now
+                )
+                if (reopenedAmount > 0.0) {
+                    val newPayed =
+                        (kotlin.math.round((currentPayed - reopenedAmount).coerceAtLeast(0.0) * 100.0) / 100.0)
+                    orderUpdates["payed"] = newPayed
+                    orderUpdates["payStatus"] = if (newPayed >= orderTotal) {
+                        OrderPayStatus.PAID.name
+                    } else {
+                        OrderPayStatus.PENDING.name
+                    }
+                }
+
+                tx.update(orderRef, orderUpdates)
+                true
+            }.await()
+        } catch (e: Exception) {
+            Log.e("FeliAppOnly", "Error al emitir nota de crédito en $orderDocId", e)
+            false
+        }
+    }
+
+    suspend fun reopenOrderPaymentFromCreditNote(
+        orderDocId: String,
+        creditNoteId: String
+    ): Boolean {
+        if (orderDocId.isBlank() || creditNoteId.isBlank()) return false
+        return try {
+            val orderRef = db.collection(COLLECTION_ORDERS).document(orderDocId)
+            db.runTransaction { tx ->
+                val orderSnap = tx.get(orderRef)
+                check(orderSnap.exists()) { "Orden no encontrada." }
+                check(orderSnap.getString("status")?.uppercase() != OrderStatus.CANCELLED.name) {
+                    "La orden está anulada."
+                }
+
+                val existingNotes =
+                    ((orderSnap.get("creditNotes") as? List<*>) ?: emptyList<Any?>())
+                        .mapNotNull { it as? Map<*, *> }
+                val noteIndex = existingNotes.indexOfFirst { (it["id"] as? String) == creditNoteId }
+                check(noteIndex >= 0) { "Nota de crédito no encontrada." }
+
+                val targetNote = existingNotes[noteIndex]
+                check((targetNote["refundDisposition"] as? String) == "CASH_REFUND") {
+                    "Solo se puede reabrir saldo en reintegros de caja."
+                }
+                check((targetNote["stockReturned"] as? Boolean) != true) {
+                    "La nota devolvió stock y no requiere reabrir cobro."
+                }
+                check((targetNote["reopenedPayment"] as? Boolean) != true) {
+                    "El saldo de esta nota ya fue reabierto."
+                }
+
+                val currentPayed = orderSnap.get("payed").asDouble() ?: 0.0
+                val orderTotal = orderSnap.get("total").asDouble() ?: 0.0
+                val noteAmount = targetNote["amount"].asDouble() ?: 0.0
+                val reopenedAmount = kotlin.math.round(
+                    minOf(
+                        currentPayed,
+                        noteAmount
+                    ).coerceAtLeast(0.0) * 100.0
+                ) / 100.0
+                check(reopenedAmount > 0.0) { "La orden no tiene monto cobrado para reabrir." }
+
+                val cleanClientId =
+                    (orderSnap.getString("client") ?: orderSnap.getString("clientId"))
+                        ?.trim().orEmpty()
+                val hasCustomer = cleanClientId.isNotEmpty() && cleanClientId != "0"
+                val customerRef = if (hasCustomer) {
+                    db.collection(COLLECTION_CUSTOMERS).document(cleanClientId)
+                } else null
+                val customerSnap = customerRef?.let { tx.get(it) }
+
+                val now = System.currentTimeMillis()
+                val orderLabel = orderSnap.get("id")?.toString() ?: orderDocId
+                val noteReason = (targetNote["reason"] as? String).orEmpty()
+
+                if (customerRef != null && customerSnap != null && customerSnap.exists()) {
+                    val prevBalance = customerSnap.get("currentBalance").asDouble() ?: 0.0
+                    val newBalance =
+                        kotlin.math.round((prevBalance + reopenedAmount) * 100.0) / 100.0
+                    tx.update(customerRef, "currentBalance", newBalance)
+
+                    val transRef = db.collection(COLLECTION_TRANSACTIONS).document()
+                    tx.set(
+                        transRef,
+                        mapOf(
+                            "clientId" to cleanClientId,
+                            "orderId" to orderDocId,
+                            "type" to TransactionType.PAYMENT_REOPEN.name,
+                            "amount" to 0.0,
+                            "debt" to reopenedAmount,
+                            "balanceAfter" to newBalance,
+                            "createdAt" to now,
+                            "paymentMethod" to null,
+                            "note" to "Saldo reabierto por Nota de Crédito orden #$orderLabel: $noteReason"
+                        )
+                    )
+                }
+
+                val updatedNotes = existingNotes.mapIndexed { idx, noteMap ->
+                    if (idx != noteIndex) noteMap
+                    else buildMap<String, Any?> {
+                        noteMap.forEach { (k, v) ->
+                            val key = k as? String ?: return@forEach
+                            put(key, v)
+                        }
+                        put("reopenedPayment", true)
+                        put("reopenedAmount", reopenedAmount)
+                    }
+                }
+                val newPayed =
+                    kotlin.math.round((currentPayed - reopenedAmount).coerceAtLeast(0.0) * 100.0) / 100.0
+                tx.update(
+                    orderRef,
+                    mapOf(
+                        "payed" to newPayed,
+                        "payStatus" to if (newPayed >= orderTotal) OrderPayStatus.PAID.name else OrderPayStatus.PENDING.name,
+                        "creditNotes" to updatedNotes,
+                        "updatedAt" to now
+                    )
+                )
+                true
+            }.await()
+        } catch (e: Exception) {
+            Log.e("FeliAppOnly", "Error al reabrir cobro por NC en $orderDocId", e)
+            false
+        }
+    }
+
+    private data class ProductRestoreRead(
+        val ref: com.google.firebase.firestore.DocumentReference,
+        val snapshot: DocumentSnapshot,
+        val qty: Double
+    )
+
+    private fun readProductsToRestoreInTx(
+        tx: com.google.firebase.firestore.Transaction,
+        items: List<Pair<String, Double>>
+    ): List<ProductRestoreRead> {
+        if (items.isEmpty()) return emptyList()
+        val qtyByProduct = linkedMapOf<String, Double>()
+        for ((rawPid, rawQty) in items) {
+            val pid = rawPid.trim()
+            if (pid.isEmpty() || pid.startsWith("MANUAL-") || rawQty <= 0.0 || !rawQty.isFinite()) continue
+            val summed = (qtyByProduct[pid] ?: 0.0) + rawQty
+            qtyByProduct[pid] = kotlin.math.round(summed * 1000.0) / 1000.0
+        }
+        return qtyByProduct.map { (pid, qty) ->
+            val ref = db.collection(COLLECTION_PRODUCTS).document(pid)
+            ProductRestoreRead(ref = ref, snapshot = tx.get(ref), qty = qty)
+        }
+    }
+
+    private fun applyProductsRestoreInTx(
+        tx: com.google.firebase.firestore.Transaction,
+        reads: List<ProductRestoreRead>,
+        now: Long
+    ): Boolean {
+        var didReturnStock = false
+        for (read in reads) {
+            if (!read.snapshot.exists()) continue
+            didReturnStock = true
+            val isWeight = read.snapshot.getBoolean("ventaPorPeso") == true
+            if (isWeight) {
+                val currentPeso = read.snapshot.get("peso").asDouble() ?: 0.0
+                val currentSold = read.snapshot.get("pesoVendido").asDouble() ?: 0.0
+                val nextPeso = kotlin.math.round((currentPeso + read.qty) * 1000.0) / 1000.0
+                val nextSold =
+                    kotlin.math.round((currentSold - read.qty).coerceAtLeast(0.0) * 1000.0) / 1000.0
+                tx.update(
+                    read.ref,
+                    mapOf(
+                        "peso" to nextPeso,
+                        "pesoVendido" to nextSold,
+                        "updatedAt" to now
+                    )
+                )
+            } else {
+                val currentStock = read.snapshot.get("stock").asDouble() ?: 0.0
+                val currentSold = read.snapshot.get("cantidadVendida").asDouble() ?: 0.0
+                val nextStock = kotlin.math.round(currentStock + read.qty).toLong()
+                val nextSold =
+                    kotlin.math.round((currentSold - read.qty).coerceAtLeast(0.0)).toLong()
+                tx.update(
+                    read.ref,
+                    mapOf(
+                        "stock" to nextStock,
+                        "cantidadVendida" to nextSold,
+                        "updatedAt" to now
+                    )
+                )
+            }
+        }
+        return didReturnStock
     }
 
     fun observeOrders(): Flow<List<OrderModel>> = callbackFlow {
@@ -469,7 +1045,42 @@ fun DocumentSnapshot.toDomain(): OrderModel {
             mapToOrderPricingSummary(dataMap["pricing"] as? Map<*, *>)
         } catch (e: Exception) {
             null
-        }
+        },
+        initialPayed = dataMap["initialPayed"].asDouble(),
+        initialPaymentMethod = parsePaymentMethods(
+            dataMap["initialPaymentMethod"],
+            dataMap["initialPayed"].asDouble() ?: payedAmount
+        ).takeIf { it.isNotEmpty() },
+        deliveryStatus = dataMap["deliveryStatus"] as? String,
+        deliveredAt = dataMap["deliveredAt"].asLong(),
+        cancelReason = dataMap["cancelReason"] as? String,
+        stockReturned = dataMap["stockReturned"] as? Boolean,
+        depositDisposition = dataMap["depositDisposition"] as? String,
+        creditNotes = (dataMap["creditNotes"] as? List<*>)?.mapNotNull { mapToCreditNote(it as? Map<*, *>) }
+    )
+}
+
+private fun mapToCreditNote(data: Map<*, *>?): OrderCreditNote? = data?.let {
+    val returned = (it["returnedItems"] as? List<*>)?.mapNotNull { item ->
+        val m = item as? Map<*, *> ?: return@mapNotNull null
+        OrderCreditNoteItem(
+            productId = m["productId"] as? String ?: "",
+            article = m["article"] as? String ?: "",
+            quantity = m["quantity"].asDouble() ?: 0.0
+        )
+    }.orEmpty()
+    OrderCreditNote(
+        id = it["id"] as? String ?: "",
+        amount = it["amount"].asDouble() ?: 0.0,
+        reason = it["reason"] as? String ?: "",
+        stockReturned = it["stockReturned"] as? Boolean ?: false,
+        returnedItems = returned,
+        clientId = it["clientId"] as? String,
+        refundDisposition = it["refundDisposition"] as? String ?: "CREDIT",
+        refundAccountId = it["refundAccountId"] as? String,
+        reopenedPayment = it["reopenedPayment"] as? Boolean ?: false,
+        reopenedAmount = it["reopenedAmount"].asDouble() ?: 0.0,
+        createdAt = it["createdAt"].asLong() ?: 0L
     )
 }
 
@@ -539,7 +1150,10 @@ private fun mapToOrderItem(data: Map<*, *>?): OrderItem {
             mapToOrderItemPricing(data["pricing"] as? Map<*, *>)
         } catch (e: Exception) {
             null
-        }
+        },
+        unitCost = data["unitCost"].asDouble(),
+        saleWeight = data["saleWeight"] as? Boolean,
+        deliveredQuantity = data["deliveredQuantity"].asDouble()?.toFloat()
     )
 }
 
@@ -617,7 +1231,8 @@ private fun parsePaymentMethods(rawPayment: Any?, fallbackPayed: Double): List<P
                 val map = item as? Map<*, *> ?: return@mapNotNull null
                 PaymentMethod(
                     type = stringToPaymentType(map["type"] as? String),
-                    amount = map["amount"].asDouble() ?: 0.0
+                    amount = map["amount"].asDouble() ?: 0.0,
+                    accountId = (map["accountId"] as? String)?.trim()?.takeIf(String::isNotEmpty)
                 )
             }
 
@@ -636,7 +1251,9 @@ private fun CustomerTransaction.toFirestoreData(orderId: String): Map<String, An
         "note" to note
     )
     clientId?.let { data["clientId"] = it }
-    paymentMethod?.let { data["paymentMethod"] = it }
+    paymentMethod?.let { methods ->
+        data["paymentMethod"] = methods.map { it.toFirestoreMap() }
+    }
     when (type) {
         TransactionType.SALE, TransactionType.PAYMENT_REOPEN -> {
             debt?.let { data["debt"] = it }
@@ -650,4 +1267,10 @@ private fun CustomerTransaction.toFirestoreData(orderId: String): Map<String, An
         TransactionType.EXIT -> Unit
     }
     return data
+}
+
+private fun PaymentMethod.toFirestoreMap(): Map<String, Any> = buildMap {
+    put("type", type.name)
+    put("amount", amount)
+    accountId?.trim()?.takeIf(String::isNotEmpty)?.let { put("accountId", it) }
 }

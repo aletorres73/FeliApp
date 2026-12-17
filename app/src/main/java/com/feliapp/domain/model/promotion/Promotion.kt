@@ -2,14 +2,14 @@ package com.feliapp.domain.model.promotion
 
 data class PromotionComboItem(
     val productId: String = "",
-    val quantity: Int = 1
+    val quantity: Double = 1.0
 )
 
 data class PromotionComboGroup(
     val id: String = "",
     val name: String = "",
     val productIds: List<String> = emptyList(),
-    val quantity: Int = 1,
+    val quantity: Double = 1.0,
     val acceptAnyProduct: Boolean = false
 )
 

@@ -1,6 +1,7 @@
 package com.feliapp.data.remote
 
 import com.feliapp.domain.model.order.AppliedPromotion
+import com.feliapp.domain.model.order.OrderCreditNote
 import com.feliapp.domain.model.order.OrderItem
 import com.feliapp.domain.model.order.OrderModel
 import com.feliapp.domain.model.order.OrderPayStatus
@@ -58,7 +59,15 @@ data class RemoteOrder(
     var promotionDiscount: Double? = null,
     var promotionSnapshot: List<PromotionSnapshot>? = null,
     var appliedPromotions: List<AppliedPromotion>? = null,
-    var pricing: OrderPricingSummary? = null
+    var pricing: OrderPricingSummary? = null,
+    var initialPayed: Double? = null,
+    var initialPaymentMethod: List<PaymentMethod>? = null,
+    var deliveryStatus: String? = null,
+    var deliveredAt: Long? = null,
+    var cancelReason: String? = null,
+    var stockReturned: Boolean? = null,
+    var depositDisposition: String? = null,
+    var creditNotes: List<OrderCreditNote>? = null
 )
 
 fun RemoteOrder.toDomain() = OrderModel(
@@ -81,5 +90,13 @@ fun RemoteOrder.toDomain() = OrderModel(
     promotionDiscount = promotionDiscount,
     promotionSnapshot = promotionSnapshot,
     appliedPromotions = appliedPromotions,
-    pricing = pricing
+    pricing = pricing,
+    initialPayed = initialPayed,
+    initialPaymentMethod = initialPaymentMethod,
+    deliveryStatus = deliveryStatus,
+    deliveredAt = deliveredAt,
+    cancelReason = cancelReason,
+    stockReturned = stockReturned,
+    depositDisposition = depositDisposition,
+    creditNotes = creditNotes
 )

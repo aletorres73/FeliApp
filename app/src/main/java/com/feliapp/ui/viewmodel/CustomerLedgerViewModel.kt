@@ -3,14 +3,19 @@ package com.feliapp.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.feliapp.domain.interfaces.CustomerRepositoryInterface
+import com.feliapp.domain.interfaces.OrderRepositoryInterface
 import com.feliapp.domain.model.customers.Customer
 import com.feliapp.domain.model.customers.CustomerProfileUpdate
+import com.feliapp.domain.model.finance.CustomerBalanceStatus
 import com.feliapp.domain.model.finance.CustomerLedger
 import com.feliapp.domain.model.finance.CustomerLedgerFilter
 import com.feliapp.domain.model.finance.CustomerLedgerSummary
 import com.feliapp.domain.model.finance.CustomerLedgerTransaction
+import com.feliapp.domain.model.finance.TreasuryAccountOption
 import com.feliapp.domain.model.finance.calculateLedgerSummary
 import com.feliapp.domain.model.finance.filterAndSortCustomersForLedger
+import com.feliapp.domain.model.finance.getCustomerBalanceStatus
+import com.feliapp.domain.model.order.OrderCreditNoteItem
 import com.feliapp.domain.model.order.OrderModel
 import com.feliapp.domain.model.order.PaymentMethod
 import com.feliapp.domain.usescases.order.PayOrderUseCase
@@ -40,7 +45,8 @@ sealed interface CustomerLedgerEvent {
 @HiltViewModel
 class CustomerLedgerViewModel @Inject constructor(
     private val customerRepository: CustomerRepositoryInterface,
-    private val payOrderUseCase: PayOrderUseCase
+    private val payOrderUseCase: PayOrderUseCase,
+    private val orderRepository: OrderRepositoryInterface
 ) : ViewModel() {
 
     companion object {
@@ -65,7 +71,12 @@ class CustomerLedgerViewModel @Inject constructor(
         val customersError: String? = null,
         val isLoadingLedger: Boolean = false,
         val ledgerError: String? = null,
-        val isActionInProgress: Boolean = false
+        val isActionInProgress: Boolean = false,
+        val shareBalanceOrders: List<OrderModel> = emptyList(),
+        val shareBalanceHasMore: Boolean = false,
+        val isLoadingShareBalance: Boolean = false,
+        val shareBalanceWarning: String? = null,
+        val treasuryAccounts: List<TreasuryAccountOption> = emptyList()
     ) {
         val isDetailView: Boolean get() = selectedCustomerId != null
     }
@@ -78,6 +89,7 @@ class CustomerLedgerViewModel @Inject constructor(
 
     private var customersJob: Job? = null
     private var ledgerJob: Job? = null
+    private var shareBalanceJob: Job? = null
 
     fun onEnterScreen(initialFilter: CustomerLedgerFilter? = null) {
         ledgerJob?.cancel()
@@ -104,6 +116,16 @@ class CustomerLedgerViewModel @Inject constructor(
             )
         }
         loadCustomers(forceRefresh = true)
+        loadTreasuryAccounts()
+    }
+
+    fun loadTreasuryAccounts() {
+        viewModelScope.launch {
+            runCatching { orderRepository.getTreasuryAccounts() }
+                .onSuccess { accounts ->
+                    _state.update { it.copy(treasuryAccounts = accounts) }
+                }
+        }
     }
 
     fun loadCustomers(forceRefresh: Boolean = false) {
@@ -170,6 +192,7 @@ class CustomerLedgerViewModel @Inject constructor(
 
     fun selectCustomer(customer: Customer) {
         val id = customer.id?.trim()?.takeIf(String::isNotEmpty) ?: return
+        shareBalanceJob?.cancel()
         _state.update {
             it.copy(
                 selectedCustomerId = id,
@@ -180,7 +203,11 @@ class CustomerLedgerViewModel @Inject constructor(
                 onlyPendingOrders = false,
                 ordersLimit = DEFAULT_PAGE_SIZE,
                 transactionsLimit = DEFAULT_PAGE_SIZE,
-                ledgerError = null
+                ledgerError = null,
+                shareBalanceOrders = emptyList(),
+                shareBalanceHasMore = false,
+                isLoadingShareBalance = false,
+                shareBalanceWarning = null
             )
         }
         loadCustomerLedger(
@@ -193,6 +220,7 @@ class CustomerLedgerViewModel @Inject constructor(
 
     fun backToCustomerList() {
         ledgerJob?.cancel()
+        shareBalanceJob?.cancel()
         _state.update {
             it.copy(
                 selectedCustomerId = null,
@@ -204,8 +232,75 @@ class CustomerLedgerViewModel @Inject constructor(
                 ordersLimit = DEFAULT_PAGE_SIZE,
                 transactionsLimit = DEFAULT_PAGE_SIZE,
                 isLoadingLedger = false,
-                ledgerError = null
+                ledgerError = null,
+                shareBalanceOrders = emptyList(),
+                shareBalanceHasMore = false,
+                isLoadingShareBalance = false,
+                shareBalanceWarning = null
             )
+        }
+    }
+
+    fun prepareBalanceShare() {
+        val current = _state.value
+        val customer = current.ledger?.customer ?: current.selectedCustomer ?: return
+        val isDebtor =
+            getCustomerBalanceStatus(customer.currentBalance) == CustomerBalanceStatus.DEBTOR
+        val ledger = current.ledger
+
+        shareBalanceJob?.cancel()
+
+        if (!isDebtor || (ledger != null && !ledger.hasMoreOrders)) {
+            _state.update {
+                it.copy(
+                    shareBalanceOrders = ledger?.orders.orEmpty(),
+                    shareBalanceHasMore = false,
+                    isLoadingShareBalance = false,
+                    shareBalanceWarning = null
+                )
+            }
+            return
+        }
+
+        _state.update {
+            it.copy(
+                shareBalanceOrders = ledger?.orders.orEmpty(),
+                shareBalanceHasMore = true,
+                isLoadingShareBalance = true,
+                shareBalanceWarning = null
+            )
+        }
+
+        shareBalanceJob = viewModelScope.launch {
+            try {
+                val result = customerRepository.getCustomerLedger(
+                    customer = customer,
+                    ordersLimit = 200,
+                    transactionsLimit = 1,
+                    onlyPending = true
+                )
+                _state.update { state ->
+                    if (state.selectedCustomerId != customer.id) return@update state
+                    state.copy(
+                        shareBalanceOrders = result.orders,
+                        shareBalanceHasMore = result.hasMoreOrders,
+                        isLoadingShareBalance = false,
+                        shareBalanceWarning = null
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _state.update { state ->
+                    if (state.selectedCustomerId != customer.id) return@update state
+                    state.copy(
+                        shareBalanceOrders = state.ledger?.orders.orEmpty(),
+                        shareBalanceHasMore = true,
+                        isLoadingShareBalance = false,
+                        shareBalanceWarning = "No se pudieron cargar todas las ventas pendientes; se muestran las ya visibles."
+                    )
+                }
+            }
         }
     }
 
@@ -450,6 +545,204 @@ class CustomerLedgerViewModel @Inject constructor(
                 )
             }
         }
+    }
+
+    fun cancelOrder(
+        order: OrderModel,
+        reason: String,
+        returnStock: Boolean,
+        depositDisposition: String?,
+        onSuccess: () -> Unit = {}
+    ) {
+        if (_state.value.isActionInProgress) return
+        viewModelScope.launch {
+            _state.update { it.copy(isActionInProgress = true) }
+            try {
+                val ok = orderRepository.cancelOrder(
+                    order.docId,
+                    reason,
+                    returnStock,
+                    depositDisposition
+                )
+                if (!ok) throw IllegalStateException("No se pudo anular la orden.")
+                refreshAfterOrderMutation(order, "Orden anulada correctamente.")
+                onSuccess()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(isActionInProgress = false) }
+                _events.emit(
+                    CustomerLedgerEvent.ShowError(
+                        e.message ?: "No se pudo anular la orden."
+                    )
+                )
+            }
+        }
+    }
+
+    fun editOrderInPos(
+        order: OrderModel,
+        depositDisposition: String?,
+        onLoaded: (OrderModel, Customer) -> Unit
+    ) {
+        if (_state.value.isActionInProgress) return
+        viewModelScope.launch {
+            _state.update { it.copy(isActionInProgress = true) }
+            try {
+                val ok = orderRepository.cancelOrder(
+                    orderDocId = order.docId,
+                    reason = "Reabierta para editar en POS",
+                    returnStock = true,
+                    depositDisposition = depositDisposition
+                )
+                if (!ok) throw IllegalStateException("No se pudo reabrir la orden para editar.")
+                val customer = _state.value.selectedCustomer ?: Customer(id = order.client)
+                refreshAfterOrderMutation(order, "Orden cargada en POS.")
+                onLoaded(order, customer)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(isActionInProgress = false) }
+                _events.emit(
+                    CustomerLedgerEvent.ShowError(
+                        e.message ?: "No se pudo reabrir la orden."
+                    )
+                )
+            }
+        }
+    }
+
+    fun updateOrderDelivery(
+        order: OrderModel,
+        deliveredQuantitiesByIndex: List<Double>,
+        onSuccess: () -> Unit = {}
+    ) {
+        if (_state.value.isActionInProgress) return
+        viewModelScope.launch {
+            _state.update { it.copy(isActionInProgress = true) }
+            try {
+                val ok =
+                    orderRepository.updateOrderDelivery(order.docId, deliveredQuantitiesByIndex)
+                if (!ok) throw IllegalStateException("No se pudo actualizar la entrega.")
+                refreshAfterOrderMutation(order, "Entrega actualizada.")
+                onSuccess()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(isActionInProgress = false) }
+                _events.emit(
+                    CustomerLedgerEvent.ShowError(
+                        e.message ?: "No se pudo actualizar la entrega."
+                    )
+                )
+            }
+        }
+    }
+
+    fun createOrderCreditNote(
+        order: OrderModel,
+        amount: Double,
+        reason: String,
+        returnStock: Boolean,
+        returnedItems: List<OrderCreditNoteItem>,
+        refundDisposition: String,
+        refundAccountId: String?,
+        reopenPayment: Boolean,
+        onSuccess: () -> Unit = {}
+    ) {
+        if (_state.value.isActionInProgress) return
+        viewModelScope.launch {
+            _state.update { it.copy(isActionInProgress = true) }
+            try {
+                val ok = orderRepository.createOrderCreditNote(
+                    orderDocId = order.docId,
+                    clientId = order.client,
+                    amount = amount,
+                    reason = reason,
+                    returnStock = returnStock,
+                    returnedItems = returnedItems,
+                    refundDisposition = refundDisposition,
+                    refundAccountId = refundAccountId,
+                    reopenPayment = reopenPayment
+                )
+                if (!ok) throw IllegalStateException("No se pudo registrar la nota de crédito.")
+                refreshAfterOrderMutation(order, "Nota de crédito registrada.")
+                onSuccess()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(isActionInProgress = false) }
+                _events.emit(
+                    CustomerLedgerEvent.ShowError(
+                        e.message ?: "No se pudo registrar la nota de crédito."
+                    )
+                )
+            }
+        }
+    }
+
+    fun reopenCreditNotePayment(
+        order: OrderModel,
+        creditNoteId: String,
+        onSuccess: () -> Unit = {}
+    ) {
+        if (_state.value.isActionInProgress) return
+        viewModelScope.launch {
+            _state.update { it.copy(isActionInProgress = true) }
+            try {
+                val ok = orderRepository.reopenOrderPaymentFromCreditNote(order.docId, creditNoteId)
+                if (!ok) throw IllegalStateException("No se pudo reabrir el saldo.")
+                refreshAfterOrderMutation(order, "Saldo reabierto.")
+                onSuccess()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(isActionInProgress = false) }
+                _events.emit(
+                    CustomerLedgerEvent.ShowError(
+                        e.message ?: "No se pudo reabrir el saldo."
+                    )
+                )
+            }
+        }
+    }
+
+    private suspend fun refreshAfterOrderMutation(order: OrderModel, successMessage: String) {
+        customerRepository.invalidateCache()
+        val updatedCustomers = customerRepository.getCustomers(forceRefresh = true)
+        val current = _state.value
+        val targetCustomerId = current.selectedCustomerId ?: order.client
+        val updatedSelected = targetCustomerId?.let { id ->
+            updatedCustomers.find { it.id == id }
+        } ?: current.selectedCustomer
+
+        val updatedLedger = updatedSelected?.let { customer ->
+            customerRepository.getCustomerLedger(
+                customer = customer,
+                ordersLimit = current.ordersLimit,
+                transactionsLimit = current.transactionsLimit,
+                onlyPending = current.onlyPendingOrders
+            )
+        }
+
+        _state.update { state ->
+            state.copy(
+                customers = updatedCustomers,
+                summary = calculateLedgerSummary(updatedCustomers),
+                displayedCustomers = filterAndSortCustomersForLedger(
+                    updatedCustomers,
+                    state.searchQuery,
+                    state.filter
+                ),
+                selectedCustomer = updatedSelected,
+                ledger = updatedLedger,
+                transactionsByOrderKey = updatedLedger?.let { groupTransactions(it.transactions) }
+                    ?: emptyMap(),
+                ledgerError = null,
+                isActionInProgress = false
+            )
+        }
+        _events.emit(CustomerLedgerEvent.ShowMessage(successMessage))
     }
 
     private fun loadCustomerLedger(
