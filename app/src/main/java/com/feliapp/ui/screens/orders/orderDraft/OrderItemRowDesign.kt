@@ -69,7 +69,9 @@ fun OrderItemRowDesign(item: OrderItem) {
                     style = style
                 )
                 val savings =
-                    (item.pricing?.volumeDiscount ?: 0.0) + (item.pricing?.promotionDiscount ?: 0.0)
+                    (item.pricing?.volumeDiscount ?: 0.0) +
+                            (item.pricing?.promotionDiscount ?: 0.0) +
+                            (item.pricing?.customerDiscount ?: item.customerDiscount ?: 0.0)
                 if (savings > 0.0) {
                     Text(
                         "-$${"%.2f".format(savings)}",

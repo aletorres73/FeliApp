@@ -14,6 +14,12 @@ data class OrderDraft(
     val promotionDiscount: Double = 0.0,
     val promotionSnapshot: List<PromotionSnapshot> = emptyList(),
     val appliedPromotions: List<AppliedPromotion> = emptyList(),
+    val pricingMode: String = "STANDARD",
+    val pricingModeOverride: String? = null,
+    val customerDiscount: Double = 0.0,
+    val customerDiscountPercent: Double = 0.0,
+    val stackWithPromotionsOverride: Boolean? = null,
+    val stackWithVolumePricesOverride: Boolean? = null,
     val pricing: OrderPricingSummary? = null,
     val deliveryStatus: String = "DELIVERED"
 )

@@ -12,6 +12,7 @@ data class OrderItem(
     val promotionId: String? = null,
     val promotionName: String? = null,
     val promotionDiscount: Double? = null,
+    val customerDiscount: Double? = null,
     val pricing: OrderItemPricing? = null,
     val unitCost: Double? = null,
     val saleWeight: Boolean? = null,

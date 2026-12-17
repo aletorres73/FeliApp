@@ -1,6 +1,9 @@
 package com.feliapp.domain.services
 
 import com.feliapp.domain.entities.toDoubleSafe
+import com.feliapp.domain.model.customers.CustomerPricingMode
+import com.feliapp.domain.model.customers.CustomerPricingPolicy
+import com.feliapp.domain.model.customers.normalizeDiscountPercent
 import com.feliapp.domain.model.order.AppliedPromotion
 import com.feliapp.domain.model.order.OrderItem
 import com.feliapp.domain.model.order.OrderItemPricing
@@ -40,34 +43,134 @@ class OrderPricingCalculator @Inject constructor() {
         products: List<Product>,
         promotions: List<Promotion>,
         manualDiscount: Double,
-        now: Long = System.currentTimeMillis()
+        now: Long = System.currentTimeMillis(),
+        customerPolicy: CustomerPricingPolicy = CustomerPricingPolicy()
     ): Result {
+        val pricingMode = CustomerPricingMode.normalize(customerPolicy.pricingMode)
+        val policy = if (pricingMode == CustomerPricingMode.INTERNAL_COST) {
+            CustomerPricingPolicy(
+                pricingMode = CustomerPricingMode.INTERNAL_COST,
+                discountPercent = 0.0,
+                stackWithPromotions = false,
+                stackWithVolumePrices = false
+            )
+        } else {
+            CustomerPricingPolicy(
+                pricingMode = CustomerPricingMode.STANDARD,
+                discountPercent = normalizeDiscountPercent(customerPolicy.discountPercent),
+                stackWithPromotions = customerPolicy.stackWithPromotions,
+                stackWithVolumePrices = customerPolicy.stackWithVolumePrices
+            )
+        }
+
         val productMap = products.associateBy(Product::id)
+        val promotionMap = promotions.associateBy(Promotion::id)
         val normalizedItems =
-            sourceItems.groupBy(OrderItem::productId).mapNotNull { (productId, lines) ->
-                val template = lines.first()
-                val quantity = lines.sumOf { it.quantity.toDouble() }.toFloat()
-                if (quantity <= 0f) return@mapNotNull null
-                val product = productMap[productId]
-                val unitPrice =
-                    product?.price?.toDouble() ?: template.originalPrice ?: template.unitPrice
-                template.copy(
-                    quantity = quantity,
-                    unitPrice = unitPrice,
-                    subtotal = roundMoney(quantity * unitPrice * (if (product?.saleWeight == true) 10 else 1)),
-                    originalPrice = product?.price?.toDouble() ?: template.originalPrice
-                    ?: template.unitPrice,
+            sourceItems.groupBy { it.productId.ifBlank { "${it.barcode}-${it.article}" } }
+                .mapNotNull { (_, lines) ->
+                    val template = lines.first()
+                    val quantity = lines.sumOf { it.quantity.toDouble() }.toFloat()
+                    if (quantity <= 0f) return@mapNotNull null
+                    val product = productMap[template.productId]
+                    val unitPrice =
+                        product?.price?.toDouble() ?: template.originalPrice ?: template.unitPrice
+                    val unitCost = resolveUnitCost(product, template, productMap)
+                    val isSaleWeight = product?.saleWeight ?: template.saleWeight
+                    val multiplier = if (isSaleWeight == true) 10 else 1
+                    template.copy(
+                        quantity = quantity,
+                        unitPrice = unitPrice,
+                        subtotal = roundMoney(quantity * unitPrice * multiplier),
+                        originalPrice = unitPrice,
+                        promotionId = null,
+                        promotionName = null,
+                        promotionDiscount = null,
+                        customerDiscount = null,
+                        pricing = null,
+                        unitCost = unitCost,
+                        saleWeight = isSaleWeight
+                    )
+                }
+
+        // --- MODO CONSUMO INTERNO (PRECIO AL COSTO EXACTO, SIN REDONDEO) ---
+        if (policy.pricingMode == CustomerPricingMode.INTERNAL_COST) {
+            val internalItems = normalizedItems.map { item ->
+                val product = productMap[item.productId]
+                val multiplier = if ((product?.saleWeight ?: item.saleWeight) == true) 10 else 1
+                val baseUnitPrice = item.originalPrice ?: item.unitPrice
+                val unitCost = roundMoney(resolveUnitCost(product, item, productMap))
+                val finalSubtotal = roundMoney(item.quantity.toDouble() * unitCost * multiplier)
+                item.copy(
+                    originalPrice = baseUnitPrice,
+                    unitPrice = unitCost,
+                    unitCost = unitCost,
+                    subtotal = finalSubtotal,
                     promotionId = null,
                     promotionName = null,
                     promotionDiscount = null,
-                    pricing = null,
-                    unitCost = template.unitCost ?: product?.cost?.toDouble(),
-                    saleWeight = template.saleWeight ?: product?.saleWeight
+                    customerDiscount = null,
+                    pricing = OrderItemPricing(
+                        baseUnitPrice = baseUnitPrice,
+                        volumeUnitPrice = unitCost,
+                        finalUnitPrice = unitCost,
+                        quantity = item.quantity.toDouble(),
+                        baseSubtotal = finalSubtotal,
+                        volumeDiscount = 0.0,
+                        promotionDiscount = 0.0,
+                        customerDiscount = 0.0,
+                        finalSubtotal = finalSubtotal
+                    )
                 )
             }
 
+            val grossSubtotal = roundMoney(internalItems.sumOf(OrderItem::subtotal))
+            val safeManualDiscount = roundMoney(manualDiscount.coerceIn(0.0, grossSubtotal))
+            val totalBeforeRounding = roundMoney(grossSubtotal - safeManualDiscount)
+            val rounding = OrderRounding(
+                mode = "NONE",
+                beforeRounding = totalBeforeRounding,
+                adjustment = 0.0,
+                finalTotal = totalBeforeRounding
+            )
+            val summary = OrderPricingSummary(
+                pricingMode = CustomerPricingMode.INTERNAL_COST,
+                grossSubtotal = grossSubtotal,
+                volumeDiscount = 0.0,
+                promotionDiscount = 0.0,
+                customerDiscount = 0.0,
+                customerDiscountPercent = 0.0,
+                stackWithPromotions = false,
+                stackWithVolumePrices = false,
+                manualDiscount = safeManualDiscount,
+                totalBeforeRounding = totalBeforeRounding,
+                rounding = rounding,
+                total = totalBeforeRounding
+            )
+            return Result(internalItems, summary, emptyList())
+        }
+
         val volumePricedItems = normalizedItems.flatMap { item ->
-            val product = productMap[item.productId] ?: return@flatMap listOf(item)
+            val product = productMap[item.productId]
+            if (product == null) {
+                val multiplier = if (item.saleWeight == true) 10 else 1
+                val baseUnitPrice = item.originalPrice ?: item.unitPrice
+                val baseSubtotal = roundMoney(item.quantity.toDouble() * baseUnitPrice * multiplier)
+                return@flatMap listOf(
+                    item.copy(
+                        pricing = OrderItemPricing(
+                            baseUnitPrice = baseUnitPrice,
+                            volumeUnitPrice = baseUnitPrice,
+                            finalUnitPrice = baseUnitPrice,
+                            quantity = item.quantity.toDouble(),
+                            baseSubtotal = baseSubtotal,
+                            volumeDiscount = 0.0,
+                            promotionDiscount = 0.0,
+                            customerDiscount = 0.0,
+                            finalSubtotal = baseSubtotal
+                        )
+                    )
+                )
+            }
             val multiplier = if (product.saleWeight) 10 else 1
             val baseUnitPrice = product.price.toDouble()
             val volumeUnitPrice = getVolumeUnitPrice(product, item.quantity.toDouble())
@@ -104,6 +207,7 @@ class OrderPricingCalculator @Inject constructor() {
                 promotionId = promotionResult?.promotion?.id?.takeIf { discount > 0.0 },
                 promotionName = promotionResult?.promotion?.name?.takeIf { discount > 0.0 },
                 promotionDiscount = discount.takeIf { it > 0.0 },
+                customerDiscount = null,
                 pricing = OrderItemPricing(
                     baseUnitPrice = baseUnitPrice,
                     volumeUnitPrice = volumeUnitPrice,
@@ -112,6 +216,7 @@ class OrderPricingCalculator @Inject constructor() {
                     baseSubtotal = roundMoney(baseSubtotal * (quantity / item.quantity)),
                     volumeDiscount = roundMoney((baseSubtotal - volumeSubtotal) * (quantity / item.quantity)),
                     promotionDiscount = discount,
+                    customerDiscount = 0.0,
                     finalSubtotal = finalSubtotal
                 )
             )
@@ -135,9 +240,9 @@ class OrderPricingCalculator @Inject constructor() {
 
         val comboPricedItems =
             applyBestComboPromotions(volumePricedItems, products, promotions, now)
-        val items = comboPricedItems.map { item ->
+        val standardItems = comboPricedItems.map { item ->
             val product = productMap[item.productId]
-            val multiplier = if (product?.saleWeight == true) 10 else 1
+            val multiplier = if ((product?.saleWeight ?: item.saleWeight) == true) 10 else 1
             val previousPricing = item.pricing
             val volumeSubtotal = previousPricing?.finalSubtotal ?: item.subtotal
             val finalSubtotal = roundMoney(item.subtotal)
@@ -157,14 +262,27 @@ class OrderPricingCalculator @Inject constructor() {
             )
         }
 
+        val items = if (policy.discountPercent > 0.0) {
+            applyCustomerDiscountPolicy(
+                standardItems = standardItems,
+                productMap = productMap,
+                promotionMap = promotionMap,
+                promotions = promotions,
+                now = now,
+                policy = policy
+            )
+        } else {
+            standardItems
+        }
+
         val grossSubtotal = roundMoney(items.sumOf { it.pricing?.baseSubtotal ?: it.subtotal })
         val volumeDiscount = roundMoney(items.sumOf { it.pricing?.volumeDiscount ?: 0.0 })
         val promotionDiscount = roundMoney(items.sumOf { it.pricing?.promotionDiscount ?: 0.0 })
-        val safeManualDiscount = roundMoney(
-            manualDiscount.coerceAtLeast(0.0)
-                .coerceAtMost((grossSubtotal - volumeDiscount - promotionDiscount).coerceAtLeast(0.0))
-        )
-        val totalBeforeRounding = roundMoney(items.sumOf(OrderItem::subtotal) - safeManualDiscount)
+        val customerDiscount =
+            roundMoney(items.sumOf { it.pricing?.customerDiscount ?: it.customerDiscount ?: 0.0 })
+        val itemsSubtotal = roundMoney(items.sumOf(OrderItem::subtotal))
+        val safeManualDiscount = roundMoney(manualDiscount.coerceIn(0.0, itemsSubtotal))
+        val totalBeforeRounding = roundMoney(itemsSubtotal - safeManualDiscount)
         val total = kotlin.math.floor(totalBeforeRounding / 10.0 + 0.5) * 10.0
         val rounding = OrderRounding(
             mode = "NEAREST_10",
@@ -173,9 +291,14 @@ class OrderPricingCalculator @Inject constructor() {
             finalTotal = total
         )
         val summary = OrderPricingSummary(
+            pricingMode = CustomerPricingMode.STANDARD,
             grossSubtotal = grossSubtotal,
             volumeDiscount = volumeDiscount,
             promotionDiscount = promotionDiscount,
+            customerDiscount = customerDiscount,
+            customerDiscountPercent = policy.discountPercent,
+            stackWithPromotions = policy.stackWithPromotions,
+            stackWithVolumePrices = policy.stackWithVolumePrices,
             manualDiscount = safeManualDiscount,
             totalBeforeRounding = totalBeforeRounding,
             rounding = rounding,
@@ -183,6 +306,343 @@ class OrderPricingCalculator @Inject constructor() {
         )
 
         return Result(items, summary, getAppliedPromotions(items, promotions))
+    }
+
+    private fun resolveUnitCost(
+        product: Product?,
+        item: OrderItem,
+        productMap: Map<String, Product>
+    ): Double {
+        if (product != null) {
+            val directCost = product.cost.toDouble()
+            if (directCost > 0.0) return directCost
+            if (!product.parentId.isNullOrBlank()) {
+                val parentCost = productMap[product.parentId]?.cost?.toDouble() ?: 0.0
+                if (parentCost > 0.0) {
+                    return roundMoney(parentCost * (product.conversionFactor ?: 1.0))
+                }
+            }
+            if (product.isCombo && product.comboComponents.isNotEmpty()) {
+                val comboCost = product.comboComponents.sumOf { comp ->
+                    val compCost = productMap[comp.productId]?.cost?.toDouble() ?: 0.0
+                    compCost * comp.quantity
+                }
+                if (comboCost > 0.0) return roundMoney(comboCost)
+            }
+        }
+        return (item.unitCost ?: 0.0).coerceAtLeast(0.0)
+    }
+
+    private fun applyCustomerDiscountUnitPrice(
+        referenceUnitPrice: Double,
+        discountPercent: Double,
+        unitCost: Double
+    ): Double {
+        if (discountPercent <= 0.0 || referenceUnitPrice <= 0.0) return roundMoney(
+            referenceUnitPrice
+        )
+        if (unitCost > 0.0 && referenceUnitPrice <= unitCost) return roundMoney(referenceUnitPrice)
+        val proposed = roundMoney(referenceUnitPrice * (1.0 - discountPercent / 100.0))
+        return if (unitCost > 0.0) roundMoney(maxOf(unitCost, proposed)) else proposed
+    }
+
+    private fun buildNonPromoCustomerItem(
+        item: OrderItem,
+        baseUnitPrice: Double,
+        volumeUnitPrice: Double,
+        unitCost: Double,
+        multiplier: Int,
+        discountPercent: Double,
+        stackWithVolumePrices: Boolean
+    ): OrderItem {
+        val qty = item.quantity.toDouble()
+        val baseSubtotal = roundMoney(qty * baseUnitPrice * multiplier)
+        val volumeApplies = volumeUnitPrice < baseUnitPrice
+
+        if (stackWithVolumePrices) {
+            val finalUnitPrice =
+                applyCustomerDiscountUnitPrice(volumeUnitPrice, discountPercent, unitCost)
+            val volumeSubtotal = roundMoney(qty * volumeUnitPrice * multiplier)
+            val finalSubtotal = roundMoney(qty * finalUnitPrice * multiplier)
+            val volumeDiscount = roundMoney((baseSubtotal - volumeSubtotal).coerceAtLeast(0.0))
+            val customerDiscount = roundMoney((volumeSubtotal - finalSubtotal).coerceAtLeast(0.0))
+            return item.copy(
+                originalPrice = baseUnitPrice,
+                unitPrice = finalUnitPrice,
+                unitCost = unitCost,
+                subtotal = finalSubtotal,
+                promotionId = null,
+                promotionName = null,
+                promotionDiscount = null,
+                customerDiscount = customerDiscount.takeIf { it > 0.0 },
+                pricing = OrderItemPricing(
+                    baseUnitPrice = baseUnitPrice,
+                    volumeUnitPrice = volumeUnitPrice,
+                    finalUnitPrice = finalUnitPrice,
+                    quantity = qty,
+                    baseSubtotal = baseSubtotal,
+                    volumeDiscount = volumeDiscount,
+                    promotionDiscount = 0.0,
+                    customerDiscount = customerDiscount,
+                    finalSubtotal = finalSubtotal
+                )
+            )
+        }
+
+        val customerOnBaseUnitPrice =
+            applyCustomerDiscountUnitPrice(baseUnitPrice, discountPercent, unitCost)
+        val useCustomerOverVolume = !volumeApplies || customerOnBaseUnitPrice < volumeUnitPrice
+
+        if (useCustomerOverVolume) {
+            val finalSubtotal = roundMoney(qty * customerOnBaseUnitPrice * multiplier)
+            val customerDiscount = roundMoney((baseSubtotal - finalSubtotal).coerceAtLeast(0.0))
+            return item.copy(
+                originalPrice = baseUnitPrice,
+                unitPrice = customerOnBaseUnitPrice,
+                unitCost = unitCost,
+                subtotal = finalSubtotal,
+                promotionId = null,
+                promotionName = null,
+                promotionDiscount = null,
+                customerDiscount = customerDiscount.takeIf { it > 0.0 },
+                pricing = OrderItemPricing(
+                    baseUnitPrice = baseUnitPrice,
+                    volumeUnitPrice = baseUnitPrice,
+                    finalUnitPrice = customerOnBaseUnitPrice,
+                    quantity = qty,
+                    baseSubtotal = baseSubtotal,
+                    volumeDiscount = 0.0,
+                    promotionDiscount = 0.0,
+                    customerDiscount = customerDiscount,
+                    finalSubtotal = finalSubtotal
+                )
+            )
+        }
+
+        val finalSubtotal = roundMoney(qty * volumeUnitPrice * multiplier)
+        val volumeDiscount = roundMoney((baseSubtotal - finalSubtotal).coerceAtLeast(0.0))
+        return item.copy(
+            originalPrice = baseUnitPrice,
+            unitPrice = volumeUnitPrice,
+            unitCost = unitCost,
+            subtotal = finalSubtotal,
+            promotionId = null,
+            promotionName = null,
+            promotionDiscount = null,
+            customerDiscount = null,
+            pricing = OrderItemPricing(
+                baseUnitPrice = baseUnitPrice,
+                volumeUnitPrice = volumeUnitPrice,
+                finalUnitPrice = volumeUnitPrice,
+                quantity = qty,
+                baseSubtotal = baseSubtotal,
+                volumeDiscount = volumeDiscount,
+                promotionDiscount = 0.0,
+                customerDiscount = 0.0,
+                finalSubtotal = finalSubtotal
+            )
+        )
+    }
+
+    private fun applyCustomerDiscountPolicy(
+        standardItems: List<OrderItem>,
+        productMap: Map<String, Product>,
+        promotionMap: Map<String, Promotion>,
+        promotions: List<Promotion>,
+        now: Long,
+        policy: CustomerPricingPolicy
+    ): List<OrderItem> {
+        val comboIdsToDrop = mutableSetOf<String>()
+        if (!policy.stackWithPromotions) {
+            val comboLinesById = standardItems
+                .filter { !it.promotionId.isNullOrBlank() && promotionMap[it.promotionId]?.type == "COMBO" }
+                .groupBy { it.promotionId!! }
+
+            comboLinesById.forEach { (promoId, comboLines) ->
+                val comboSubtotal = roundMoney(comboLines.sumOf(OrderItem::subtotal))
+                val customerAltSubtotal = roundMoney(comboLines.sumOf { line ->
+                    val product = productMap[line.productId]
+                    val multiplier = if ((product?.saleWeight ?: line.saleWeight) == true) 10 else 1
+                    val baseUnitPrice =
+                        line.pricing?.baseUnitPrice ?: line.originalPrice ?: line.unitPrice
+                    val volumeUnitPrice = line.pricing?.volumeUnitPrice ?: baseUnitPrice
+                    val unitCost = resolveUnitCost(product, line, productMap)
+                    buildNonPromoCustomerItem(
+                        item = line,
+                        baseUnitPrice = baseUnitPrice,
+                        volumeUnitPrice = volumeUnitPrice,
+                        unitCost = unitCost,
+                        multiplier = multiplier,
+                        discountPercent = policy.discountPercent,
+                        stackWithVolumePrices = policy.stackWithVolumePrices
+                    ).subtotal
+                })
+                if (customerAltSubtotal < comboSubtotal) {
+                    comboIdsToDrop.add(promoId)
+                }
+            }
+        }
+
+        val adjusted = standardItems.map { item ->
+            val product = productMap[item.productId]
+            val multiplier = if ((product?.saleWeight ?: item.saleWeight) == true) 10 else 1
+            val baseUnitPrice = item.pricing?.baseUnitPrice ?: item.originalPrice ?: item.unitPrice
+            val volumeUnitPrice = item.pricing?.volumeUnitPrice ?: baseUnitPrice
+            val unitCost = resolveUnitCost(product, item, productMap)
+            val nonPromoAlt = buildNonPromoCustomerItem(
+                item = item,
+                baseUnitPrice = baseUnitPrice,
+                volumeUnitPrice = volumeUnitPrice,
+                unitCost = unitCost,
+                multiplier = multiplier,
+                discountPercent = policy.discountPercent,
+                stackWithVolumePrices = policy.stackWithVolumePrices
+            )
+
+            val promoId = item.promotionId
+            if (promoId.isNullOrBlank()) {
+                return@map nonPromoAlt
+            }
+
+            val isCombo = promotionMap[promoId]?.type == "COMBO"
+            if (!policy.stackWithPromotions) {
+                return@map if (isCombo) {
+                    if (promoId in comboIdsToDrop) nonPromoAlt else item
+                } else {
+                    if (nonPromoAlt.subtotal < item.subtotal) nonPromoAlt else item
+                }
+            }
+
+            val hasVolumeDiscount = (item.pricing?.volumeDiscount ?: 0.0) > 0.0
+            if (!policy.stackWithVolumePrices && hasVolumeDiscount) {
+                if (!isCombo && product != null) {
+                    val basePromo = getBestPromotionForProduct(
+                        product = product,
+                        basePrice = baseUnitPrice,
+                        quantity = item.quantity.toDouble(),
+                        promotions = promotions,
+                        now = now
+                    )
+                    if (basePromo != null) {
+                        val promoOnBaseUnit = basePromo.unitPrice
+                        val stackedUnit = applyCustomerDiscountUnitPrice(
+                            promoOnBaseUnit,
+                            policy.discountPercent,
+                            unitCost
+                        )
+                        val qty = item.quantity.toDouble()
+                        val promoOnBaseSubtotal = roundMoney(qty * promoOnBaseUnit * multiplier)
+                        val stackedSubtotal = roundMoney(qty * stackedUnit * multiplier)
+                        val promoDisc =
+                            roundMoney(
+                                ((baseUnitPrice - promoOnBaseUnit) * qty * multiplier).coerceAtLeast(
+                                    0.0
+                                )
+                            )
+                        val custDisc =
+                            roundMoney((promoOnBaseSubtotal - stackedSubtotal).coerceAtLeast(0.0))
+                        val candidate = if (stackedSubtotal <= nonPromoAlt.subtotal) {
+                            item.copy(
+                                originalPrice = baseUnitPrice,
+                                unitPrice = stackedUnit,
+                                unitCost = unitCost,
+                                subtotal = stackedSubtotal,
+                                promotionId = basePromo.promotion.id,
+                                promotionName = basePromo.promotion.name,
+                                promotionDiscount = promoDisc.takeIf { it > 0.0 },
+                                customerDiscount = custDisc.takeIf { it > 0.0 },
+                                pricing = OrderItemPricing(
+                                    baseUnitPrice = baseUnitPrice,
+                                    volumeUnitPrice = baseUnitPrice,
+                                    finalUnitPrice = stackedUnit,
+                                    quantity = qty,
+                                    baseSubtotal = roundMoney(qty * baseUnitPrice * multiplier),
+                                    volumeDiscount = 0.0,
+                                    promotionDiscount = promoDisc,
+                                    customerDiscount = custDisc,
+                                    finalSubtotal = stackedSubtotal
+                                )
+                            )
+                        } else {
+                            nonPromoAlt
+                        }
+                        return@map if (candidate.subtotal < item.subtotal) candidate else item
+                    }
+                }
+                return@map if (nonPromoAlt.subtotal < item.subtotal) nonPromoAlt else item
+            }
+
+            val prevSubtotal = roundMoney(item.subtotal)
+            val stackedUnit = applyCustomerDiscountUnitPrice(
+                item.unitPrice,
+                policy.discountPercent,
+                unitCost
+            )
+            val finalSubtotal = roundMoney(item.quantity.toDouble() * stackedUnit * multiplier)
+            val addedCustomerDiscount =
+                roundMoney((prevSubtotal - finalSubtotal).coerceAtLeast(0.0))
+            if (addedCustomerDiscount <= 0.0) {
+                return@map item
+            }
+
+            val prevPricing = item.pricing
+            item.copy(
+                unitPrice = stackedUnit,
+                unitCost = unitCost,
+                subtotal = finalSubtotal,
+                customerDiscount = addedCustomerDiscount,
+                pricing = prevPricing?.copy(
+                    finalUnitPrice = stackedUnit,
+                    customerDiscount = roundMoney(prevPricing.customerDiscount + addedCustomerDiscount),
+                    finalSubtotal = finalSubtotal
+                )
+            )
+        }
+
+        return mergeUnpromotedDuplicateLines(adjusted)
+    }
+
+    private fun mergeUnpromotedDuplicateLines(items: List<OrderItem>): List<OrderItem> {
+        val result = mutableListOf<OrderItem>()
+        val indexByKey = mutableMapOf<String, Int>()
+
+        for (item in items) {
+            if (!item.promotionId.isNullOrBlank()) {
+                result.add(item)
+                continue
+            }
+            val baseKey = item.productId.ifBlank { "${item.barcode}-${item.article}" }
+            val key = "$baseKey::${item.unitPrice}"
+            val existingIdx = indexByKey[key]
+            if (existingIdx == null) {
+                indexByKey[key] = result.size
+                result.add(item)
+                continue
+            }
+            val existing = result[existingIdx]
+            val mergedQty = (existing.quantity.toDouble() + item.quantity.toDouble()).toFloat()
+            val mergedSubtotal = roundMoney(existing.subtotal + item.subtotal)
+            val mergedCustDisc =
+                roundMoney((existing.customerDiscount ?: 0.0) + (item.customerDiscount ?: 0.0))
+            val prevPricing = existing.pricing
+            val itemPricing = item.pricing
+            result[existingIdx] = existing.copy(
+                quantity = mergedQty,
+                subtotal = mergedSubtotal,
+                customerDiscount = mergedCustDisc.takeIf { it > 0.0 },
+                pricing = if (prevPricing != null && itemPricing != null) {
+                    prevPricing.copy(
+                        quantity = mergedQty.toDouble(),
+                        baseSubtotal = roundMoney(prevPricing.baseSubtotal + itemPricing.baseSubtotal),
+                        volumeDiscount = roundMoney(prevPricing.volumeDiscount + itemPricing.volumeDiscount),
+                        promotionDiscount = roundMoney(prevPricing.promotionDiscount + itemPricing.promotionDiscount),
+                        customerDiscount = roundMoney(prevPricing.customerDiscount + itemPricing.customerDiscount),
+                        finalSubtotal = mergedSubtotal
+                    )
+                } else existing.pricing
+            )
+        }
+        return result
     }
 
     private fun getVolumeUnitPrice(product: Product, quantity: Double): Double {

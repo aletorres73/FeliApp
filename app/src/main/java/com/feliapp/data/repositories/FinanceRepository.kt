@@ -7,6 +7,8 @@ import com.feliapp.di.ApplicationScope
 import com.feliapp.domain.interfaces.CustomerRepositoryInterface
 import com.feliapp.domain.model.customers.Customer
 import com.feliapp.domain.model.customers.CustomerProfileUpdate
+import com.feliapp.domain.model.customers.isGenericInternalProfile
+import com.feliapp.domain.model.customers.isInternal
 import com.feliapp.domain.model.finance.AppNotification
 import com.feliapp.domain.model.finance.AppNotificationType
 import com.feliapp.domain.model.finance.CustomerLedger
@@ -24,6 +26,8 @@ import com.feliapp.domain.model.finance.TreasuryAccountOption
 import com.feliapp.domain.model.order.OrderModel
 import com.feliapp.domain.model.order.PaymentMethod
 import com.feliapp.domain.model.order.PaymentType
+import com.feliapp.domain.model.order.isAbsorbedInternal
+import com.feliapp.domain.model.order.isInternalConsumption
 import com.feliapp.domain.model.product.Product
 import com.feliapp.domain.model.product.StockLevel
 import com.feliapp.domain.model.product.stockLevel
@@ -47,6 +51,7 @@ import javax.inject.Singleton
 import kotlin.math.abs
 import kotlin.math.round
 import com.feliapp.data.remote.toDomain as productToDomain
+import com.feliapp.data.repositories.CustomerRepository.Companion.toDomain as customerToDomain
 import com.feliapp.data.service.toDomain as orderToDomain
 
 @Singleton
@@ -472,9 +477,37 @@ class FinanceRepository @Inject constructor(
             .orderBy("createdAt")
             .get().await().documents.mapNotNull { it.toExpense() }
         val products = getProducts()
-        val methods = orders.flatMap { it.paymentMethod.orEmpty() }
+        val customersById = runCatching {
+            db.collection("customers").get().await().documents
+                .mapNotNull { it.customerToDomain() }
+                .filter { !it.id.isNullOrBlank() }
+                .associateBy { it.id!!.trim() }
+        }.getOrDefault(emptyMap())
+        val normalizedOrders = orders.map { order ->
+            if (order.isInternalConsumption()) return@map order
+            val clientId = order.client?.trim().orEmpty()
+            val customer =
+                if (clientId.isNotEmpty() && clientId != "0") customersById[clientId] else null
+            when {
+                customer != null && customer.isGenericInternalProfile() -> order.copy(
+                    pricingMode = "INTERNAL_COST",
+                    internalSettlement = "ABSORBED"
+                )
+
+                customer != null && customer.isInternal() -> order.copy(
+                    pricingMode = "INTERNAL_COST"
+                )
+
+                else -> order
+            }
+        }
+        val commercialOrders = normalizedOrders.filterNot(OrderModel::isInternalConsumption)
+        val internalOrders = normalizedOrders.filter(OrderModel::isInternalConsumption)
+        val absorbedInternalOrders = internalOrders.filter(OrderModel::isAbsorbedInternal)
+        val recoverableInternalOrders = internalOrders.filterNot(OrderModel::isAbsorbedInternal)
+        val methods = commercialOrders.flatMap { it.paymentMethod.orEmpty() }
         val expenseMethods = expenses.flatMap(Expense::paymentMethod)
-        val topProducts = orders.flatMap(OrderModel::items)
+        val topProducts = commercialOrders.flatMap(OrderModel::items)
             .groupBy { it.productId.ifBlank { it.article } }
             .map { (id, items) ->
                 TopProductSales(
@@ -488,13 +521,13 @@ class FinanceRepository @Inject constructor(
             .sortedByDescending(TopProductSales::total)
             .take(10)
         return FinanceDashboard(
-            orderCount = orders.size,
-            salesTotal = orders.sumOf(OrderModel::total),
+            orderCount = commercialOrders.size,
+            salesTotal = commercialOrders.sumOf(OrderModel::total),
             cashIncome = methods.filter { it.type == PaymentType.CASH }
                 .sumOf(PaymentMethod::amount),
             transferIncome = methods.filter { it.type == PaymentType.TRANSFER }
                 .sumOf(PaymentMethod::amount),
-            pendingToCollect = orders.sumOf { (it.total - it.payed).coerceAtLeast(0.0) },
+            pendingToCollect = commercialOrders.sumOf { (it.total - it.payed).coerceAtLeast(0.0) },
             cashExpenses = expenseMethods.filter { it.type == PaymentType.CASH }
                 .sumOf(PaymentMethod::amount),
             transferExpenses = expenseMethods.filter { it.type == PaymentType.TRANSFER }
@@ -502,7 +535,23 @@ class FinanceRepository @Inject constructor(
             expensesTotal = expenses.sumOf(Expense::amount),
             topProducts = topProducts,
             lowStockProducts = products.filter { it.active && it.stockLevel() != StockLevel.OK }
-                .sortedBy { if (it.saleWeight) it.weight else it.stock.toFloat() }
+                .sortedBy { if (it.saleWeight) it.weight else it.stock.toFloat() },
+            internalConsumptionCount = internalOrders.size,
+            internalConsumptionTotal = internalOrders.sumOf(OrderModel::total),
+            internalConsumptionAbsorbed = absorbedInternalOrders.sumOf(OrderModel::total),
+            internalConsumptionCollected = recoverableInternalOrders.sumOf {
+                it.payed.coerceAtMost(
+                    it.total
+                ).coerceAtLeast(0.0)
+            },
+            internalConsumptionPending = recoverableInternalOrders.sumOf {
+                (it.total - it.payed).coerceAtLeast(
+                    0.0
+                )
+            },
+            customerDiscountsTotal = commercialOrders.sumOf {
+                it.pricing?.customerDiscount ?: it.customerDiscount ?: 0.0
+            }
         )
     }
 

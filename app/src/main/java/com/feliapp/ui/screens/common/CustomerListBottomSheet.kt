@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.feliapp.domain.model.customers.AnonymousCustomer
 import com.feliapp.domain.model.customers.Customer
+import com.feliapp.domain.model.customers.isInternal
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -106,8 +107,13 @@ fun CustomerListBottomSheet(
                 }
 
                 items(filteredCustomers) { customer ->
+                    val pricingTag = when {
+                        customer.isInternal() -> " · Interno (costo)"
+                        customer.discountPercent > 0.0 -> " · -${customer.discountPercent}%"
+                        else -> ""
+                    }
                     ListItem(
-                        headlineContent = { Text(customer.name + " " + customer.lastname) },
+                        headlineContent = { Text("${customer.name} ${customer.lastname}$pricingTag".trim()) },
                         supportingContent = {
                             Text(
                                 "Saldo: $${customer.currentBalance}",

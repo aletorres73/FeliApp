@@ -8,6 +8,7 @@ import com.feliapp.domain.interfaces.PromotionRepositoryInterface
 import com.feliapp.domain.model.customers.AnonymousCustomer
 import com.feliapp.domain.model.customers.Customer
 import com.feliapp.domain.model.customers.isAnonymous
+import com.feliapp.domain.model.customers.isGenericInternalProfile
 import com.feliapp.domain.model.finance.TreasuryAccountOption
 import com.feliapp.domain.model.order.OrderDraft
 import com.feliapp.domain.model.order.OrderItem
@@ -168,20 +169,99 @@ class OrderViewModel @Inject constructor(
     }
 
     fun onCustomerSelected(customer: Customer) {
+        val current = _state.value
+        val nextDraft = current.draft.copy(
+            customer = customer,
+            pricingModeOverride = null,
+            stackWithPromotionsOverride = null,
+            stackWithVolumePricesOverride = null
+        )
         _state.update {
             it.copy(
-                draft = it.draft.copy(customer = customer),
+                draft = nextDraft,
                 onCustomerSelected = customer
             )
         }
+        updatePricing(
+            draft = nextDraft,
+            items = nextDraft.items,
+            products = current.products,
+            promotions = current.promotions,
+            manualDiscount = nextDraft.discount
+        )
         clearOverlay()
     }
 
+    fun toggleInternalConsumption() {
+        val current = _state.value
+        val activePolicy = com.feliapp.domain.model.customers.resolveCustomerPricingPolicy(
+            customer = current.draft.customer,
+            pricingModeOverride = current.draft.pricingModeOverride,
+            stackWithPromotionsOverride = current.draft.stackWithPromotionsOverride,
+            stackWithVolumePricesOverride = current.draft.stackWithVolumePricesOverride
+        )
+        val nextOverride =
+            if (activePolicy.pricingMode == com.feliapp.domain.model.customers.CustomerPricingMode.INTERNAL_COST) {
+                com.feliapp.domain.model.customers.CustomerPricingMode.STANDARD
+            } else {
+                com.feliapp.domain.model.customers.CustomerPricingMode.INTERNAL_COST
+            }
+        val nextDraft = current.draft.copy(
+            pricingModeOverride = nextOverride,
+            pricingMode = nextOverride
+        )
+        _state.update { it.copy(draft = nextDraft) }
+        updatePricing(
+            draft = nextDraft,
+            items = nextDraft.items,
+            products = current.products,
+            promotions = current.promotions,
+            manualDiscount = nextDraft.discount
+        )
+    }
+
+    fun onStackingOverrideChange(
+        stackWithPromotions: Boolean? = null,
+        stackWithVolumePrices: Boolean? = null
+    ) {
+        val current = _state.value
+        val nextDraft = current.draft.copy(
+            stackWithPromotionsOverride = stackWithPromotions
+                ?: current.draft.stackWithPromotionsOverride,
+            stackWithVolumePricesOverride = stackWithVolumePrices
+                ?: current.draft.stackWithVolumePricesOverride
+        )
+        _state.update { it.copy(draft = nextDraft) }
+        updatePricing(
+            draft = nextDraft,
+            items = nextDraft.items,
+            products = current.products,
+            promotions = current.promotions,
+            manualDiscount = nextDraft.discount
+        )
+    }
+
     private fun clearCustomer() {
+        val current = _state.value
+        val nextDraft = current.draft.copy(
+            customer = AnonymousCustomer,
+            pricingModeOverride = null,
+            stackWithPromotionsOverride = null,
+            stackWithVolumePricesOverride = null
+        )
         _state.update {
             it.copy(
-                draft = it.draft.copy(customer = AnonymousCustomer),
+                draft = nextDraft,
                 onCustomerSelected = AnonymousCustomer
+            )
+        }
+        if (nextDraft.items.isNotEmpty()) {
+            updatePricing(
+                draft = nextDraft,
+                items = nextDraft.items,
+                products = current.products,
+                promotions = current.promotions,
+                manualDiscount = nextDraft.discount
             )
         }
     }
@@ -243,6 +323,12 @@ class OrderViewModel @Inject constructor(
             comments = cleanComments,
             customer = customer,
             discount = order.discount,
+            pricingMode = order.pricingMode ?: order.pricing?.pricingMode ?: "STANDARD",
+            customerDiscount = order.pricing?.customerDiscount ?: order.customerDiscount ?: 0.0,
+            customerDiscountPercent = order.pricing?.customerDiscountPercent
+                ?: order.customerDiscountPercent ?: 0.0,
+            stackWithPromotionsOverride = order.pricing?.stackWithPromotions,
+            stackWithVolumePricesOverride = order.pricing?.stackWithVolumePrices,
             deliveryStatus = delivery
         )
         _state.update {
@@ -286,7 +372,18 @@ class OrderViewModel @Inject constructor(
         }
     }
 
+    fun isCurrentDraftAbsorbedInternal(): Boolean {
+        val current = _state.value
+        val resolvedMode = current.draft.pricing?.pricingMode ?: current.draft.pricingMode
+        return resolvedMode == "INTERNAL_COST" &&
+                (current.onCustomerSelected.isAnonymous() || current.onCustomerSelected.isGenericInternalProfile())
+    }
+
     fun onConfirmOrder(payStatus: OrderPayStatus) {
+        if (isCurrentDraftAbsorbedInternal()) {
+            commitOrder(payStatus = OrderPayStatus.PAID, payed = 0.0, paymentMethod = emptyList())
+            return
+        }
         if (payStatus == OrderPayStatus.PENDING && _state.value.onCustomerSelected.isAnonymous()) {
             _state.update {
                 it.copy(
@@ -315,8 +412,9 @@ class OrderViewModel @Inject constructor(
             return
         }
         val current = _state.value
+        val isAbsorbed = isCurrentDraftAbsorbedInternal()
         val remaining = (current.draft.total.coerceAtLeast(0.0) - payed.coerceAtLeast(0.0)).coerceAtLeast(0.0)
-        if (current.onCustomerSelected.isAnonymous() && (payStatus != OrderPayStatus.PAID || remaining > 0.005)) {
+        if (!isAbsorbed && current.onCustomerSelected.isAnonymous() && (payStatus != OrderPayStatus.PAID || remaining > 0.005)) {
             _state.update {
                 it.copy(
                     message = "Consumidor Final no admite deuda ni pagos parciales. Seleccioná un cliente o aboná el total.",
@@ -542,14 +640,28 @@ class OrderViewModel @Inject constructor(
         }
     }
 
-    fun saveCustomer(name: String, lastname: String, phone: String, address: String = "") {
+    fun saveCustomer(
+        name: String,
+        lastname: String,
+        phone: String,
+        address: String = "",
+        pricingMode: String = "STANDARD",
+        discountPercent: Double = 0.0,
+        stackWithPromotions: Boolean = false,
+        stackWithVolumePrices: Boolean = false
+    ) {
         viewModelScope.launch {
             try {
+                val isInternal = pricingMode == "INTERNAL_COST"
                 val customer = Customer(
                     name = name.trim(),
                     lastname = lastname.trim(),
                     phone = phone.trim(),
-                    address = address.trim()
+                    address = address.trim(),
+                    pricingMode = if (isInternal) "INTERNAL_COST" else "STANDARD",
+                    discountPercent = if (isInternal) 0.0 else discountPercent.coerceIn(0.0, 100.0),
+                    stackWithPromotions = if (isInternal) false else stackWithPromotions,
+                    stackWithVolumePrices = if (isInternal) false else stackWithVolumePrices
                 )
                 val result = saveCustomerUseCase(customer)
                 if (result.isNotBlank() && result != "0") {

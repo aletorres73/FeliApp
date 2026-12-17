@@ -1,4 +1,4 @@
-﻿package com.feliapp.data.service
+package com.feliapp.data.service
 
 import android.util.Log
 import com.feliapp.data.remote.RemoteOrder
@@ -1041,6 +1041,10 @@ fun DocumentSnapshot.toDomain(): OrderModel {
         } catch (e: Exception) {
             null
         },
+        pricingMode = dataMap["pricingMode"] as? String,
+        internalSettlement = dataMap["internalSettlement"] as? String,
+        customerDiscount = dataMap["customerDiscount"].asDouble(),
+        customerDiscountPercent = dataMap["customerDiscountPercent"].asDouble(),
         pricing = try {
             mapToOrderPricingSummary(dataMap["pricing"] as? Map<*, *>)
         } catch (e: Exception) {
@@ -1146,6 +1150,7 @@ private fun mapToOrderItem(data: Map<*, *>?): OrderItem {
         promotionId = data["promotionId"] as? String,
         promotionName = data["promotionName"] as? String,
         promotionDiscount = data["promotionDiscount"].asDouble(),
+        customerDiscount = data["customerDiscount"].asDouble(),
         pricing = try {
             mapToOrderItemPricing(data["pricing"] as? Map<*, *>)
         } catch (e: Exception) {
@@ -1166,6 +1171,7 @@ private fun mapToOrderItemPricing(data: Map<*, *>?): OrderItemPricing? = data?.l
         baseSubtotal = (it["baseSubtotal"] as? Number)?.toDouble() ?: 0.0,
         volumeDiscount = (it["volumeDiscount"] as? Number)?.toDouble() ?: 0.0,
         promotionDiscount = (it["promotionDiscount"] as? Number)?.toDouble() ?: 0.0,
+        customerDiscount = (it["customerDiscount"] as? Number)?.toDouble() ?: 0.0,
         finalSubtotal = (it["finalSubtotal"] as? Number)?.toDouble() ?: 0.0
     )
 }
@@ -1200,9 +1206,15 @@ private fun mapToAppliedPromotion(data: Map<*, *>?): AppliedPromotion? = data?.l
 private fun mapToOrderPricingSummary(data: Map<*, *>?): OrderPricingSummary? = data?.let {
     val roundingData = it["rounding"] as? Map<*, *>
     OrderPricingSummary(
+        pricingMode = it["pricingMode"] as? String ?: "STANDARD",
+        internalSettlement = it["internalSettlement"] as? String,
         grossSubtotal = (it["grossSubtotal"] as? Number)?.toDouble() ?: 0.0,
         volumeDiscount = (it["volumeDiscount"] as? Number)?.toDouble() ?: 0.0,
         promotionDiscount = (it["promotionDiscount"] as? Number)?.toDouble() ?: 0.0,
+        customerDiscount = (it["customerDiscount"] as? Number)?.toDouble() ?: 0.0,
+        customerDiscountPercent = (it["customerDiscountPercent"] as? Number)?.toDouble() ?: 0.0,
+        stackWithPromotions = it["stackWithPromotions"] as? Boolean ?: false,
+        stackWithVolumePrices = it["stackWithVolumePrices"] as? Boolean ?: false,
         manualDiscount = (it["manualDiscount"] as? Number)?.toDouble() ?: 0.0,
         totalBeforeRounding = (it["totalBeforeRounding"] as? Number)?.toDouble() ?: 0.0,
         rounding = roundingData?.let { rounding ->

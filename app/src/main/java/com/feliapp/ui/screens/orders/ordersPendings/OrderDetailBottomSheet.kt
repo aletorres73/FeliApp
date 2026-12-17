@@ -278,13 +278,39 @@ fun OrderDetailBottomSheet(
                 }
             }
 
+            val isInternalOrder =
+                order.pricingMode == "INTERNAL_COST" || order.pricing?.pricingMode == "INTERNAL_COST"
+            if (isInternalOrder) {
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f)
+                        ),
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Consumo interno · Facturado al costo exacto (excluido de ventas)",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
+            }
+
             val grossSubtotal = order.pricing?.grossSubtotal ?: order.items.sumOf { it.subtotal }
             val volumeDiscount = order.pricing?.volumeDiscount ?: 0.0
             val promoDiscount =
                 order.pricing?.promotionDiscount ?: (order.promotionDiscount ?: 0.0)
+            val customerDiscount =
+                order.pricing?.customerDiscount ?: (order.customerDiscount ?: 0.0)
+            val customerDiscountPercent =
+                order.pricing?.customerDiscountPercent ?: (order.customerDiscountPercent ?: 0.0)
             val manualDiscount = order.pricing?.manualDiscount ?: (order.discount)
             val hasDiscounts =
-                volumeDiscount > 0 || promoDiscount > 0 || manualDiscount > 0 || !order.appliedPromotions.isNullOrEmpty()
+                volumeDiscount > 0 || promoDiscount > 0 || customerDiscount > 0 || manualDiscount > 0 || !order.appliedPromotions.isNullOrEmpty()
 
             if (hasDiscounts) {
                 item {
@@ -328,6 +354,15 @@ fun OrderDetailBottomSheet(
                                 ResumenDetailRow(
                                     "Descuento por promociones:",
                                     "-${money(promoDiscount)}",
+                                    highlight = true
+                                )
+                            }
+                            if (customerDiscount > 0.0) {
+                                val pctLabel =
+                                    if (customerDiscountPercent > 0.0) " (${customerDiscountPercent}%)" else ""
+                                ResumenDetailRow(
+                                    "Descuento cliente$pctLabel:",
+                                    "-${money(customerDiscount)}",
                                     highlight = true
                                 )
                             }

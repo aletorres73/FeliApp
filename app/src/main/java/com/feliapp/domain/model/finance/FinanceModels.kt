@@ -127,7 +127,13 @@ data class FinanceDashboard(
     val transferExpenses: Double,
     val expensesTotal: Double,
     val topProducts: List<TopProductSales>,
-    val lowStockProducts: List<Product>
+    val lowStockProducts: List<Product>,
+    val internalConsumptionCount: Int = 0,
+    val internalConsumptionTotal: Double = 0.0,
+    val internalConsumptionAbsorbed: Double = 0.0,
+    val internalConsumptionCollected: Double = 0.0,
+    val internalConsumptionPending: Double = 0.0,
+    val customerDiscountsTotal: Double = 0.0
 ) {
     val netCashFlow: Double get() = cashIncome + transferIncome - cashExpenses - transferExpenses
 }

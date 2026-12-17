@@ -1,6 +1,7 @@
 package com.feliapp.domain.usescases.order
 
 import com.feliapp.domain.interfaces.OrderDraftRepository
+import com.feliapp.domain.model.customers.resolveCustomerPricingPolicy
 import com.feliapp.domain.model.order.OrderDraft
 import com.feliapp.domain.model.order.OrderItem
 import com.feliapp.domain.model.order.PromotionSnapshot
@@ -20,7 +21,19 @@ class UpdateOrderDraftPricingUseCase @Inject constructor(
         promotions: List<Promotion>,
         manualDiscount: Double = draft.discount
     ) {
-        val result = calculator.calculate(items, products, promotions, manualDiscount)
+        val policy = resolveCustomerPricingPolicy(
+            customer = draft.customer,
+            pricingModeOverride = draft.pricingModeOverride,
+            stackWithPromotionsOverride = draft.stackWithPromotionsOverride,
+            stackWithVolumePricesOverride = draft.stackWithVolumePricesOverride
+        )
+        val result = calculator.calculate(
+            sourceItems = items,
+            products = products,
+            promotions = promotions,
+            manualDiscount = manualDiscount,
+            customerPolicy = policy
+        )
         repository.update(
             draft.copy(
                 items = result.items,
@@ -33,6 +46,9 @@ class UpdateOrderDraftPricingUseCase @Inject constructor(
                     PromotionSnapshot(it.id, it.name, it.type)
                 },
                 appliedPromotions = result.appliedPromotions,
+                pricingMode = result.summary.pricingMode,
+                customerDiscount = result.summary.customerDiscount,
+                customerDiscountPercent = result.summary.customerDiscountPercent,
                 pricing = result.summary
             )
         )

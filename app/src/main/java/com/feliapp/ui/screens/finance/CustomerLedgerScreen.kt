@@ -78,7 +78,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.feliapp.domain.model.customers.Customer
+import com.feliapp.domain.model.customers.CustomerPricingMode
 import com.feliapp.domain.model.customers.CustomerProfileUpdate
+import com.feliapp.domain.model.customers.normalizeDiscountPercent
 import com.feliapp.domain.model.finance.CustomerBalanceStatus
 import com.feliapp.domain.model.finance.CustomerLedgerFilter
 import com.feliapp.domain.model.finance.CustomerLedgerTransaction
@@ -343,6 +345,7 @@ fun CustomerLedgerScreen(
                                 CustomerLedgerFilter.ALL -> "Clientes (${state.displayedCustomers.size})"
                                 CustomerLedgerFilter.DEBTORS -> "Deudores (${state.displayedCustomers.size})"
                                 CustomerLedgerFilter.CREDIT -> "A favor (${state.displayedCustomers.size})"
+                                CustomerLedgerFilter.INTERNAL -> "Internos (${state.displayedCustomers.size})"
                             }
                             Text(
                                 text = titleText,
@@ -402,6 +405,20 @@ fun CustomerLedgerScreen(
                                     selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
                                 )
                             )
+                            FilterChip(
+                                selected = state.filter == CustomerLedgerFilter.INTERNAL,
+                                onClick = { viewModel.setFilter(CustomerLedgerFilter.INTERNAL) },
+                                label = {
+                                    Text(
+                                        "Internos (${state.summary.internalCustomersCount})",
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onTertiaryContainer
+                                )
+                            )
                         }
                     }
                 }
@@ -435,6 +452,9 @@ fun CustomerLedgerScreen(
 
                                         state.filter == CustomerLedgerFilter.CREDIT ->
                                             "No hay clientes con saldo a favor."
+
+                                        state.filter == CustomerLedgerFilter.INTERNAL ->
+                                            "No hay perfiles de consumo interno registrados."
 
                                         else -> "No hay clientes registrados en el sistema."
                                     },
@@ -696,13 +716,7 @@ fun CustomerLedgerScreen(
                     editingCustomer = null
                 }
             },
-            onSave = { name, lastname, phone, address ->
-                val profile = CustomerProfileUpdate(
-                    name = name,
-                    lastname = lastname,
-                    phone = phone,
-                    address = address
-                )
+            onSave = { profile ->
                 val targetId = editingCustomer?.id?.trim()
                 if (targetId.isNullOrEmpty()) {
                     viewModel.createCustomer(profile)
@@ -1215,7 +1229,9 @@ private fun ExpandableOrderLedgerCard(
     val promoDiscount = (order.promotionDiscount ?: 0.0).takeIf { it > 0 }
         ?: order.pricing?.promotionDiscount?.takeIf { it > 0 } ?: 0.0
     val volumeDiscount = (order.pricing?.volumeDiscount ?: 0.0).takeIf { it > 0 } ?: 0.0
-    val totalDiscount = manualDiscount + promoDiscount + volumeDiscount
+    val customerDiscount =
+        (order.pricing?.customerDiscount ?: order.customerDiscount ?: 0.0).takeIf { it > 0 } ?: 0.0
+    val totalDiscount = manualDiscount + promoDiscount + volumeDiscount + customerDiscount
     val grossSubtotal = order.pricing?.grossSubtotal ?: (order.total + totalDiscount)
 
     Card(
@@ -1726,12 +1742,30 @@ private fun CustomerBottomSheet(
     customer: Customer?,
     isSubmitting: Boolean,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, String) -> Unit
+    onSave: (CustomerProfileUpdate) -> Unit
 ) {
     var name by remember(customer?.id) { mutableStateOf(customer?.name.orEmpty()) }
     var lastname by remember(customer?.id) { mutableStateOf(customer?.lastname.orEmpty()) }
     var phone by remember(customer?.id) { mutableStateOf(customer?.phone.orEmpty()) }
     var address by remember(customer?.id) { mutableStateOf(customer?.address.orEmpty()) }
+    var pricingMode by remember(customer?.id) {
+        mutableStateOf(CustomerPricingMode.normalize(customer?.pricingMode))
+    }
+    var discountInput by remember(customer?.id) {
+        mutableStateOf(
+            if ((customer?.discountPercent
+                    ?: 0.0) > 0.0
+            ) customer?.discountPercent.toString() else ""
+        )
+    }
+    var stackWithPromotions by remember(customer?.id) {
+        mutableStateOf(customer?.stackWithPromotions ?: false)
+    }
+    var stackWithVolumePrices by remember(customer?.id) {
+        mutableStateOf(customer?.stackWithVolumePrices ?: false)
+    }
+    val isInternal = pricingMode == CustomerPricingMode.INTERNAL_COST
+    val parsedDiscount = normalizeDiscountPercent(discountInput.replace(',', '.').toDoubleOrNull())
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
@@ -1789,6 +1823,70 @@ private fun CustomerBottomSheet(
                 shape = MaterialTheme.shapes.large
             )
 
+            Text(
+                text = "Perfil de precio",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                FilterChip(
+                    selected = !isInternal,
+                    enabled = !isSubmitting,
+                    onClick = { pricingMode = CustomerPricingMode.STANDARD },
+                    label = { Text("Cliente estándar") },
+                    modifier = Modifier.weight(1f)
+                )
+                FilterChip(
+                    selected = isInternal,
+                    enabled = !isSubmitting,
+                    onClick = { pricingMode = CustomerPricingMode.INTERNAL_COST },
+                    label = { Text("Consumo interno") },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            if (isInternal) {
+                Text(
+                    text = "Se factura al costo exacto sin redondeo ni promociones y se excluye de ventas/ganancias.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                OutlinedTextField(
+                    value = discountInput,
+                    onValueChange = { discountInput = it },
+                    enabled = !isSubmitting,
+                    label = { Text("Descuento fijo % (piso: costo)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.large
+                )
+                if (parsedDiscount > 0.0) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        FilterChip(
+                            selected = stackWithPromotions,
+                            enabled = !isSubmitting,
+                            onClick = { stackWithPromotions = !stackWithPromotions },
+                            label = { Text("Acum. promos") },
+                            modifier = Modifier.weight(1f)
+                        )
+                        FilterChip(
+                            selected = stackWithVolumePrices,
+                            enabled = !isSubmitting,
+                            onClick = { stackWithVolumePrices = !stackWithVolumePrices },
+                            label = { Text("Acum. volumen") },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+
             Row(
                 horizontalArrangement = Arrangement.End,
                 modifier = Modifier
@@ -1801,10 +1899,16 @@ private fun CustomerBottomSheet(
                     enabled = !isSubmitting && name.isNotBlank(),
                     onClick = {
                         onSave(
-                            name.trim(),
-                            lastname.trim(),
-                            phone.trim(),
-                            address.trim()
+                            CustomerProfileUpdate(
+                                name = name.trim(),
+                                lastname = lastname.trim(),
+                                phone = phone.trim(),
+                                address = address.trim(),
+                                pricingMode = pricingMode,
+                                discountPercent = if (isInternal) 0.0 else parsedDiscount,
+                                stackWithPromotions = if (isInternal) false else stackWithPromotions,
+                                stackWithVolumePrices = if (isInternal) false else stackWithVolumePrices
+                            )
                         )
                     },
                     shape = MaterialTheme.shapes.large

@@ -375,7 +375,11 @@ class CustomerLedgerViewModel @Inject constructor(
                     phone = profile.phone.trim(),
                     address = profile.address.trim(),
                     currentBalance = 0.0,
-                    lastPurchaseDate = null
+                    lastPurchaseDate = null,
+                    pricingMode = profile.pricingMode,
+                    discountPercent = profile.discountPercent,
+                    stackWithPromotions = profile.stackWithPromotions,
+                    stackWithVolumePrices = profile.stackWithVolumePrices
                 )
                 val newId = customerRepository.saveClient(baseCustomer)
                 if (newId.isBlank() || newId == "0") {

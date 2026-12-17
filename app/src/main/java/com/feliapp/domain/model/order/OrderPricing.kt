@@ -1,5 +1,7 @@
 package com.feliapp.domain.model.order
 
+import com.feliapp.domain.model.customers.CustomerPricingMode
+
 data class OrderItemPricing(
     val baseUnitPrice: Double = 0.0,
     val volumeUnitPrice: Double = 0.0,
@@ -8,6 +10,7 @@ data class OrderItemPricing(
     val baseSubtotal: Double = 0.0,
     val volumeDiscount: Double = 0.0,
     val promotionDiscount: Double = 0.0,
+    val customerDiscount: Double = 0.0,
     val finalSubtotal: Double = 0.0
 )
 
@@ -40,9 +43,15 @@ data class OrderRounding(
 )
 
 data class OrderPricingSummary(
+    val pricingMode: String = CustomerPricingMode.STANDARD,
+    val internalSettlement: String? = null,
     val grossSubtotal: Double = 0.0,
     val volumeDiscount: Double = 0.0,
     val promotionDiscount: Double = 0.0,
+    val customerDiscount: Double = 0.0,
+    val customerDiscountPercent: Double = 0.0,
+    val stackWithPromotions: Boolean = false,
+    val stackWithVolumePrices: Boolean = false,
     val manualDiscount: Double = 0.0,
     val totalBeforeRounding: Double = 0.0,
     val rounding: OrderRounding = OrderRounding(),

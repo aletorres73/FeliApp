@@ -1,6 +1,8 @@
 package com.feliapp.domain.model.finance
 
 import com.feliapp.domain.model.customers.Customer
+import com.feliapp.domain.model.customers.isGenericInternalProfile
+import com.feliapp.domain.model.customers.isInternal
 import com.feliapp.domain.model.order.OrderPayStatus
 import com.feliapp.domain.model.order.PaymentMethod
 import com.feliapp.domain.model.order.PaymentType
@@ -18,12 +20,14 @@ enum class CustomerBalanceStatus {
 enum class CustomerLedgerFilter {
     ALL,
     DEBTORS,
-    CREDIT;
+    CREDIT,
+    INTERNAL;
 
     companion object {
         fun fromParam(raw: String?): CustomerLedgerFilter = when (raw?.trim()?.uppercase()) {
             "DEBTORS" -> DEBTORS
             "CREDIT" -> CREDIT
+            "INTERNAL" -> INTERNAL
             else -> ALL
         }
     }
@@ -33,7 +37,9 @@ data class CustomerLedgerSummary(
     val debtorsCount: Int,
     val totalPendingToCollect: Double,
     val creditCustomersCount: Int,
-    val totalCreditBalance: Double
+    val totalCreditBalance: Double,
+    val internalCustomersCount: Int = 0,
+    val internalDebtTotal: Double = 0.0
 )
 
 enum class LedgerTransactionDirection {
@@ -98,15 +104,25 @@ fun getCustomerBalanceStatus(balance: Double?): CustomerBalanceStatus {
 }
 
 fun calculateLedgerSummary(customers: List<Customer>): CustomerLedgerSummary {
+    val internalCustomers = customers.filter { it.isInternal() || it.isGenericInternalProfile() }
+    val commercialCustomers =
+        customers.filterNot { it.isInternal() || it.isGenericInternalProfile() }
     val debtors =
-        customers.filter { getCustomerBalanceStatus(it.currentBalance) == CustomerBalanceStatus.DEBTOR }
+        commercialCustomers.filter { getCustomerBalanceStatus(it.currentBalance) == CustomerBalanceStatus.DEBTOR }
     val creditCustomers =
-        customers.filter { getCustomerBalanceStatus(it.currentBalance) == CustomerBalanceStatus.CREDIT }
+        commercialCustomers.filter { getCustomerBalanceStatus(it.currentBalance) == CustomerBalanceStatus.CREDIT }
+    val internalDebtTotal = roundMoney(
+        internalCustomers
+            .filter { !it.isGenericInternalProfile() && getCustomerBalanceStatus(it.currentBalance) == CustomerBalanceStatus.DEBTOR }
+            .sumOf { it.currentBalance }
+    )
     return CustomerLedgerSummary(
         debtorsCount = debtors.size,
         totalPendingToCollect = roundMoney(debtors.sumOf { it.currentBalance }),
         creditCustomersCount = creditCustomers.size,
-        totalCreditBalance = roundMoney(creditCustomers.sumOf { abs(it.currentBalance) })
+        totalCreditBalance = roundMoney(creditCustomers.sumOf { abs(it.currentBalance) }),
+        internalCustomersCount = internalCustomers.size,
+        internalDebtTotal = internalDebtTotal
     )
 }
 
@@ -116,15 +132,28 @@ fun filterAndSortCustomersForLedger(
     filter: CustomerLedgerFilter
 ): List<Customer> {
     val base = when (filter) {
+        CustomerLedgerFilter.INTERNAL -> customers
+            .filter { it.isInternal() || it.isGenericInternalProfile() }
+            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { customerFullName(it) })
+
         CustomerLedgerFilter.DEBTORS -> customers
-            .filter { getCustomerBalanceStatus(it.currentBalance) == CustomerBalanceStatus.DEBTOR }
+            .filter {
+                !it.isInternal() && !it.isGenericInternalProfile() && getCustomerBalanceStatus(
+                    it.currentBalance
+                ) == CustomerBalanceStatus.DEBTOR
+            }
             .sortedByDescending { it.currentBalance }
 
         CustomerLedgerFilter.CREDIT -> customers
-            .filter { getCustomerBalanceStatus(it.currentBalance) == CustomerBalanceStatus.CREDIT }
+            .filter {
+                !it.isInternal() && !it.isGenericInternalProfile() && getCustomerBalanceStatus(
+                    it.currentBalance
+                ) == CustomerBalanceStatus.CREDIT
+            }
             .sortedBy { it.currentBalance }
 
         CustomerLedgerFilter.ALL -> customers
+            .filterNot { it.isGenericInternalProfile() }
             .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { customerFullName(it) })
     }
 

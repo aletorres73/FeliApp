@@ -13,14 +13,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -126,7 +129,21 @@ fun FinanceDashboardScreen(
                     MetricCard(
                         title = "Ventas Totales",
                         value = money(dashboard.salesTotal),
-                        subtitle = "${dashboard.orderCount} órdenes confirmadas"
+                        subtitle = buildString {
+                            append("${dashboard.orderCount} órdenes confirmadas")
+                            if (dashboard.customerDiscountsTotal > 0.0) {
+                                append(" · Desc. clientes: ${money(dashboard.customerDiscountsTotal)}")
+                            }
+                        }
+                    )
+                }
+                item {
+                    InternalConsumptionCard(
+                        count = dashboard.internalConsumptionCount,
+                        totalCost = dashboard.internalConsumptionTotal,
+                        absorbed = dashboard.internalConsumptionAbsorbed,
+                        recovered = dashboard.internalConsumptionCollected,
+                        pending = dashboard.internalConsumptionPending
                     )
                 }
                 item {
@@ -226,6 +243,158 @@ private fun MetricCard(
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun InternalConsumptionCard(
+    count: Int,
+    totalCost: Double,
+    absorbed: Double,
+    recovered: Double,
+    pending: Double
+) {
+    val hasActivity = count > 0 || recovered > 0.0
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        ),
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Surface(
+                        color = if (hasActivity) {
+                            MaterialTheme.colorScheme.tertiaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHighest
+                        },
+                        shape = MaterialTheme.shapes.medium
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Inventory2,
+                            contentDescription = null,
+                            tint = if (hasActivity) {
+                                MaterialTheme.colorScheme.onTertiaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.padding(8.dp)
+                        )
+                    }
+                    Column {
+                        Text(
+                            text = "Consumo Interno (al costo)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (hasActivity) {
+                                "$count retiro(s) · Excluido de ventas"
+                            } else {
+                                "Sin retiros en este período"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Text(
+                    text = money(totalCost),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = if (hasActivity) {
+                        MaterialTheme.colorScheme.tertiary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                InternalSubMetricTile(
+                    label = "Absorbido",
+                    amount = money(absorbed),
+                    helper = "Negocio",
+                    highlightColor = MaterialTheme.colorScheme.tertiary,
+                    active = absorbed > 0.0,
+                    modifier = Modifier.weight(1f)
+                )
+                InternalSubMetricTile(
+                    label = "Recuperado",
+                    amount = money(recovered),
+                    helper = "En caja",
+                    highlightColor = MaterialTheme.colorScheme.primary,
+                    active = recovered > 0.0,
+                    modifier = Modifier.weight(1f)
+                )
+                InternalSubMetricTile(
+                    label = "Pendiente CC",
+                    amount = money(pending),
+                    helper = "Interna",
+                    highlightColor = MaterialTheme.colorScheme.secondary,
+                    active = pending > 0.0,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun InternalSubMetricTile(
+    label: String,
+    amount: String,
+    helper: String,
+    highlightColor: androidx.compose.ui.graphics.Color,
+    active: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = MaterialTheme.shapes.medium,
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = amount,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = if (active) highlightColor else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = helper,
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }

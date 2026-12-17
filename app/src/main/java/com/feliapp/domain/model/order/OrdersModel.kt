@@ -25,6 +25,10 @@ data class OrderModel(
     val promotionDiscount: Double? = null,
     val promotionSnapshot: List<PromotionSnapshot>? = null,
     val appliedPromotions: List<AppliedPromotion>? = null,
+    val pricingMode: String? = null,
+    val internalSettlement: String? = null,
+    val customerDiscount: Double? = null,
+    val customerDiscountPercent: Double? = null,
     val pricing: OrderPricingSummary? = null,
     val initialPayed: Double? = null,
     val initialPaymentMethod: List<PaymentMethod>? = null,
@@ -56,6 +60,10 @@ fun OrderModel.toRemote() = RemoteOrder(
     promotionDiscount = promotionDiscount,
     promotionSnapshot = promotionSnapshot,
     appliedPromotions = appliedPromotions,
+    pricingMode = pricingMode,
+    internalSettlement = internalSettlement,
+    customerDiscount = customerDiscount,
+    customerDiscountPercent = customerDiscountPercent,
     pricing = pricing,
     initialPayed = initialPayed,
     initialPaymentMethod = initialPaymentMethod,
@@ -66,6 +74,24 @@ fun OrderModel.toRemote() = RemoteOrder(
     depositDisposition = depositDisposition,
     creditNotes = creditNotes
 )
+
+fun OrderModel.isInternalConsumption(): Boolean =
+    pricingMode == "INTERNAL_COST" || pricing?.pricingMode == "INTERNAL_COST"
+
+fun OrderModel.resolveInternalSettlement(): String? {
+    if (!isInternalConsumption()) return null
+    val explicit = internalSettlement ?: pricing?.internalSettlement
+    if (explicit == "PAID_AT_COST" || explicit == "ACCOUNT_CHARGE" || explicit == "ABSORBED") {
+        return explicit
+    }
+    val hasClient = !client.isNullOrBlank() && client.trim() != "0"
+    if (!hasClient) {
+        return if (payed > 0.005) "PAID_AT_COST" else "ABSORBED"
+    }
+    return if (payed >= total - 0.005 && total > 0.0) "PAID_AT_COST" else "ACCOUNT_CHARGE"
+}
+
+fun OrderModel.isAbsorbedInternal(): Boolean = resolveInternalSettlement() == "ABSORBED"
 
 fun Long.toFormattedDate(): String {
     val instant = Instant.ofEpochMilli(this)

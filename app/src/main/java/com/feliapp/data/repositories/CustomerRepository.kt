@@ -4,7 +4,9 @@ import android.util.Log
 import com.feliapp.data.service.FirebaseService
 import com.feliapp.domain.interfaces.CustomerRepositoryInterface
 import com.feliapp.domain.model.customers.Customer
+import com.feliapp.domain.model.customers.CustomerPricingMode
 import com.feliapp.domain.model.customers.CustomerProfileUpdate
+import com.feliapp.domain.model.customers.normalizeDiscountPercent
 import com.feliapp.domain.model.finance.BALANCE_EPSILON
 import com.feliapp.domain.model.finance.CustomerLedger
 import com.feliapp.domain.model.finance.CustomerLedgerTransaction
@@ -41,6 +43,8 @@ class CustomerRepository @Inject constructor(firebase: FirebaseService) :
             if (!exists()) return null
             val data = data ?: return null
             val resolvedId = (data["id"] as? String)?.trim()?.takeIf(String::isNotEmpty) ?: id
+            val pricingMode = CustomerPricingMode.normalize(data["pricingMode"] as? String)
+            val isInternal = pricingMode == CustomerPricingMode.INTERNAL_COST
             return Customer(
                 id = resolvedId,
                 name = (data["name"] as? String).orEmpty(),
@@ -48,7 +52,14 @@ class CustomerRepository @Inject constructor(firebase: FirebaseService) :
                 phone = (data["phone"] as? String).orEmpty(),
                 address = (data["address"] as? String).orEmpty(),
                 currentBalance = data["currentBalance"].asDouble() ?: 0.0,
-                lastPurchaseDate = data["lastPurchaseDate"].asLong()
+                lastPurchaseDate = data["lastPurchaseDate"].asLong(),
+                pricingMode = pricingMode,
+                isGenericInternal = data["isGenericInternal"] as? Boolean ?: false,
+                discountPercent = if (isInternal) 0.0 else normalizeDiscountPercent(data["discountPercent"].asDouble()),
+                stackWithPromotions = if (isInternal) false else (data["stackWithPromotions"] as? Boolean
+                    ?: false),
+                stackWithVolumePrices = if (isInternal) false else (data["stackWithVolumePrices"] as? Boolean
+                    ?: false)
             )
         }
 
@@ -93,6 +104,8 @@ class CustomerRepository @Inject constructor(firebase: FirebaseService) :
                 val nextId = lastId + 1
                 val nextIdStr = nextId.toString()
                 val newDocRef = customersCol.document(nextIdStr)
+                val pricingMode = CustomerPricingMode.normalize(customer.pricingMode)
+                val isInternal = pricingMode == CustomerPricingMode.INTERNAL_COST
                 val customerWithId = Customer(
                     id = nextIdStr,
                     name = trimmedName,
@@ -100,7 +113,12 @@ class CustomerRepository @Inject constructor(firebase: FirebaseService) :
                     phone = customer.phone.trim(),
                     address = customer.address.trim(),
                     currentBalance = 0.0,
-                    lastPurchaseDate = null
+                    lastPurchaseDate = null,
+                    pricingMode = pricingMode,
+                    isGenericInternal = if (isInternal) customer.isGenericInternal else false,
+                    discountPercent = if (isInternal) 0.0 else normalizeDiscountPercent(customer.discountPercent),
+                    stackWithPromotions = if (isInternal) false else customer.stackWithPromotions,
+                    stackWithVolumePrices = if (isInternal) false else customer.stackWithVolumePrices
                 )
 
                 transaction.set(newDocRef, customerWithId)
@@ -145,12 +163,19 @@ class CustomerRepository @Inject constructor(firebase: FirebaseService) :
         val trimmedName = profile.name.trim()
         require(trimmedName.isNotEmpty()) { "El nombre del cliente es obligatorio." }
 
+        val pricingMode = CustomerPricingMode.normalize(profile.pricingMode)
+        val isInternal = pricingMode == CustomerPricingMode.INTERNAL_COST
         val payload = mapOf(
             "id" to cleanId,
             "name" to trimmedName,
             "lastname" to profile.lastname.trim(),
             "phone" to profile.phone.trim(),
-            "address" to profile.address.trim()
+            "address" to profile.address.trim(),
+            "pricingMode" to pricingMode,
+            "isGenericInternal" to (if (isInternal) profile.isGenericInternal else false),
+            "discountPercent" to (if (isInternal) 0.0 else normalizeDiscountPercent(profile.discountPercent)),
+            "stackWithPromotions" to (if (isInternal) false else profile.stackWithPromotions),
+            "stackWithVolumePrices" to (if (isInternal) false else profile.stackWithVolumePrices)
         )
 
         try {

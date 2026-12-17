@@ -42,6 +42,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.feliapp.domain.model.customers.isAnonymous
+import com.feliapp.domain.model.customers.resolveCustomerPricingPolicy
 import com.feliapp.domain.model.order.OrderPayStatus
 import com.feliapp.ui.screens.common.CurrentOrderBottomBar
 import com.feliapp.ui.screens.common.CustomerListBottomSheet
@@ -167,8 +168,18 @@ fun NewOrderScreen(
                 .padding(padding),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            val activePolicy = resolveCustomerPricingPolicy(
+                customer = state.onCustomerSelected,
+                pricingModeOverride = state.draft.pricingModeOverride,
+                stackWithPromotionsOverride = state.draft.stackWithPromotionsOverride,
+                stackWithVolumePricesOverride = state.draft.stackWithVolumePricesOverride
+            )
             CustomerSelector(
                 selectedCustomer = state.onCustomerSelected,
+                pricingPolicy = activePolicy,
+                onToggleInternalConsumption = { vm.toggleInternalConsumption() },
+                onStackWithPromotionsChange = { vm.onStackingOverrideChange(stackWithPromotions = it) },
+                onStackWithVolumePricesChange = { vm.onStackingOverrideChange(stackWithVolumePrices = it) },
                 onSelectClick = { vm.openCustomerBottomSheet() }
             )
             state.pricingError?.let { error ->
@@ -290,8 +301,17 @@ fun NewOrderScreen(
         is OrderViewModel.OrderOverlay.CreateCustomer -> {
             NewCustomerDialog(
                 onDismiss = { vm.clearOverlay() },
-                onConfirm = { name, lastname, phone, address ->
-                    vm.saveCustomer(name, lastname, phone, address)
+                onConfirm = { profile ->
+                    vm.saveCustomer(
+                        name = profile.name,
+                        lastname = profile.lastname,
+                        phone = profile.phone,
+                        address = profile.address,
+                        pricingMode = profile.pricingMode,
+                        discountPercent = profile.discountPercent,
+                        stackWithPromotions = profile.stackWithPromotions,
+                        stackWithVolumePrices = profile.stackWithVolumePrices
+                    )
                     vm.clearOverlay()
                 }
             )

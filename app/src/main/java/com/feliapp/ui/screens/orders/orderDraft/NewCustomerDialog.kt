@@ -4,11 +4,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.GroupAdd
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -23,18 +27,27 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.feliapp.domain.model.customers.CustomerPricingMode
+import com.feliapp.domain.model.customers.CustomerProfileUpdate
+import com.feliapp.domain.model.customers.normalizeDiscountPercent
 
 @Composable
 fun NewCustomerDialog(
     onDismiss: () -> Unit,
-    onConfirm: (name: String, lastname: String, phone: String, address: String) -> Unit
+    onConfirm: (CustomerProfileUpdate) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
     var lastname by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var address by remember { mutableStateOf("") }
+    var pricingMode by remember { mutableStateOf(CustomerPricingMode.STANDARD) }
+    var discountInput by remember { mutableStateOf("") }
+    var stackWithPromotions by remember { mutableStateOf(false) }
+    var stackWithVolumePrices by remember { mutableStateOf(false) }
     var attemptedSubmit by remember { mutableStateOf(false) }
     val isReady = name.isNotBlank()
+    val isInternal = pricingMode == CustomerPricingMode.INTERNAL_COST
+    val parsedDiscount = normalizeDiscountPercent(discountInput.replace(',', '.').toDoubleOrNull())
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -49,7 +62,10 @@ fun NewCustomerDialog(
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Text("* Campos obligatorios", style = MaterialTheme.typography.labelSmall)
 
                 OutlinedTextField(
@@ -85,6 +101,64 @@ fun NewCustomerDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                Text("Perfil de precio", style = MaterialTheme.typography.labelMedium)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    FilterChip(
+                        selected = !isInternal,
+                        onClick = { pricingMode = CustomerPricingMode.STANDARD },
+                        label = { Text("Estándar") },
+                        modifier = Modifier.weight(1f)
+                    )
+                    FilterChip(
+                        selected = isInternal,
+                        onClick = { pricingMode = CustomerPricingMode.INTERNAL_COST },
+                        label = { Text("Interno (costo)") },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                if (isInternal) {
+                    Text(
+                        "Cobra al costo exacto sin redondeo y se excluye de ventas/ganancias.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    OutlinedTextField(
+                        value = discountInput,
+                        onValueChange = { discountInput = it },
+                        label = { Text("Descuento fijo % (piso: costo)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (parsedDiscount > 0.0) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = stackWithPromotions,
+                                onCheckedChange = { stackWithPromotions = it }
+                            )
+                            Text(
+                                "Acumular con promos y combos",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = stackWithVolumePrices,
+                                onCheckedChange = { stackWithVolumePrices = it }
+                            )
+                            Text(
+                                "Acumular con precios por volumen",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
@@ -93,10 +167,16 @@ fun NewCustomerDialog(
                     attemptedSubmit = true
                     if (isReady) {
                         onConfirm(
-                            name.trim(),
-                            lastname.trim(),
-                            phone.trim(),
-                            address.trim()
+                            CustomerProfileUpdate(
+                                name = name.trim(),
+                                lastname = lastname.trim(),
+                                phone = phone.trim(),
+                                address = address.trim(),
+                                pricingMode = pricingMode,
+                                discountPercent = if (isInternal) 0.0 else parsedDiscount,
+                                stackWithPromotions = if (isInternal) false else stackWithPromotions,
+                                stackWithVolumePrices = if (isInternal) false else stackWithVolumePrices
+                            )
                         )
                     }
                 },

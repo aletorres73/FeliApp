@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.feliapp.domain.model.customers.isAnonymous
+import com.feliapp.domain.model.customers.isGenericInternalProfile
 import com.feliapp.domain.model.order.OrderDraft
 import com.feliapp.domain.model.order.OrderPayStatus
 
@@ -79,14 +80,31 @@ fun CurrentOrderBottomBar(
             }
 
             val pricing = orderDraft.pricing
-            if (pricing != null && (pricing.volumeDiscount > 0.0 || pricing.promotionDiscount > 0.0 || pricing.manualDiscount > 0.0)) {
+            val isInternal = (pricing?.pricingMode ?: orderDraft.pricingMode) == "INTERNAL_COST"
+            val isAbsorbedInternal =
+                isInternal && (orderDraft.customer.isAnonymous() || orderDraft.customer.isGenericInternalProfile())
+            if (isInternal) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "Descuentos: vol. $${"%.2f".format(pricing.volumeDiscount)} · promo $${
-                        "%.2f".format(
-                            pricing.promotionDiscount
-                        )
-                    } · man. $${"%.2f".format(pricing.manualDiscount)}",
+                    text = if (isAbsorbedInternal) {
+                        "Consumo interno absorbido · Al costo exacto (sin cobro ni deuda)"
+                    } else {
+                        "Consumo interno · Precio al costo exacto (sin redondeo)"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.tertiary
+                )
+            } else if (pricing != null && (pricing.volumeDiscount > 0.0 || pricing.promotionDiscount > 0.0 || pricing.customerDiscount > 0.0 || pricing.manualDiscount > 0.0)) {
+                Spacer(modifier = Modifier.height(2.dp))
+                val parts = buildList {
+                    if (pricing.volumeDiscount > 0.0) add("vol. $${"%.2f".format(pricing.volumeDiscount)}")
+                    if (pricing.promotionDiscount > 0.0) add("promo $${"%.2f".format(pricing.promotionDiscount)}")
+                    if (pricing.customerDiscount > 0.0) add("cliente $${"%.2f".format(pricing.customerDiscount)}")
+                    if (pricing.manualDiscount > 0.0) add("man. $${"%.2f".format(pricing.manualDiscount)}")
+                }
+                Text(
+                    text = "Descuentos: ${parts.joinToString(" · ")}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.secondary
                 )
@@ -98,13 +116,13 @@ fun CurrentOrderBottomBar(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                if (!onStockScreen) {
+                if (!onStockScreen && !isAbsorbedInternal) {
                     OutlinedButton(
                         enabled = enable && allowPending,
                         onClick = { onConfirm(OrderPayStatus.PENDING) },
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Pendiente")
+                        Text(if (isInternal) "Cta. Cte." else "Pendiente")
                     }
                 }
 
@@ -119,7 +137,13 @@ fun CurrentOrderBottomBar(
                     modifier = Modifier.weight(1f)
                 ) {
                     Text(
-                        text = confirmTextButton,
+                        text = if (!onStockScreen && isAbsorbedInternal) {
+                            "Registrar Absorbido"
+                        } else if (!onStockScreen && isInternal) {
+                            "Pagar al Costo"
+                        } else {
+                            confirmTextButton
+                        },
                         fontWeight = FontWeight.Bold
                     )
                 }
